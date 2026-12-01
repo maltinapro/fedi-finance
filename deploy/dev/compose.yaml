@@ -33,7 +33,7 @@ services:
   # S3-compatible object storage (SeaweedFS, Apache-2.0). Stands in for the backup target of E13;
   # the MinIO community images are no longer published.
   s3:
-    image: chrislusf/seaweedfs:4.55
+    image: chrislusf/seaweedfs:4.56
     command: ["mini", "-dir=/data", "-ip.bind=0.0.0.0"]
     environment:
       AWS_ACCESS_KEY_ID: fedifinance
