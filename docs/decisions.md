@@ -16,12 +16,12 @@
 | Backup | Velero (Kopia, `snapshotMoveData`) + CloudNativePG/Barman + Archiv-Replikator, **Offsite** (S3 mit Object Lock, anderer Standort, EU) + Datenexport; Rhythmen, Aufbewahrung, RPO/RTO in [operations.md](operations.md#backup-und-restore) |
 | Lizenzen | Nur Open-Source-Infrastruktur; einzige Ausnahme: ERiC für ELSTER (isoliert, optional, nicht im Repository/Image, [elster.md](elster.md)) |
 | KI | Pro Kunde eigenes Datensilo; Start CPU, später NVIDIA Ampere |
+| Rust-Webframework | Axum + Tokio, SQLx (PostgreSQL, Migrationen als eigener Befehl), utoipa (OpenAPI), tracing; Job-Queue als Eigenbau auf Postgres; Zeiten über `time` ([backend.md](backend.md)) |
 
 ## Vorschläge (zu bestätigen in der jeweiligen Epic)
 
 | Thema | Vorschlag | Epic |
 | --- | --- | --- |
-| Rust-Webframework | Axum + Tokio, SQLx, utoipa (OpenAPI) | E01 |
 | Frontend-Framework | React 19 + Vite + TypeScript wie PDFCraft, keine UI-Bibliothek, Router mit Pfaden, TanStack Query | E03 |
 | Frontend-Werkzeuge | npm, Vitest, oxlint wie PDFCraft; Prettier für die Formatierung (umgesetzt in E00) | E00 |
 | Frontend-Strategie | Design-Fundament aus PDFCraft kopieren (gepinnter Commit, Drift-Check), Shell/Seiten neu; Editor als gemeinsames Paket aus PDFCraft, bis dahin Portierung ([pdfcraft.md](pdfcraft.md#6-frontend-strategie)) | E03, E07 |
@@ -74,3 +74,4 @@
 - 24.11.2026: Markt- und Wettbewerbsanalyse ([market.md](market.md)): Vergleich mit DATEV, Odoo, sevDesk, Lexware, Haben u. a.; Kern-USP ist der direkte Belegkreislauf zwischen Buchhaltungen (Föderation), nicht die E-Rechnung; Positionierungsvorschlag als offene Frage Nr. 15.
 - 24.11.2026: Roadmap an die Marktanalyse angepasst: neues Epic E20 (Steuerberatung & Umstieg: DATEV-Export als Pflicht, Import aus DATEV/Lexware Office/sevDesk), E09-10 nach E20 verschoben; E05-02 (Vokabular früh veröffentlichen), E05-11 (Einladungshinweis im E-Mail-Fallback), neu E05-13 (Demo Unternehmensgruppe) und E12-13 (gehostetes Angebot). Zielgruppe (Nr. 15) bleibt offen.
 - 24.11.2026: ELSTER-Anbindung entschieden (Nr. 4): ERiC als einzige Ausnahme vom Open-Source-Grundsatz, isoliert im optionalen `elster-service`; Konzept [elster.md](elster.md), neues Epic E21; Grundlage u. a. die ELSTER-Doku von Haben (Drittquelle, amtlich prüfen in E21-01).
+- 12/2026: E01 umgesetzt: Axum/SQLx/utoipa bestätigt; Postgres-Job-Queue als Eigenbau statt `apalis` (keine zusätzliche Abhängigkeit, Idempotenz und `SKIP LOCKED` im eigenen Schema); `time` statt `chrono` (RUSTSEC-2026-0543) und SQLx mit System-Zertifikaten statt Webpki-Daten (Lizenz CDLA-Permissive-2.0) wegen `cargo deny`; TypeScript-Typen per `openapi-typescript` über `npx` (braucht TypeScript 5, im Frontend ist TypeScript 7).

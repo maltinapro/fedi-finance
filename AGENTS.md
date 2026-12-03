@@ -23,7 +23,7 @@ Key characteristics:
 Tech stack: Rust (backend), TypeScript/React + Vite (frontend, same stack as PDFCraft), Node.js (tooling, optional AI gateway), PostgreSQL, Keycloak,
 S3 document storage (buckets `data` + `archive` with Object Lock; Ceph RGW in the cluster), Helm/Kubernetes, vLLM (later on NVIDIA Ampere GPUs).
 
-Status: **foundation done (E00)** – repository skeleton, CI and dev environment exist; no application logic yet. The concept lives in `docs/`, the work breakdown in `docs/epics/`.
+Status: **foundation (E00) and backend skeleton (E01) done** – repository skeleton, CI, dev environment, Rust backend (HTTP, Postgres, migrations, OpenAPI, audit log, job queue, image); no business logic yet. The concept lives in `docs/`, the work breakdown in `docs/epics/`.
 
 ## Where to find what
 
@@ -32,6 +32,7 @@ Status: **foundation done (E00)** – repository skeleton, CI and dev environmen
 | `README.md` | Short overview |
 | `docs/README.md` | Documentation index |
 | `docs/architecture.md` | Architecture, components, tenancy model |
+| `docs/backend.md` | Rust backend: crates/layers, configuration, API conventions (problem details, pagination, `/api/v1`), OpenAPI + TS types, audit log, jobs, tests, image |
 | `docs/federation.md` | ActivityPub design |
 | `docs/peppol.md` | Peppol als optionaler Transportweg neben ActivityPub (Kanalwahl, Betriebsmodelle A/B/C, UBL-Pflicht/CII optional, MLS, geprüfter Stand, Epic E18) |
 | `docs/elster.md` | ELSTER-Anbindung über ERiC (einzige Ausnahme vom OSS-Grundsatz, Hersteller-ID beim Betreiber, Zertifikat des Unternehmens, `elster-service`, Epic E21) |
@@ -47,7 +48,7 @@ Status: **foundation done (E00)** – repository skeleton, CI and dev environmen
 | `docs/epics/` | One file per epic with its issues/tasks |
 | `assets/logo.svg` | Project logo |
 
-Code layout: `backend/` (Cargo workspace, crates in `backend/crates/`), `frontend/` (TypeScript/React/Vite; later `frontend/src/design/` = design system copied from PDFCraft, source commit in `UPSTREAM.md`),
+Code layout: `backend/` (Cargo workspace, crates in `backend/crates/`: `domain` (no framework deps), `common` (config), `infra` (Postgres, migrations in `crates/infra/migrations/`, audit log, jobs), `api` (Axum binary `fedifinance-api`); committed spec `backend/openapi.json`; `backend/Dockerfile`), `frontend/` (TypeScript/React/Vite; later `frontend/src/design/` = design system copied from PDFCraft, source commit in `UPSTREAM.md`),
 `deploy/helm/fedifinance/` (Helm chart), `deploy/dev/` (docker compose dev stack, scripts, sample payload), `ai/` (AI gateway, evaluation; placeholder).
 CI: `.github/workflows/ci.yml` (Rust, cargo-deny, frontend, Helm, dev-compose validation, gitleaks, Markdown link check) and `pr-title.yml` (Conventional Commits). Renovate (`renovate.json` in the repository root, same setup as PDFCraft; needs the Renovate GitHub App installed on the repository) keeps cargo, npm, actions and compose images current; `CODEOWNERS` and the PR template live in `.github/`.
 
@@ -70,6 +71,7 @@ CI: `.github/workflows/ci.yml` (Rust, cargo-deny, frontend, Helm, dev-compose va
 - No per-file license headers: the license is `LICENSE` (MIT, provisional, see `docs/decisions.md` #8) and manifests carry `license = "MIT"`.
 - Use open source components only (OSI-approved licenses) for infrastructure and dependencies; check licenses before adding a dependency. Sole exception: ERiC for ELSTER, isolated in the optional `elster-service`, never committed or baked into published images (`docs/elster.md`).
 - Never commit secrets. Collect only data that is required (GDPR data minimisation).
+- Backend conventions (details in `docs/backend.md`): errors are RFC 9457 problems, endpoints live under `/api/v1`, SQL is literal text with bind parameters (SQLx 0.9), new migrations are added, never edited; change an endpoint → run `make openapi`; keep `cargo deny check` green (no `chrono`, no Webpki-roots data).
 - Booked data is never modified in place (GoBD immutability): corrections are done via reversal entries.
 - All PDFs come from PDFCraft via the backend; the browser never holds a PDFCraft token. Issued PDFs are rendered once at release and never re-rendered (`docs/pdfcraft.md`).
 - UI changes follow `docs/design.md` and the PDFCraft design guide; code copied from PDFCraft (MIT) keeps a source note; deviations are documented in `docs/design.md`.
@@ -84,8 +86,10 @@ Run from the repository root; `make help` lists all targets. `make check` runs w
 | `make dev` | `docker compose` stack in `deploy/dev/` (Postgres+pgvector, Keycloak, S3 via SeaweedFS, Valkey, PDFCraft pinned `0.34.0`); creates a PDFCraft token in `deploy/dev/.secrets/pdfcraft-token` (git-ignored) |
 | `make dev-check` | `curl` PDFCraft `/health` and `POST /v1/invoices` (expects a PDF) |
 | `make dev-down` / `make dev-reset` | stop the stack / stop and delete volumes and token |
+| `make migrate` / `make run` | apply migrations / run the API on `localhost:8080` against the dev stack |
+| `make openapi` | regenerate `backend/openapi.json` and `frontend/src/api/schema.d.ts` (commit both; CI checks they are current) |
 | `make lint` | `cargo fmt --check`, `cargo clippy -- -D warnings`, `npm run lint` (oxlint + Prettier), `helm lint` |
-| `make test` | `cargo test`, `npm test` (Vitest) |
+| `make test` | `cargo test` (integration tests start Postgres via Testcontainers, so Docker must be running), `npm test` (Vitest) |
 | `make build` | `cargo build`, `npm run build` (tsc + Vite) |
 | `make fmt` | `cargo fmt`, `npm run format` |
 | `cd backend && cargo deny check` | advisories, licenses (OSS only), sources; needs `cargo install cargo-deny` |
@@ -101,6 +105,7 @@ Full list with status: `docs/roadmap.md`. Next steps:
 - [x] PDFCraft upstream requests R1–R11 created (maltinapro/pdfcraft#214–#224), implemented and released (PDFCraft `v0.34.0`, 11/2026; npm packages `@maltinapro/pdfcraft-design`/`@maltinapro/pdfcraft-editor` on GitHub Packages; follow-ups: maltinapro/pdfcraft#251); keep their status in `docs/pdfcraft.md` §7.
 - [ ] Legal review of mandatory details on invoices/business letters by a tax/legal advisor (#45) before the first real customer.
 - [x] `E00` (repository foundation: monorepo skeleton, CI, dev environment) done. Open: maintainer decision on project license (#8) and vocabulary domain (#9) in `docs/decisions.md`.
-- [ ] Then `E01` (Rust backend skeleton) and `E02` (auth with Keycloak).
+- [x] `E01` (Rust backend skeleton) done, see `docs/backend.md`.
+- [ ] Then `E02` (auth with Keycloak).
 - [ ] Decide market positioning and primary target group (`docs/decisions.md` #15, analysis in `docs/market.md`); verify the ◐-marked competitor facts before publishing. Target-group-independent consequences are already in the roadmap (new epic `E20` DATEV export/migration, E05-02, E05-11, E05-13, E12-13).
 - [x] ELSTER decided: direct transmission via ERiC (`docs/elster.md`, epic `E21`). Apply for the ELSTER Hersteller-ID early, it takes weeks (E21-01).

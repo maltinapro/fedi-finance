@@ -28,8 +28,11 @@ jobs:
           workspaces: backend
       - run: cargo fmt --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The integration tests start Postgres via Testcontainers (Docker is available on ubuntu-latest).
       - run: cargo test --locked --workspace
       - run: cargo build --locked --workspace
+      # The committed OpenAPI spec must match the code (regenerate with `make openapi`).
+      - run: cargo run --locked -q -p fedifinance-api -- openapi | diff - openapi.json
 
   # Advisories, licenses (open source only), duplicate crates and sources (backend/deny.toml).
   deny:
@@ -60,6 +63,28 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
       - run: npm run build
+      # The generated API types must match the committed OpenAPI spec (regenerate with `make openapi`).
+      - run: npm run api:generate
+      - run: git diff --exit-code -- src/api
+
+  # The backend image must build (multi-stage, distroless, non-root); the SBOM is kept as workflow artifact.
+  backend-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          load: true
+          tags: fedifinance-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: anchore/sbom-action@v0
+        with:
+          image: fedifinance-api:ci
+          format: spdx-json
+          artifact-name: fedifinance-api.spdx.json
 
   helm:
     runs-on: ubuntu-latest

@@ -1,0 +1,20 @@
+[package]
+name = "fedifinance-domain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+time = { version = "0.3.47", default-features = false, features = ["std", "serde-well-known"] }
+uuid = { version = "1.29.3", features = ["serde"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+uuid = { version = "1.29.3", features = ["v4"] }

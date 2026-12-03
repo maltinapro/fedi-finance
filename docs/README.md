@@ -3,6 +3,7 @@
 | Dokument | Inhalt |
 | --- | --- |
 | [architecture.md](architecture.md) | Komponenten, Mandantenmodell, Datenhaltung |
+| [backend.md](backend.md) | Rust-Backend: Crates und Schichten, Konfiguration, API-Konventionen, OpenAPI, Audit-Log, Jobs, Tests, Image |
 | [federation.md](federation.md) | ActivityPub-Design, Discovery, Nachrichtentypen |
 | [peppol.md](peppol.md) | Peppol als optionaler Transportweg neben ActivityPub (Kanalwahl, Betriebsmodelle, Format) |
 | [compliance.md](compliance.md) | GoBD, Aufbewahrung, E-Rechnung, DSGVO |
