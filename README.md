@@ -19,7 +19,7 @@ Server tauschen Stammdaten und Belege (z. B. Rechnungen) über **ActivityPub** a
 
 ## Status
 
-Das Projekt-Fundament (Epic E00) steht: Monorepo-Skelett, CI und Dev-Umgebung. Fachlicher Anwendungscode folgt mit E01 ff.
+Das Projekt-Fundament (Epic E00) und das Rust-Backend-Grundgerüst (Epic E01: HTTP-Server, Postgres, Migrationen, OpenAPI, Audit-Log, Jobs, Image) stehen. Fachlicher Anwendungscode folgt mit E02 ff.
 Konzept und Arbeitspakete:
 
 - [Dokumentation](docs/README.md)
@@ -28,13 +28,15 @@ Konzept und Arbeitspakete:
 
 ## Entwicklung
 
-Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose, Helm, `make`.
+Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `cargo test`, Testcontainers), Helm, `make`.
 
 | Befehl | Zweck |
 | --- | --- |
 | `make dev` | Dev-Umgebung starten (Postgres, Keycloak, S3, Valkey, PDFCraft) und PDFCraft-Token anlegen |
 | `make dev-check` | Smoke-Test: PDFCraft `/health` und `POST /v1/invoices` |
 | `make dev-down` / `make dev-reset` | Dev-Umgebung stoppen / inkl. Daten löschen |
+| `make migrate` · `make run` | Migrationen anwenden / Backend gegen die Dev-Umgebung starten (<http://localhost:8080>, [docs/backend.md](docs/backend.md)) |
+| `make openapi` | OpenAPI-Spezifikation und TypeScript-Typen neu erzeugen |
 | `make lint` · `make test` · `make build` | Prüfen, testen, bauen (Rust, TypeScript, Helm) |
 | `make check` | Alles wie in der CI |
 | `make fmt` | Code formatieren |

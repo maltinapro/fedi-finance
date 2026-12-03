@@ -1,8 +1,13 @@
 # Common development commands. Run `make help` for an overview.
 COMPOSE := docker compose -f deploy/dev/compose.yaml --project-directory deploy/dev
+# Matches the Postgres of the dev stack (`make dev`); the credentials are local-only defaults.
+DEV_DB_USER := fedifinance
+DEV_DB_PASSWORD ?= fedifinance-dev
+FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_USER):$(DEV_DB_PASSWORD)@127.0.0.1:5432/fedifinance
+export FEDIFINANCE_DATABASE_URL
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-down dev-reset dev-check lint test build fmt helm-lint check
+.PHONY: help dev dev-down dev-reset dev-check migrate run openapi lint test build fmt helm-lint check
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -20,6 +25,16 @@ dev-reset: ## Stop the dev stack and delete all its data and the PDFCraft token
 
 dev-check: ## Smoke test: PDFCraft /health and POST /v1/invoices
 	cd deploy/dev && ./check-pdfcraft.sh
+
+migrate: ## Apply the database migrations (needs `make dev`)
+	cd backend && cargo run -q -p fedifinance-api -- migrate
+
+run: ## Run the API against the dev stack on http://localhost:8080
+	cd backend && FEDIFINANCE_LOG_FORMAT=text cargo run -p fedifinance-api -- serve
+
+openapi: ## Regenerate backend/openapi.json and the TypeScript types of the frontend
+	cd backend && cargo run -q -p fedifinance-api -- openapi > openapi.json
+	cd frontend && npm run api:generate
 
 fmt: ## Format Rust and TypeScript code
 	cd backend && cargo fmt

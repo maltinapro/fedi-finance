@@ -1,0 +1,149 @@
+# Backend
+
+Rust-Backend (Cargo workspace in `backend/`), Grundgerüst aus Epic [E01](epics/E01-backend-grundgeruest.md).
+Stack: Axum + Tokio (HTTP), SQLx (PostgreSQL, Migrationen), utoipa (OpenAPI), tracing (Logging).
+Die Wahl ist in [decisions.md](decisions.md) bestätigt.
+
+## Crates und Schichten
+
+| Crate | Aufgabe | Abhängigkeiten |
+| --- | --- | --- |
+| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
+| `fedifinance-common` | Typisierte Konfiguration (12-Factor) | – |
+| `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, Test-Support (Testcontainers) | domain, common, SQLx |
+| `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Telemetrie, Binary `fedifinance-api` | common, infra |
+
+Abhängigkeitsrichtung: `api → infra → domain`, `api`/`infra` → `common`. Die Domain kennt weder Axum noch SQLx; neue
+Fachlogik kommt in `domain`, Persistenz in `infra`, Endpunkte in `api`. Weitere Crates (Föderation, Archiv, …) folgen mit
+ihren Epics.
+
+## Binary und Befehle
+
+```
+fedifinance-api [serve|migrate|openapi|version]
+```
+
+| Befehl | Wirkung |
+| --- | --- |
+| `serve` (Standard) | HTTP-Server starten; Graceful Shutdown bei `SIGINT`/`SIGTERM`; optional Job-Worker |
+| `migrate` | Ausstehende Migrationen anwenden und beenden (idempotent; als Kubernetes-Job oder Init-Schritt) |
+| `openapi` | OpenAPI-Spezifikation als JSON ausgeben |
+| `version` | Name und Version ausgeben |
+
+`serve` führt Migrationen nur mit `FEDIFINANCE_DATABASE_MIGRATE_ON_START=true` aus (für lokale Entwicklung); im Betrieb
+läuft `migrate` als eigener Schritt. Solange Migrationen ausstehen, meldet `/ready` den Status 503. Ungültige Konfiguration
+beendet den Prozess mit Exit-Code 2 und listet alle Fehler auf einmal.
+
+Lokal: `make dev` (Postgres), dann `make migrate` und `make run` (<http://localhost:8080>); `make openapi` erzeugt die
+Spezifikation und die Frontend-Typen neu.
+
+## Konfiguration
+
+Nur Umgebungsvariablen mit Präfix `FEDIFINANCE_`. Für Secrets gibt es zusätzlich `<NAME>_FILE` (Pfad zu einer Datei, z. B.
+ein Kubernetes-Secret-Volume); die Variable selbst und `_FILE` zugleich zu setzen ist ein Fehler. Secrets erscheinen nie
+in Logs (`Debug` ist maskiert).
+
+| Variable | Standard | Bedeutung |
+| --- | --- | --- |
+| `FEDIFINANCE_DATABASE_URL` (`_FILE`) | – (Pflicht) | PostgreSQL-URL (`postgres://…`), enthält Zugangsdaten |
+| `FEDIFINANCE_DATABASE_MAX_CONNECTIONS` | `10` | Größe des Verbindungspools |
+| `FEDIFINANCE_DATABASE_MIGRATE_ON_START` | `false` | Migrationen beim Start von `serve` ausführen |
+| `FEDIFINANCE_BIND_ADDR` | `0.0.0.0:8080` | Lauschadresse |
+| `FEDIFINANCE_MAX_BODY_BYTES` | `1048576` | Maximale Request-Größe (1 MiB) |
+| `FEDIFINANCE_REQUEST_TIMEOUT_SECS` | `30` | Zeitlimit je Request |
+| `FEDIFINANCE_CORS_ALLOWED_ORIGINS` | leer | Kommagetrennte erlaubte Origins; leer = keine Cross-Origin-Zugriffe |
+| `FEDIFINANCE_JOBS_WORKER_ENABLED` | `true` | Job-Worker im Prozess starten |
+| `FEDIFINANCE_JOBS_POLL_INTERVAL_SECS` | `5` | Abfrageintervall des Workers |
+| `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
+| `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |
+
+## HTTP-API
+
+- **Betriebsendpunkte** (unversioniert): `GET /health` (Liveness, berührt keine Abhängigkeit) und `GET /ready`
+  (Readiness: Datenbank erreichbar und alle Migrationen angewendet, Zeitlimit 2 s, sonst 503).
+- **Versionierung:** Fachliche Endpunkte liegen unter `/api/v1`; heute `GET /api/v1/version` und
+  `GET /api/v1/openapi.json`. Inkompatible Änderungen brauchen `/api/v2`.
+- **Fehlerformat:** RFC 9457 Problem Details (`application/problem+json`) für alle Fehler, auch 404, 405, 408, 413, 422,
+  500 und 503. Felder: `type` (`urn:fedifinance:problem:<slug>`), `title`, `status`, `detail`, optional `errors`
+  (je Feld `field` und `message`). Interne Fehler (500) enthalten nie die Ursache; sie steht nur im Log.
+- **Eingaben:** Die Extraktoren `ApiJson` und `ApiQuery` liefern fehlerhafte Eingaben als Problem Details.
+- **Pagination:** Query-Parameter `page` (ab 1) und `per_page` (Standard 25, höchstens 100); ungültige Werte ergeben 422 mit
+  allen Feldfehlern. Antworten nutzen den Umschlag `Page<T>` (`items`, `page`, `per_page`, `total`).
+- **Middleware:** Request-ID (`x-request-id`, wird übernommen oder erzeugt und im Log/Trace-Span geführt), Tracing,
+  Panic-Abfang (500 als Problem), Zeitlimit, Body-Limit, CORS (nur konfigurierte Origins).
+- **Logging:** strukturiert über `tracing` (JSON im Betrieb), ein Span je Request mit Methode, Pfad und Request-ID.
+
+## OpenAPI und TypeScript-Client
+
+- Die Spezifikation wird im Code per utoipa beschrieben und von `/api/v1/openapi.json` ausgeliefert.
+- `backend/openapi.json` ist die eingecheckte Fassung. Der Test `committed_spec_is_up_to_date` und ein CI-Schritt
+  (`fedifinance-api openapi | diff - openapi.json`) schlagen an, wenn sie vom Code abweicht.
+- `make openapi` (oder `cd frontend && npm run api:generate`) erzeugt `frontend/src/api/schema.d.ts` mit
+  `openapi-typescript`; die CI prüft, dass die Datei zur Spezifikation passt. Das Werkzeug läuft über `npx` mit
+  gepinnten Versionen und einem eigenen TypeScript 5, weil `openapi-typescript` die JS-Compiler-API benötigt, die
+  TypeScript 7 nicht mehr mitbringt.
+
+## Datenbank und Migrationen
+
+- Migrationen liegen in `backend/crates/infra/migrations/` (`NNNN_name.sql`, SQLx), sind in das Binary eingebettet und
+  werden mit `migrate` angewendet. Bereits veröffentlichte Migrationen werden nie geändert, sondern durch neue ergänzt.
+- SQL steht als Literal im Code (SQLx 0.9 verlangt statische SQL-Strings); Werte immer als Bind-Parameter.
+- Zeiten sind `timestamptz` und im Code `time::OffsetDateTime` (UTC).
+
+## Audit-Log
+
+Grundlage für die Revisionssicherheit ([compliance.md](compliance.md)); Tabelle `audit_log`, Logik in
+`fedifinance_domain::audit`, Speicherung in `fedifinance_infra::audit::AuditLog`.
+
+- **Append-only:** Datenbank-Trigger weisen `UPDATE`, `DELETE` und `TRUNCATE` ab.
+- **Hash-Kette:** Jeder Eintrag enthält `seq` (lückenlos ab 1), `prev_hash` und `hash` = SHA-256 über alle Inhaltsfelder
+  (längenpräfixiert, mit Domain-Tag `fedifinance.audit.v1`, Payload als kanonisches JSON mit sortierten Schlüsseln,
+  Zeitstempel auf Mikrosekunden gekürzt). Der erste Eintrag verweist auf den Genesis-Hash (32 Nullbytes).
+- **Schreiben:** `AuditLog::append` bzw. `append_in` (innerhalb einer Transaktion der Fachlogik, damit Buchung und
+  Audit-Eintrag gemeinsam gelten); ein Advisory-Lock serialisiert die Schreiber und hält die Kette lückenlos.
+- **Prüfen:** `AuditLog::verify` liest die Kette und meldet die erste Abweichung (geänderter Inhalt, falsche Verkettung,
+  Lücke, vertauschte Reihenfolge, gelöschter Eintrag). Als Beispiel-Job ist `audit.verify_chain` registriert.
+- Der Anwendungs-DB-Benutzer sollte später nur `INSERT` und `SELECT` auf `audit_log` erhalten (E12); ein externer
+  Zeitstempel (RFC 3161) bleibt offene Frage Nr. 7 in [decisions.md](decisions.md).
+
+## Hintergrundjobs
+
+Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`), keine zusätzliche Infrastruktur.
+
+- `JobQueue::enqueue` mit optionalem **Idempotenzschlüssel** (eindeutig und dauerhaft: dasselbe Ereignis erzeugt keinen
+  zweiten Job), `run_at` für verzögerte Ausführung und `max_attempts`.
+- `claim_next` nutzt `FOR UPDATE SKIP LOCKED`, mehrere Worker/Replikate stören sich nicht. Zustellung ist
+  **mindestens einmal**: Handler müssen idempotent sein.
+- **Retry:** Fehlschläge werden mit exponentiellem Backoff (`Basis · 2^(Versuche-1)`, begrenzt) neu eingeplant, nach
+  `max_attempts` ist der Job `failed`. Hängende `running`-Jobs werden nach dem Sichtbarkeits-Timeout wieder freigegeben.
+- `Worker` registriert Handler je Job-Art, isoliert Panics eines Handlers (Job gilt als fehlgeschlagen) und endet beim
+  Shutdown nach dem laufenden Job.
+
+## Tests
+
+- `cargo test` startet für Integrationstests ein Postgres per **Testcontainers** (`fedifinance_infra::testing::TestDb`,
+  Feature `test-support`); **Docker muss laufen**, weitere manuelle Setups gibt es nicht. Jeder Test erhält eine frische,
+  migrierte Datenbank.
+- Unit-Tests (Domain, Konfiguration, Fehlerformat, Pagination) laufen ohne Docker-Zugriff; die HTTP-Tests nutzen den Router
+  direkt (`tower::ServiceExt::oneshot`).
+- Der Manipulationstest des Audit-Logs verändert Zeilen mit `session_replication_role = replica` (nur Superuser, also nur
+  im Testcontainer) und erwartet, dass `verify` anschlägt.
+
+## Container-Image
+
+`backend/Dockerfile`: mehrstufig (Build im `rust`-Image, Laufzeit in `gcr.io/distroless/cc-debian12:nonroot`), läuft als
+Nicht-Root-Benutzer, enthält nur das Binary, CA-Zertifikate und Systembibliotheken. TLS zur Datenbank nutzt rustls mit den
+System-Zertifikaten (`tls-rustls-ring-native-roots`; eigene CAs lassen sich so per Zertifikatspfad ergänzen). Standardbefehl
+`serve`, Port 8080; Migrationen mit `fedifinance-api migrate` als Job.
+
+```
+docker build -t fedifinance-api backend
+```
+
+Die CI baut das Image und erzeugt eine SBOM (SPDX-JSON, Workflow-Artefakt `fedifinance-api.spdx.json`).
+
+## Lizenzprüfung der Abhängigkeiten
+
+`cargo deny check` (siehe `backend/deny.toml`) muss grün sein. SQLx nutzt `tls-rustls-ring-native-roots` statt der
+Webpki-Root-Daten (Lizenz CDLA-Permissive-2.0, nicht in der Allowlist), und Zeiten laufen über `time` statt `chrono`
+(RUSTSEC-2026-0543: nicht mehr gepflegt).

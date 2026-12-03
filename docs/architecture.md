@@ -24,7 +24,7 @@
 
 | Komponente | Technologie | Aufgabe |
 | --- | --- | --- |
-| Backend | Rust (Axum, SQLx, Tokio) | REST/JSON-API, Buchungslogik, Föderation, Archiv, Jobs |
+| Backend | Rust (Axum, SQLx, Tokio; Aufbau und Konventionen in [backend.md](backend.md)) | REST/JSON-API, Buchungslogik, Föderation, Archiv, Jobs |
 | Frontend | TypeScript, React 19 + Vite wie PDFCraft; Material Design 3 mit dem PDFCraft-Design-System ([design.md](design.md)) | Web-UI, Belegeditor, KI-Chat |
 | Datenbank | PostgreSQL (Betrieb via CloudNativePG) | Stammdaten, Buchungen, Audit-Log, Vektorindex (pgvector) |
 | Dokumentenspeicher | S3-API (provider-neutral; im Zielcluster Ceph RGW): Bucket `data` für aktuelle Daten, Bucket `archive` mit Object Lock, hash-adressiert; nie in der DB | Uploads, Vorschauen; unveränderliche PDFs, Anhänge, Archiv |
@@ -57,13 +57,13 @@ Material-Design-3-Fundament und den Papier-Editor von PDFCraft. Details: [pdfcra
 - PDFs und Belege im Archiv-Bucket (S3 mit Object Lock), adressiert über SHA-256; Arbeitsdaten im `data`-Bucket; Metadaten (Hash, Zeitstempel, Aufbewahrungsfrist) in der DB. Unveränderbarkeit: [compliance.md](compliance.md#technische-umsetzung-der-unveränderbarkeit-dokumentenarchiv).
 - Von PDFCraft erzeugte PDFs werden bei der Freigabe einmal gerendert und mit eingebettetem XML und Render-Snapshot
   abgelegt, danach nie neu erzeugt ([pdfcraft.md](pdfcraft.md#3-integrationsarchitektur)).
-- Audit-Log (unveränderlich, Hash-Kette) für alle buchungs- und sicherheitsrelevanten Aktionen.
+- Audit-Log (unveränderlich, Hash-Kette) für alle buchungs- und sicherheitsrelevanten Aktionen; Grundlage umgesetzt in E01-07 ([backend.md](backend.md#audit-log)).
 - Datenminimierung: nur notwendige Felder; Lösch-/Sperrkonzept siehe [compliance.md](compliance.md).
 
 ## Repository-Struktur
 
 ```
-backend/        Cargo workspace (api, domain, federation, archive, ...)
+backend/        Cargo workspace (crates/: api, domain, infra, common; später federation, archive, ...), siehe backend.md
 frontend/       TypeScript-Frontend (src/design/ = aus PDFCraft übernommenes Design-System, siehe UPSTREAM.md)
 ai/             AI-Gateway, Evaluierung, Trainingspipeline
 deploy/helm/    Helm-Charts (fedifinance, Cluster-Basis)
