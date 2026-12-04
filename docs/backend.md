@@ -140,7 +140,8 @@ System-Zertifikaten (`tls-rustls-ring-native-roots`; eigene CAs lassen sich so p
 docker build -t fedifinance-api backend
 ```
 
-Die CI baut das Image und erzeugt eine SBOM (SPDX-JSON, Workflow-Artefakt `fedifinance-api.spdx.json`).
+Die CI baut das Image und erzeugt eine SBOM (SPDX-JSON, Workflow-Artefakt `fedifinance-api.spdx.json`). Gebaut wird bisher nur für die Architektur des
+Runners (`linux/amd64`); der Cluster darf auch `linux/arm64`-Nodes enthalten (Mac mini, [operations.md](operations.md#node-plattform)), Multi-Arch folgt in E12-16.
 
 ## Lizenzprüfung der Abhängigkeiten
 

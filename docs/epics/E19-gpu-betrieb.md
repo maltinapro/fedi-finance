@@ -15,8 +15,8 @@ KI-Betrieb auf Servern mit NVIDIA-Ampere-GPUs (z. B. A100/A30/A10) mit vLLM, Mul
 
 ## Issues
 - [ ] **E19-01 Hardware- und Kapazitätsplanung** – GPU-Typ, VRAM-Bedarf je Modellgröße/Quantisierung (bf16/INT8/INT4, kein FP8 auf Ampere), Durchsatz je Nutzer. AK: Planungsdokument.
-- [ ] **E19-02 GPU-Nodes im Cluster** – NVIDIA GPU Operator, Treiber, Taints/Tolerations, Node-Labels, optional MIG (A100/A30). AK: Test-Pod sieht GPU.
-- [ ] **E19-03 vLLM-Deployment** – Helm-Komponente, Modell-Cache (PVC), Autoscaling, Health. AK: Benchmark.
+- [ ] **E19-02 GPU-Nodes im Cluster** – NVIDIA GPU Operator, Treiber, Taints/Tolerations, Node-Labels, optional MIG (A100/A30); die GPU-Nodes treten dem bestehenden k3s-Cluster als Worker bei (gemischte Architektur arm64/amd64, Multi-Arch-Images aus E12-16) und halten nur reproduzierbare Daten. AK: Test-Pod sieht GPU.
+- [ ] **E19-03 vLLM-Deployment** – Helm-Komponente, Modell-Cache (lokales PV oder `emptyDir`, reproduzierbar, Quelle: S3/Hugging-Face-Mirror, kein Backup nötig), Autoscaling, Health. AK: Benchmark.
 - [ ] **E19-04 Multi-LoRA** – Dynamisches Laden von Mandanten-Adaptern, LRU-Eviction, Isolation (kein geteilter Prefix-Cache über Mandanten). AK: Isolationstest.
 - [ ] **E19-05 Modell-Upgrade auf größere Modelle** – Evaluierung (E14-02) gegen kleinere Modelle, Entscheidung. AK: ADR.
 - [ ] **E19-06 Trainings-Jobs auf GPU** – Scheduling (Kueue/Volcano, OSS), Queue, Priorisierung, Kostenverrechnung. AK: Adapter-Training < Zielzeit.

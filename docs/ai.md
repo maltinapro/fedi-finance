@@ -53,7 +53,7 @@ Llama- und Gemma-Lizenzen sind keine OSI-Open-Source-Lizenzen und daher nicht St
 
 ## Datensilo-Prinzip
 
-- Index (Embeddings), Chatverlauf und Adapter liegen **im Namespace des Mandanten** (DB + PVC).
+- Index (Embeddings) und Chatverlauf liegen **in der Mandanten-DB** (pgvector), Adapter als Objekte im Mandanten-S3 (`data/ai/`) und lokal auf dem GPU-Node gecacht; beides im **Namespace/Bucket des Mandanten**.
 - Das AI-Gateway läuft pro Mandant; es ruft das geteilte LLM nur mit Kontext aus dem eigenen Silo auf.
 - Zugriffsrechte: Retrieval filtert nach den Berechtigungen des Benutzers (Rollen aus Keycloak).
 - Export enthält Chats, Index-Metadaten und Adapter; Löschung des Mandanten löscht alles.

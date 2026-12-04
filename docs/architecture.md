@@ -27,7 +27,7 @@
 | Backend | Rust (Axum, SQLx, Tokio; Aufbau und Konventionen in [backend.md](backend.md)) | REST/JSON-API, Buchungslogik, Föderation, Archiv, Jobs |
 | Frontend | TypeScript, React 19 + Vite wie PDFCraft; Material Design 3 mit dem PDFCraft-Design-System ([design.md](design.md)) | Web-UI, Belegeditor, KI-Chat |
 | Datenbank | PostgreSQL (Betrieb via CloudNativePG) | Stammdaten, Buchungen, Audit-Log, Vektorindex (pgvector) |
-| Dokumentenspeicher | S3-API (provider-neutral; im Zielcluster Ceph RGW): Bucket `data` für aktuelle Daten, Bucket `archive` mit Object Lock, hash-adressiert; nie in der DB | Uploads, Vorschauen; unveränderliche PDFs, Anhänge, Archiv |
+| Dokumentenspeicher | S3-API (provider-neutral; im Zielcluster und in Dev SeaweedFS): Bucket `data` für aktuelle Daten, Bucket `archive` mit Object Lock, hash-adressiert; nie in der DB | Uploads, Vorschauen; unveränderliche PDFs, Anhänge, Archiv |
 | PDF | [PDFCraft](pdfcraft.md) (Rust, REST `/v1`, zustandslos; Valkey nur für Token/Rate-Limit) | Rendert alle PDFs (6 Belegarten, 3 Designs, PDF/A-3b mit ZUGFeRD/XRechnung); speichert nichts – Ablage macht FediFinance |
 | Identity | Keycloak | Login, SSO (OIDC/SAML, externe IdPs), Rollen |
 | Föderation | ActivityPub im Backend | Austausch mit anderen FediFinance-Servern |
@@ -35,7 +35,7 @@
 | ELSTER-Dienst (optional, Phase 2) | Rust, lädt ERiC (nicht quelloffen, Ausnahme) zur Laufzeit; je Mandant ([elster.md](elster.md)) | Steuermeldungen prüfen und an ELSTER übermitteln (UStVA, Jahreserklärungen, E-Bilanz) |
 | AI-Gateway | TypeScript/Node.js oder Rust (siehe decisions.md) | RAG, Tool-Calls, Mandantentrennung, Chatverlauf |
 | LLM-Serving | vLLM (GPU) / llama.cpp (CPU, Entwicklung) | Inferenz, später LoRA je Mandant |
-| Backup | Velero + DB-Backups/WAL | Cluster- und Datenbackup |
+| Backup | CloudNativePG/Barman (DB), Archiv-Replikator (Archiv), Velero (nur Kubernetes-Objekte); alles offsite | Cluster- und Datenbackup |
 
 ## PDF-Erzeugung und Gestaltung
 

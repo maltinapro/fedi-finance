@@ -1,12 +1,14 @@
-# Storage: S3 für die Anwendung, Rook-Ceph im Cluster
+# Storage: S3 für die Anwendung, selbstreplizierende Dienste auf lokalen SSDs
 
 > Arbeitsstand, kein Rechtsrat. Die Aussagen zu GoBD und DSGVO vor Produktivstart von der Steuer-/Rechtsberatung prüfen lassen
 > (siehe [compliance.md](compliance.md#technische-umsetzung-der-unveränderbarkeit-dokumentenarchiv)).
 
-Dieses Dokument bündelt die Entscheidungen zum Storage (Stand 11/2026). Die **Anwendung kennt nur S3**: Sie spricht die S3-API
-und weiß nichts von Ceph, Rook oder PVCs für Dokumente. Welche Software den S3-Dienst bereitstellt, ist Betreiber-Sache
-(im Zielcluster Rook-Ceph RGW, in der Dev-Umgebung SeaweedFS, in Tests jeder S3-Server mit Object Lock). Der Start erfolgt
-mit **mindestens drei Nodes**.
+Dieses Dokument bündelt die Entscheidungen zum Storage (Stand 12/2026; im 11/2026 war Rook-Ceph vorgesehen, siehe
+[decisions.md](decisions.md#änderungsprotokoll)). Die **Anwendung kennt nur S3**: Sie spricht die S3-API
+und weiß nichts von SeaweedFS oder PVCs für Dokumente. Welche Software den S3-Dienst bereitstellt, ist Betreiber-Sache
+(im Zielcluster und in der Dev-Umgebung SeaweedFS, in Tests jeder S3-Server mit Object Lock). Der Start erfolgt
+mit **mindestens drei Nodes** (k3s, [operations.md](operations.md#node-plattform)); jeder Node hat lokale SSDs, und **jeder
+zustandsbehaftete Dienst verteilt seine Daten selbst** (PostgreSQL über CloudNativePG, S3 über SeaweedFS).
 
 ## 1. Entscheidungen im Überblick
 
@@ -15,11 +17,12 @@ mit **mindestens drei Nodes**.
 | S1 | **Dokumente liegen ausschließlich in S3**, nie in der Datenbank und nicht auf PVCs. Die DB hält nur Metadaten (Hash, Key, Zeitstempel, Frist). Es gibt kein PVC-Backend für Dokumente. |
 | S2 | **Zwei Buckets je Mandant:** `data` für aktuelle/Arbeitsdaten (veränderlich, löschbar) und `archive` für freigegebene Belege (Object Lock, unveränderbar). |
 | S3 | Die Anwendung ist **S3-Provider-neutral** (Endpoint, Region, Bucketnamen, Zugangsdaten per Konfiguration; Path-Style einstellbar). Voraussetzung an den Provider: Versioning und Object Lock (Compliance und Governance) für den Archiv-Bucket. |
-| S4 | **Zugangsdaten** je Bucket als Kubernetes-Secret im Mandanten-Namespace, bereitgestellt von einem Operator/Provisioner, nicht vom Helm-Chart und nicht von Hand. Im Zielcluster: Rook `ObjectBucketClaim` für `data`, Provisioner-Job für `archive`. |
+| S4 | **Zugangsdaten** je Bucket als Kubernetes-Secret im Mandanten-Namespace, bereitgestellt von einem Operator/Provisioner, nicht vom Helm-Chart und nicht von Hand. Im Zielcluster legt ein Provisioner-Job beide Buckets und die Benutzer in SeaweedFS an. |
 | S5 | Object-Lock-Modus im Archiv: **Compliance** in Produktion, **Governance** in Dev/Test (Helm-Wert); Retention wird erst bei der Freigabe gesetzt und läuft bis Fristende. |
 | S6 | Buckets gehören nicht zum Helm-Release-Lebenszyklus; der Archiv-Bucket überlebt das Offboarding bis Fristende. |
-| S7 | **Rook-Ceph** ist der Cluster-Storage (Open Source, LGPL): RBD für PVCs (Postgres u. a.), RGW für S3. Start mit 3 Nodes. Das ist reine Infrastruktur ([Abschnitt 6](#6-cluster-storage-rook-ceph)). |
-| S8 | **Offsite-Backup ist Pflicht:** Velero (`snapshotMoveData`), Barman und Archiv-Replikator schreiben in ein S3-Ziel mit Object Lock an einem anderen Standort (Referenz: SeaweedFS), EU, verschlüsselt. Ceph ist kein Backup. |
+| S7 | **Kein gemeinsamer Block-Storage-Layer** (kein Ceph, kein Longhorn als Standard): Daten liegen auf lokalen SSDs der Nodes (mind. zwei je Node, Plattentausch im Betrieb); **PostgreSQL** repliziert über CloudNativePG, **S3** über **SeaweedFS** (Open Source, Apache-2.0, in Dev und Produktion dieselbe Software). Ceph und Longhorn bleiben dokumentierte Alternativen ([Abschnitt 6](#6-cluster-storage)). |
+| S8 | **Offsite-Backup ist Pflicht:** Barman (PostgreSQL), Archiv-Replikator und Velero (nur Kubernetes-Objekte) schreiben in ein S3-Ziel mit Object Lock an einem anderen Standort (Referenz: SeaweedFS), EU, verschlüsselt. Replikation im Cluster ist kein Backup. |
+| S9 | **Ein gemeinsamer SeaweedFS-Cluster** in der Cluster-Basis (Namespace `storage`), nicht einer je Mandant: Je Mandant gäbe es sonst Master, Volume-Server und Filer dreifach, und der Archiv-Bucket müsste das Offboarding des Namespace überleben (S6). Die Mandantentrennung kommt aus Buckets und Zugangsdaten. Wegen des S3-Vertrags (Abschnitt 2) ist ein dedizierter Cluster für einen Großkunden später nur eine andere `s3.endpoint`-Konfiguration. |
 
 ## 2. S3-Vertrag der Anwendung
 
@@ -27,10 +30,10 @@ Konfiguration des Backends (Umgebungsvariablen, vom Helm-Chart gesetzt; Werte un
 
 | Einstellung | Bedeutung |
 | --- | --- |
-| `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | Endpoint des S3-Dienstes (im Cluster intern, z. B. RGW-Service), Region (bei Ceph/SeaweedFS beliebig, z. B. `us-east-1`), Path-Style (bei Ceph/SeaweedFS `true`) |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | Endpoint des S3-Dienstes (im Cluster intern, z. B. SeaweedFS-S3-Service), Region (bei SeaweedFS beliebig, z. B. `us-east-1`), Path-Style (bei SeaweedFS `true`) |
 | `S3_CA_BUNDLE` (optional) | CA für interne TLS-Zertifikate |
 | `S3_DATA_BUCKET`, `S3_ARCHIVE_BUCKET` | Bucketnamen (aus der Bucket-ConfigMap/dem Provisioning) |
-| Zugangsdaten `data` / `archive` | je Bucket ein eigenes Secret mit `AWS_ACCESS_KEY_ID` und `AWS_SECRET_ACCESS_KEY` (Format von Rook-OBC); als Env oder Datei gemountet, nie im Image oder im Repo |
+| Zugangsdaten `data` / `archive` | je Bucket ein eigenes Secret mit `AWS_ACCESS_KEY_ID` und `AWS_SECRET_ACCESS_KEY`; als Env oder Datei gemountet, nie im Image oder im Repo |
 | `S3_ARCHIVE_OBJECT_LOCK_MODE` | `COMPLIANCE` (Produktion) oder `GOVERNANCE` (Dev/Test) |
 
 Chart-Werte (E12-04): `s3.endpoint`, `s3.region`, `s3.forcePathStyle`, `s3.data.{bucket,existingSecret}`,
@@ -40,7 +43,7 @@ entstehen (Operator, External Secrets, Handarbeit in Dev), ist dem Chart egal.
 - **Startup-Prüfung:** Das Backend prüft beim Start, ob beide Buckets erreichbar sind und der Archiv-Bucket Versioning und Object Lock aktiv hat. Sonst startet es nicht (im Dev-Modus nur Warnung).
 - **Storage-Abstraktion** im Backend (E08-01) mit zwei Rollen, `DataStore` und `ArchiveStore`; der `ArchiveStore` bietet nur „anlegen“ und „lesen“, keinen Code-Pfad zum Überschreiben oder Löschen.
 - **Mandantentrennung:** Jeder Mandant hat eine eigene Instanz im eigenen Namespace mit eigenen Buckets und eigenen Zugangsdaten. Es gibt keine geteilten Buckets; die Trennung kommt aus Namespace, Buckets und Zugangsdaten, nicht aus Key-Präfixen.
-- **Tests/Dev:** SeaweedFS in `deploy/dev/compose.yaml` unterstützt Object Lock (geprüft: Bucket mit Object Lock anlegen, Objekt mit `COMPLIANCE`-Retention ablegen, Löschen auch mit Bypass wird mit `AccessDenied` abgelehnt). Der vorab angelegte Bucket `fedifinance` dient als `data`-Bucket; Tests und der Dev-Init legen den Archiv-Bucket mit Object Lock selbst an (E08-01).
+- **Tests/Dev:** SeaweedFS in `deploy/dev/compose.yaml` (derselbe S3-Server wie im Zielcluster, dort aber mit Replikation) unterstützt Object Lock (geprüft: Bucket mit Object Lock anlegen, Objekt mit `COMPLIANCE`-Retention ablegen, Löschen auch mit Bypass wird mit `AccessDenied` abgelehnt). Der vorab angelegte Bucket `fedifinance` dient als `data`-Bucket; Tests und der Dev-Init legen den Archiv-Bucket mit Object Lock selbst an (E08-01).
 
 ## 3. Bucket `data` (aktuelle Daten)
 
@@ -52,7 +55,7 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
 | `previews/` | PDF-Vorschauen und Entwürfe aus PDFCraft (nicht GoBD-relevant, [pdfcraft.md](pdfcraft.md)) | 7 Tage |
 | `exports/` | Kundenexporte (E13-04), Download per zeitlich begrenztem Link | 7 Tage |
 | `tmp/` | Zwischenergebnisse (z. B. OCR, Import) | 1 Tag |
-| `ai/` | Quelldokumente/Anhänge für die KI-Indexierung, wenn nicht aus dem Archiv gelesen (E14) | solange nötig, mandantenbezogen löschbar |
+| `ai/` | Quelldokumente/Anhänge für die KI-Indexierung, wenn nicht aus dem Archiv gelesen, sowie Mandanten-Adapter (E14, E16) | solange nötig, mandantenbezogen löschbar |
 
 - Alles hier ist **ersetzbar oder reproduzierbar** und unterliegt nicht der Aufbewahrungspflicht; Löschwünsche (DSGVO) lassen sich sofort umsetzen.
 - **Übergang zum Archiv:** Ein hochgeladener Beleg wird nach bestandener Prüfung unverändert (gleicher SHA-256) in den Archiv-Bucket geschrieben, anschließend wird die Quarantäne-Kopie gelöscht. Eingangsbelege müssen zeitnah archiviert werden (GoBD): Bis dahin gilt der `uploads/`-Stand als nicht archiviert; Fristen und Alarm bei zu langer Verweildauer in E08-02.
@@ -72,7 +75,16 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
   besonderem Recht umgehbar, damit Testdaten wieder entfernt werden können. Helm-Wert `s3.archive.objectLockMode`.
 - **Berechtigungen:** Die Archiv-Credentials erlauben nur `GetObject`, `PutObject`, `PutObjectRetention`, `GetObjectRetention`,
   `ListBucket` auf diesem Bucket: kein `DeleteObjectVersion`, kein `BypassGovernanceRetention`, keine Änderung der
-  Bucket-/Object-Lock-Konfiguration (per Bucket-Policy bzw. Nutzerrechte des Providers).
+  Bucket-/Object-Lock-Konfiguration (per Bucket-Policy bzw. Nutzerrechte des Providers). Ob die IAM-Rechte von SeaweedFS
+  so fein einstellbar sind, ist im Spike E12-04 zu prüfen; sonst gilt als Mindestschutz der Compliance-Modus (auch mit
+  Bypass nicht löschbar).
+- **Sicherheitsgrenze:** Object Lock ist in SeaweedFS eine Funktion der S3-Schicht (Retention in den Filer-Metadaten). Wer Zugriff auf
+  Filer-, Master- oder Volume-Ports bzw. `weed shell` hat, umgeht sie. Diese Ports sind nur im Namespace `storage` erreichbar
+  (NetworkPolicy, kein Ingress), Admin-Zugang haben nur Provisioner und Betreiber; zusätzlich schützt das Offsite-Replikat mit
+  Object Lock bei einer unabhängigen Instanz ([Abschnitt 8](#8-offsite-backup-und-archiv-replikat)).
+- **Produktionsreife (Spike E12-04):** Vor der Produktion belegen: Retention überlebt Neustart und Failover von Filer/Master, Vacuum/Compaction
+  und Replikationsreparatur entfernen keine gesperrten Objekte, Versioning und Object Lock funktionieren mit der Replikation, Löschen
+  auch mit Bypass wird abgelehnt (Test aus E13-01 gegen den Cluster).
 - **Ablauf bei Freigabe:** Beleg rendern → Objekte mit Retention im Archiv ablegen → DB-Transaktion (Belegnummer, Metadaten) committen.
   Scheitert das Ablegen, wird zurückgerollt (keine Lücke). Scheitert der DB-Commit nach dem Ablegen, bleibt ein gesperrtes,
   aber unschädliches Waisenobjekt (hash-adressiert, wird bei erneuter Freigabe wiederverwendet); ein Job meldet Waisen.
@@ -86,46 +98,73 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
 
 Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer an und schreibt die Zugangsdaten als Secret in den Mandanten-Namespace.
 
-| Schritt | Werkzeug (Zielcluster mit Rook-Ceph) | Ergebnis im Namespace `tenant-<id>` |
+| Schritt | Werkzeug | Ergebnis im Namespace `tenant-<id>` |
 | --- | --- | --- |
-| `data`-Bucket | Rook **ObjectBucketClaim** (StorageClass mit `reclaimPolicy: Delete`) | Secret + ConfigMap mit gleichem Namen wie der Claim: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `BUCKET_HOST`, `BUCKET_PORT`, `BUCKET_NAME`, `BUCKET_REGION` |
-| `archive`-Bucket | **Provisioner-Job** des Mandanten-Provisionings (E12-07): legt mit RGW-Admin-Zugang den Bucket **mit Object Lock und Versioning** an, einen RGW-User mit eingeschränkten Rechten (siehe Abschnitt 4) und schreibt das Secret | Secret `fedifinance-s3-archive` (gleiches Format), ConfigMap mit Bucketname |
+| `data`-Bucket | **Provisioner-Job** des Mandanten-Provisionings (E12-07): legt mit SeaweedFS-Admin-Zugang den Bucket (ohne Versioning/Object Lock, Lifecycle-Regeln) und einen Benutzer mit Rechten nur auf diesen Bucket an, schreibt das Secret | Secret `fedifinance-s3-data` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), ConfigMap mit Bucketname und Endpoint |
+| `archive`-Bucket | derselbe Job: Bucket **mit Object Lock und Versioning**, eigener Benutzer mit eingeschränkten Rechten (siehe Abschnitt 4) | Secret `fedifinance-s3-archive` (gleiches Format), ConfigMap mit Bucketname |
 
-- **Warum zwei Wege:** Der Rook-OBC kennt nach unserem Kenntnisstand kein Object Lock beim Anlegen des Buckets; das ist im Spike von E12-04 zu bestätigen. Kann OBC (oder künftig COSI) Object Lock, wird der Archiv-Bucket ebenfalls per OBC angelegt und der Provisioner-Job entfällt. Das Chart bleibt davon unberührt (S3-Vertrag).
-- **Reclaim-Policy:** `data`-Bucket wird mit dem Claim gelöscht, der `archive`-Bucket **nie** automatisch (Object Lock verhindert es ohnehin, und das Provisioning legt ihn außerhalb des Release-Lebenszyklus an).
-- **Provisioner-Zugang:** Die RGW-Admin-Zugangsdaten liegen nur im Namespace des Provisioners (Cluster-Basis, nicht im Mandanten-Namespace); der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur das Zielsecret.
+- **Ein Weg für beide Buckets:** Es gibt keinen Bucket-Claim-Mechanismus wie Rooks `ObjectBucketClaim` mehr; der Provisioner-Job (idempotent, Wiederholung ändert nichts) ersetzt ihn. Bietet SeaweedFS später ein COSI-Backend mit Object Lock, kann das den Job ersetzen. Das Chart bleibt davon unberührt (S3-Vertrag).
+- **Reclaim-Policy:** Der `data`-Bucket wird beim Offboarding vom Provisioner geleert und gelöscht, der `archive`-Bucket **nie** automatisch (Object Lock verhindert es ohnehin, und das Provisioning legt ihn außerhalb des Release-Lebenszyklus an).
+- **Provisioner-Zugang:** Die SeaweedFS-Admin-Zugangsdaten liegen nur im Namespace des Provisioners (Cluster-Basis, nicht im Mandanten-Namespace); der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur das Zielsecret.
 - **Rotation:** Zugangsdaten werden regelmäßig rotiert (Provisioner legt neuen Key an, schreibt das Secret, Pods werden neu gestartet, alter Key wird nach einer Übergangszeit gelöscht, E12-09).
 - **Zugriff aus dem Mandanten:** NetworkPolicy erlaubt dem Backend nur den Weg zum S3-Endpoint; der Browser greift nie direkt auf S3 zu (Downloads über das Backend oder zeitlich begrenzte Links, E13-05).
 - **Andere Umgebungen:** Dev: feste lokale Zugangsdaten aus `deploy/dev/.env`. Externer S3-Anbieter: Secret per External Secrets/Sealed Secrets (E12-09); der S3-Vertrag bleibt gleich.
 
-## 6. Cluster-Storage (Rook-Ceph)
+## 6. Cluster-Storage
 
-Reine Infrastruktur; die Anwendung hängt nicht davon ab (siehe Abschnitt 2).
+Reine Infrastruktur; die Anwendung hängt nicht davon ab (siehe Abschnitt 2). Prinzip: **Kubernetes stellt nur lokale Platten bereit, die
+Dienste verteilen ihre Daten selbst.** Ein verteilter Block-Storage darunter würde doppelt replizieren (PostgreSQL × Block-Replikate)
+und Ausfälle doppelt behandeln. Ob die Nodes VMs (z. B. Mac mini mit Lima) oder Bare Metal sind, ist für diese Schicht egal;
+sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattform)).
 
 ### Topologie (3 Nodes)
 
-- Rook-Operator und `CephCluster` per Helm (Charts `rook-ceph`, `rook-ceph-cluster`) in der Cluster-Basis (E12-01); Versionen
-  (Rook, Ceph) gepinnt, Upgrades gestaffelt.
-- Je Node mindestens **eine dedizierte Rohplatte** (SSD/NVMe, kein RAID darunter, nicht die System-Platte) als OSD; 3 MON,
-  2 MGR. Empfehlung: 10-GbE-Netz für den Storage-Verkehr, mindestens 4 GiB RAM je OSD zusätzlich zur Anwendungslast
-  (hyperkonvergent: Anwendungs-Pods laufen auf denselben Nodes; Requests/Limits setzen, damit Ceph nicht verdrängt wird).
-- Pools **replicated, `size: 3`, `min_size: 2`, Failure-Domain `host`**. Kein Erasure Coding (braucht mehr Hosts).
-  Nutzbare Kapazität = Rohkapazität / 3; Auslastung unter 70 % halten (Alarm bei `nearfull`).
-- Verhalten bei Ausfall: Fällt **ein** Node aus, bleibt der Cluster verfügbar (2 von 3 Replikaten, `HEALTH_WARN`), stellt die
-  Replikation aber erst wieder her, wenn der Node zurückkehrt. Fallen **zwei** Nodes aus, steht der Storage. Mit dem ersten
-  zahlenden Kunden bzw. bei Wachstum einen vierten Node einplanen (dann Selbstheilung nach Ausfall).
-- Verschlüsselung im Ruhezustand: OSD-Verschlüsselung (`encryptedDevice: true`); TLS für RGW über den Ingress (cert-manager).
-- Monitoring: Ceph-Metriken und Alarme (Health, `nearfull`, OSD down, Slow Ops) in der Cluster-Basis (E17).
+- Je Node **mindestens zwei Daten-SSDs** (extern oder intern, getrennt von der System-Platte), jede mit eigenem Dateisystem
+  (ext4/xfs), mit festem Namensschema auf allen Nodes gemountet: `/var/lib/fedifinance/disk1`, `/var/lib/fedifinance/disk2`. Kein RAID und kein LVM.
+- Rollenaufteilung (Vorschlag, im Spike E12-01/E12-14 zu bestätigen): `disk1` für PostgreSQL und übrige PVCs, `disk2` für den SeaweedFS-Volume-Server.
+  SeaweedFS kann mehrere Platten je Volume-Server nutzen (`-dir`); fällt eine aus, gehen nur deren Volumes verloren, und die Reparatur
+  holt sie von den Replikaten.
+- Zwei Nodes gleichzeitig ausgefallen: Quorum von etcd, SeaweedFS-Master und PostgreSQL-Failover geht verloren, der Storage steht.
+  Mit dem ersten zahlenden Kunden bzw. bei Wachstum einen vierten Node einplanen.
+- Platz- und RAM-Bedarf: Die Dienste laufen hyperkonvergent auf denselben Nodes; Requests/Limits setzen, damit SeaweedFS und PostgreSQL
+  nicht verdrängt werden.
+- Verschlüsselung im Ruhezustand auf Platten-/Node-Ebene (LUKS auf Linux-Nodes, verschlüsselte Volumes beim Mac-mini-Host; Schlüsselverwaltung
+  im Spike E12-14); TLS für den S3-Endpoint über den Ingress (cert-manager).
+- Monitoring: Füllstand und SMART je Platte, CloudNativePG-Instanzen und Replikationsverzug, SeaweedFS (Volume-Server down, Replikation unvollständig) in der Cluster-Basis (E17-04).
+
+### Dienste und Ausfallverhalten
+
+| Dienst | Verteilung durch | Layout | Ausfall eines Nodes | Ausfall einer SSD |
+| --- | --- | --- | --- | --- |
+| PostgreSQL (Mandanten-DBs, Keycloak-DB, Filer-Metastore) | **CloudNativePG**: je Cluster 3 Instanzen (Primary + 2 Replikate, Streaming-Replikation), Anti-Affinity auf verschiedene Nodes | je Instanz ein lokales PV auf `disk1` | Automatischer Failover; mit synchroner Replikation (Quorum) ohne Datenverlust | Instanz auf dem Node fällt aus, die übrigen laufen weiter; nach dem Tausch PVC und Pod der Instanz löschen, CloudNativePG baut ein neues Replikat aus dem Primary |
+| S3 (Buckets `data`, `archive`) | **SeaweedFS**: 3 Master (Raft), je Node ein Volume-Server, 2 Filer mit Metastore in PostgreSQL (eigener Cluster im Namespace `storage`), 2 S3-Gateways; Replikation je Bucket | Volume-Server auf `disk2` | Lesen/Schreiben läuft weiter; fehlende Kopien werden nach Rückkehr bzw. auf den übrigen Nodes neu angelegt | Volumes dieser Platte fehlen, Daten liegen noch auf den Replikaten; nach dem Tausch stellt die Reparatur die Kopien wieder her |
+| Valkey (PDFCraft), Modell-Cache | – (reproduzierbar, flüchtig) | `emptyDir` bzw. lokales PV | Pod startet auf anderem Node neu | wie Node |
+
+- **SeaweedFS-Replikation:** Je Bucket/Collection konfigurierbar. Start mit **`001`** (2 Kopien auf verschiedenen Nodes) für `data` und `archive`: Bei 3 Nodes bleiben
+  nach einem Node-Ausfall zwei Server für neue Volumes übrig, Schreibzugriffe laufen weiter. `002` (3 Kopien) braucht mindestens vier Nodes, weil
+  sonst bei einem Ausfall keine neuen Volumes mehr angelegt werden können (nach unserem Kenntnisstand, im Spike mit Ausfalltest zu bestätigen).
+  Der Archiv-Bucket hat zusätzlich das Offsite-Replikat ([Abschnitt 8](#8-offsite-backup-und-archiv-replikat)). Erasure Coding (10+4) braucht deutlich mehr Nodes und entfällt.
+- **PostgreSQL:** synchrone Replikation (Quorum, `ANY 1`) ist der Standard für Mandanten-DBs (kein Datenverlust beim Failover); bei Last- oder
+  Latenzproblemen asynchron mit dem RPO-Hinweis in [operations.md](operations.md#backup-und-restore).
+- **Kapazität:** Nutzbar ist Rohkapazität / 2 (SeaweedFS `001`) bzw. / 3 (PostgreSQL). Damit die Selbstheilung nach einem Node-Ausfall auf die
+  zwei verbleibenden Nodes passt, SeaweedFS-Platten unter etwa 45 % der Rohkapazität belegen; Alarm bei Füllstand.
+- **Plattentausch (Runbook in E12-15):** Ausfall erkennen (Alarm SMART/Füllstand/Pod-Fehler) → neue SSD einbauen, formatieren, unter demselben Pfad mounten →
+  PostgreSQL-Instanz neu aufbauen lassen → SeaweedFS-Volume-Server neu starten, Reparatur (`volume.fix.replication`, per CronJob in `weed shell`) und Balancierung
+  laufen. Gilt gleich für Bare Metal und Mac-mini-VM (dort wird die Platte zuerst auf dem macOS-Host getauscht).
 
 ### StorageClasses
 
 | StorageClass | Backend | Zugriff | Verwendung |
 | --- | --- | --- | --- |
-| `fedifinance-block` (Standard) | Ceph RBD, `size 3` | RWO | PostgreSQL (CloudNativePG), Valkey, KI-Index, übrige PVCs; CSI-Snapshots für Velero |
-| Object Store (RGW) | Ceph RGW, `size 3` | S3 | Buckets `data` und `archive` je Mandant |
+| `fedifinance-local` (Standard) | lokale Verzeichnisse auf `disk1` (k3s `local-path-provisioner`, `nodePathMap`), `volumeBindingMode: WaitForFirstConsumer`, `reclaimPolicy: Delete` | RWO, an den Node gebunden | PostgreSQL (CloudNativePG), Keycloak, übrige PVCs |
+| SeaweedFS-Volume-Daten | direkt `disk2` (hostPath/lokales PV des Volume-Servers) | – | nur der Volume-Server |
+| S3 (SeaweedFS) | SeaweedFS-S3-Gateway | S3 | Buckets `data` und `archive` je Mandant |
 
-CephFS (RWX) wird nur bei Bedarf eines Dienstes mit geteiltem Dateizugriff ergänzt; für Dokumente ist es nicht vorgesehen.
-Quotas je Mandant: `ResourceQuota` für PVCs (E12-05) und RGW-User-/Bucket-Quota (Größe, Objektanzahl) je Bucket.
+- Lokale PVs haben **keine Kapazitätsdurchsetzung, keine CSI-Snapshots und kein Umziehen** zwischen Nodes: Das ist gewollt, weil die Dienste selbst replizieren.
+  Quotas je Mandant: `ResourceQuota` für PVC-Größen (E12-05) und Füllstandsalarme; strikte Dateisystem-Quotas (z. B. XFS-Projekt-Quota über OpenEBS LocalPV Hostpath) und
+  Bucket-Quotas (Größe, Objektanzahl) im SeaweedFS werden im Spike E12-04 geprüft.
+- **Alternativen, falls lokale PVs nicht genügen** (viele Nodes, bewegliche Volumes, CSI-Snapshots): **Longhorn** (Replikat-Anzahl 1 bzw. `strict-local` für Dienste, die selbst replizieren;
+  verwaltet Platten je Node und Plattentausch) oder **Rook-Ceph** (RBD + RGW, Replikation 3, erst ab drei Linux-Nodes mit Rohplatten und ca. 4 GiB RAM je OSD sinnvoll, auf Mac-mini-VMs ungeeignet). Beides ändert den S3-Vertrag nicht.
 
 ## 7. Mandanten-Offboarding und DSGVO
 
@@ -143,10 +182,10 @@ Quotas je Mandant: `ResourceQuota` für PVCs (E12-05) und RGW-User-/Bucket-Quota
 
 Details (Velero, Barman, Rhythmen, Aufbewahrung, RPO/RTO) stehen in [operations.md](operations.md#backup-und-restore); hier die Storage-Seite.
 
-- **Offsite ist Pflicht.** Ein einzelner S3-/Ceph-Cluster (auch mit 3 Replikaten) schützt nicht vor Fehlbedienung, Softwarefehlern, Brand oder Ransomware. Das Ziel liegt an einem anderen Standort bzw. bei einem anderen Anbieter, in der EU, mit eigenen Zugangsdaten und Verschlüsselung.
-- **Velero** nutzt `snapshotMoveData`: Der CSI-Snapshot der RBD-Volumes wird per Kopia zum Offsite-Ziel übertragen. Nur der Snapshot im selben Ceph-Cluster wäre kein Backup.
-- **Ziel (Entscheidung):** S3 mit Object Lock und Versioning. Referenz: eigener SeaweedFS-Server (OSS, Object Lock getestet, siehe oben) an einem zweiten Standort; gleichwertig ein EU-S3-Dienst eines anderen Anbieters mit nachgewiesenem Object Lock. Ein zweiter Ceph-Cluster ist möglich, für den Start aber unverhältnismäßig. Garage unterstützt nach unserem Kenntnisstand kein Object Lock und scheidet aus; MinIO scheidet aus (AGPL, keine Community-Images mehr).
-- **Archiv-Replikat:** Der Archiv-Replikator (CronJob des Backends) kopiert jedes Archivobjekt in den Offsite-Bucket des Mandanten, übernimmt Retention-Modus und -Datum, prüft den SHA-256 und meldet Rückstand als Metrik. RGW-Multisite wird bewusst nicht verwendet: Es braucht einen zweiten Ceph-Cluster und repliziert auch Fehler und Löschmarker. Der Replikator-User darf nur schreiben.
+- **Offsite ist Pflicht.** Die Replikation im Cluster (CloudNativePG, SeaweedFS) schützt vor Ausfall von Node oder Platte, nicht vor Fehlbedienung, Softwarefehlern, Brand oder Ransomware. Das Ziel liegt an einem anderen Standort bzw. bei einem anderen Anbieter, in der EU, mit eigenen Zugangsdaten und Verschlüsselung.
+- **Wer sichert was:** Jeder Dienst sichert seine Daten selbst offsite: PostgreSQL per Barman (WAL + Basis-Backup), das Archiv per Archiv-Replikator. **Velero** sichert nur Kubernetes-Objekte (Manifeste, CRs, Secrets). Es gibt keine CSI-Snapshots, und das Velero-Dateibackup unterstützt nach unserem Kenntnisstand hostPath-artige lokale Volumes nicht; die verbleibenden PVCs (Valkey, Modell-Cache) sind reproduzierbar und werden nicht gesichert. Der Cluster-Zustand (etcd) wird per k3s-Snapshot in den Bucket `cluster` geschrieben.
+- **Ziel (Entscheidung):** S3 mit Object Lock und Versioning. Referenz: eigener SeaweedFS-Server (OSS, Object Lock getestet, siehe oben) an einem zweiten Standort, mit eigener Redundanz (mindestens gespiegelte Platten bzw. zwei Server), damit nicht eine einzelne SSD das Backup verliert; gleichwertig ein EU-S3-Dienst eines anderen Anbieters mit nachgewiesenem Object Lock. Garage unterstützt nach unserem Kenntnisstand kein Object Lock und scheidet aus; MinIO scheidet aus (AGPL, keine Community-Images mehr).
+- **Archiv-Replikat:** Der Archiv-Replikator (CronJob des Backends) kopiert jedes Archivobjekt in den Offsite-Bucket des Mandanten, übernimmt Retention-Modus und -Datum, prüft den SHA-256 und meldet Rückstand als Metrik. Die SeaweedFS-eigene Cluster-Replikation (`filer.sync`/`filer.backup`) wird bewusst nicht verwendet: Sie repliziert auch Fehler und Löschmarker, und die Retention-Semantik wäre nicht geprüft. Der Replikator-User darf nur schreiben.
 - **Bucket `data`:** Der Replikator sichert nur das Präfix `uploads/` (noch nicht archivierte Originale) in einen nicht gesperrten, versionierten Offsite-Bucket; `previews/`, `exports/`, `tmp/` sind reproduzierbar und werden nicht gesichert.
 - **Wiederherstellung des Archivs** erfolgt aus dem Offsite-Bucket in einen neuen Archiv-Bucket mit Object Lock; Retention-Daten werden beim Zurückspielen erneut gesetzt (E13-06).
 - Restore-Tests laufen regelmäßig automatisiert (E13-07), einschließlich Hash-Prüfung der Archivobjekte.
@@ -159,8 +198,9 @@ Details (Velero, Barman, Rhythmen, Aufbewahrung, RPO/RTO) stehen in [operations.
 | E08-02 | Upload in `data/uploads/`, Prüfung, Übernahme ins Archiv |
 | E08-04 / E08-05 / E08-06 | Hash-Abgleich, Hash-Kette, Fristen und Löschsperre |
 | E11-03 | Lösch-/Sperrkonzept mit nicht umkehrbarer Retention |
-| E12-01 / E12-04 | Rook-Ceph in der Cluster-Basis, StorageClass/RGW, Chart-Werte `s3.*`, Quotas, Verschlüsselung |
-| E12-07 / E12-09 / E12-10 | Provisioning von Buckets, Benutzern und Secrets (OBC + Provisioner-Job), Rotation, Offboarding mit bestehen bleibendem Archiv-Bucket |
-| E13-01 / E13-02 / E13-03 | Offsite-Ziel mit Object Lock, Velero (`snapshotMoveData`), Barman |
+| E12-01 / E12-04 | k3s-Cluster-Basis, lokale SSDs, SeaweedFS-Cluster (Replikation, Filer-Metastore), StorageClass, Chart-Werte `s3.*`, Quotas, Verschlüsselung, Spike zu Object Lock |
+| E12-07 / E12-09 / E12-10 | Provisioning von Buckets, Benutzern und Secrets (Provisioner-Job), Rotation, Offboarding mit bestehen bleibendem Archiv-Bucket |
+| E12-14 / E12-15 | Node-Plattform (Spike Mac mini/Lima, native Linux), Plattentausch- und Ausfalltests |
+| E13-01 / E13-02 / E13-03 | Offsite-Ziel mit Object Lock, Velero (nur Objekte), Barman |
 | E13-11 | Archiv-Replikator |
-| E17 | Ceph-Monitoring und -Alarme |
+| E17 | Monitoring und Alarme für Platten, CloudNativePG und SeaweedFS |

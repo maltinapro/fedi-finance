@@ -21,7 +21,7 @@ Key characteristics:
 - Only open source infrastructure software.
 
 Tech stack: Rust (backend), TypeScript/React + Vite (frontend, same stack as PDFCraft), Node.js (tooling, optional AI gateway), PostgreSQL, Keycloak,
-S3 document storage (buckets `data` + `archive` with Object Lock; Ceph RGW in the cluster), Helm/Kubernetes, vLLM (later on NVIDIA Ampere GPUs).
+S3 document storage (buckets `data` + `archive` with Object Lock; SeaweedFS in dev and in the cluster), Helm/Kubernetes (k3s, local SSDs, services replicate themselves via CloudNativePG/SeaweedFS), vLLM (later on NVIDIA Ampere GPUs).
 
 Status: **foundation (E00) and backend skeleton (E01) done** – repository skeleton, CI, dev environment, Rust backend (HTTP, Postgres, migrations, OpenAPI, audit log, job queue, image); no business logic yet. The concept lives in `docs/`, the work breakdown in `docs/epics/`.
 
@@ -38,8 +38,8 @@ Status: **foundation (E00) and backend skeleton (E01) done** – repository skel
 | `docs/elster.md` | ELSTER-Anbindung über ERiC (einzige Ausnahme vom OSS-Grundsatz, Hersteller-ID beim Betreiber, Zertifikat des Unternehmens, `elster-service`, Epic E21) |
 | `docs/compliance.md` | GoBD, retention, GDPR, e-invoicing |
 | `docs/ai.md` | AI concept and model recommendation |
-| `docs/storage.md` | Storage: S3-only app contract, buckets `data`/`archive`, credentials provisioning, Rook-Ceph (min. 3 Nodes), offsite backup, offboarding |
-| `docs/operations.md` | Kubernetes, Helm, backup, export |
+| `docs/storage.md` | Storage: S3-only app contract, buckets `data`/`archive`, credentials provisioning, self-replicating services on local SSDs (CloudNativePG, SeaweedFS; min. 3 Nodes), offsite backup, offboarding |
+| `docs/operations.md` | Kubernetes (k3s), node platform (Mac mini/Lima vs. native Linux), Helm, backup, export |
 | `docs/pdfcraft.md` | PDFCraft features, REST integration, operation, frontend strategy, upstream requirements (R1–R11) |
 | `docs/design.md` | Design guide (Material Design 3, adopted from PDFCraft; only FediFinance additions/deviations) |
 | `docs/market.md` | Markt- und Wettbewerbsanalyse (DATEV, Odoo, sevDesk, Lexware, Haben u. a.), Alleinstellungsmerkmale, Positionierung, Zielgruppen, Roadmap-Folgerungen |
@@ -100,7 +100,8 @@ The frontend is not part of the compose stack; run it with `cd frontend && npm r
 
 Full list with status: `docs/roadmap.md`. Next steps:
 
-- [ ] Review the epics in `docs/epics/` and adjust them (scope, order). PDFCraft alignment done (11/2026): E03, E07 rewritten, E00/E04/E06/E12 adjusted.
+- [ ] Review the epics in `docs/epics/` and adjust them (scope, order). PDFCraft alignment done (11/2026): E03, E07 rewritten, E00/E04/E06/E12 adjusted. Storage/platform re-aligned (12/2026): k3s + local SSDs, CloudNativePG and SeaweedFS replicate themselves, no Ceph; E12/E13/E17/E19 adjusted, new E12-14..16.
+- [ ] Run the node-platform spike (E12-14: Mac mini + Lima vs. native Linux) **before buying hardware**; it decides `docs/decisions.md` no. 16.
 - [x] Phase-0 GitHub issues synced with the epic files (#5, #6, #31, #32, #33, #34, #37–#40); E03-10 created as #44.
 - [x] PDFCraft upstream requests R1–R11 created (maltinapro/pdfcraft#214–#224), implemented and released (PDFCraft `v0.34.0`, 11/2026; npm packages `@maltinapro/pdfcraft-design`/`@maltinapro/pdfcraft-editor` on GitHub Packages; follow-ups: maltinapro/pdfcraft#251); keep their status in `docs/pdfcraft.md` §7.
 - [ ] Legal review of mandatory details on invoices/business letters by a tax/legal advisor (#45) before the first real customer.
