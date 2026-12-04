@@ -147,7 +147,7 @@ Ehrlich getrennt nach „nur FediFinance“, „selten“ und „Standard“.
    Personalisierung je Mandant ohne Datenabfluss ([ai.md](ai.md)). SaaS-Anbieter nutzen in der Regel Cloud-KI ◐.
 6. **Revisionssicheres Archiv „by design“:** hash-adressiert, write-once, S3 Object Lock, Hash-Kette im Audit-Log,
    generierte Verfahrensdokumentation ([compliance.md](compliance.md)) – nachvollziehbar statt Blackbox-Versprechen.
-7. **Konsequent Open Source bis in die Infrastruktur** (Rust, PostgreSQL, Keycloak, Ceph, vLLM) – im Gegensatz zu
+7. **Konsequent Open Source bis in die Infrastruktur** (Rust, PostgreSQL, Keycloak, SeaweedFS, vLLM) – im Gegensatz zu
    „Open Core“ (Odoo) oder source-available (Invoice Ninja, Akaunting).
 8. **Ein Netz, drei Wege:** ActivityPub zu FediFinance-Partnern, Peppol zu allen anderen E-Rechnungs-Teilnehmern,
    E-Mail/Download als Rückfall – automatisch je Partner gewählt ([peppol.md](peppol.md)).
@@ -166,7 +166,7 @@ Hier muss FediFinance mithalten, kann sich aber nicht abheben.
 | DATEV-Export war nur „optional“ (E09-10) | Ausschlusskriterium für Steuerberatungen | Pflicht und vorgezogen: E20 (vor dem ersten echten Kunden) |
 | ELSTER: ERiC nicht quelloffen, Hersteller-ID je Betreiber | Aufwand und Ausnahme vom OSS-Grundsatz | Entschieden: ERiC isoliert im optionalen Dienst (E21, [elster.md](elster.md)); Rückfall XML für Mein ELSTER bzw. DATEV-Export |
 | Kein Import aus anderen Systemen (außer PDFCraft) | Wechselhürde | Migration aus lexoffice/sevDesk/DATEV-Buchungsstapel: E20-05 bis E20-08 |
-| Betriebsaufwand (Kubernetes, Ceph, 3 Nodes) | Für Einzelunternehmer zu schwer | Gehostetes Angebot durch Betreiber/Partner (E12-13); Selbstbetrieb nur für IT-affine Kunden |
+| Betriebsaufwand (Kubernetes, 3 Nodes) | Für Einzelunternehmer zu schwer | Gehostetes Angebot durch Betreiber/Partner (E12-13); Selbstbetrieb nur für IT-affine Kunden |
 | Haben als Open-Source-Alternative mit Vorsprung | Kampf um dieselbe Community | Nicht auf Freelancer zielen, sondern auf vernetzte KMU (siehe §6); ggf. Kooperation (gemeinsames Vokabular) |
 | MIT-Lizenz erlaubt proprietäre gehostete Forks | Geschäftsmodell Hosting angreifbar | Lizenzentscheidung #8 mit Blick auf die Positionierung treffen |
 | Rechtliche Aussagen ungeprüft | Vertrauensverlust | Prüfung durch Steuerberatung (#45, E08-12); kein „GoBD-zertifiziert“ ohne Testat (z. B. IDW PS 880) |
