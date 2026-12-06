@@ -4,8 +4,11 @@
 //! tenant's realm, [`Authenticated`] makes the resulting [`Identity`] available to handlers, which then check a
 //! permission per use case with [`Identity::require`] (`identity.require(Permission::DocumentsRead)?`).
 
+pub mod admin;
+pub mod http;
 pub mod jwks;
 pub mod jwt;
+pub mod service;
 
 use axum::{
     extract::FromRequestParts,

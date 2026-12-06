@@ -6,7 +6,7 @@ use utoipa::{
     openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
 };
 
-use crate::{error, routes};
+use crate::{error, routes, users};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -15,19 +15,35 @@ use crate::{error, routes};
         description = "REST API of a FediFinance server. Errors are returned as RFC 9457 problem details.",
         license(name = "MIT")
     ),
-    paths(routes::health, routes::ready, routes::version, routes::me, routes::openapi_json),
+    paths(
+        routes::health,
+        routes::ready,
+        routes::version,
+        routes::me,
+        routes::openapi_json,
+        users::list_users,
+        users::create_user,
+        users::get_user,
+        users::update_user
+    ),
     components(schemas(
         error::Problem,
         error::FieldError,
         routes::Status,
         routes::VersionInfo,
-        routes::Me
+        routes::Me,
+        users::User,
+        users::UserPage,
+        users::CreateUser,
+        users::CreatedUser,
+        users::UpdateUser
     )),
     modifiers(&BearerAuth),
     tags(
         (name = "operations", description = "Probes for the orchestrator"),
         (name = "meta", description = "Information about the API itself"),
-        (name = "identity", description = "Authenticated user, roles and permissions")
+        (name = "identity", description = "Authenticated user, roles and permissions"),
+        (name = "users", description = "User management (requires the permission users.manage)")
     )
 )]
 pub struct ApiDoc;

@@ -88,6 +88,54 @@ fn api_is_a_bearer_only_resource_and_the_ai_client_a_service_account() {
 }
 
 #[test]
+fn backend_service_clients_have_least_privilege() {
+    let realm = template();
+    let user = |client_id: &str| {
+        realm["users"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["serviceAccountClientId"] == client_id)
+            .unwrap_or_else(|| panic!("service account of {client_id} is declared"))
+            .clone()
+    };
+
+    // Admin API: user management only, no realm administration and no FediFinance role.
+    let admin = client(&realm, "fedifinance-backend");
+    assert_eq!(admin["serviceAccountsEnabled"], true);
+    assert_eq!(admin["standardFlowEnabled"], false);
+    assert_eq!(admin["directAccessGrantsEnabled"], false);
+    // Keycloak >= 26.8 only accepts tokens with the Admin API audience, which this built-in scope adds.
+    assert!(
+        admin["defaultClientScopes"]
+            .as_array()
+            .unwrap()
+            .contains(&"kc-admin-api".into())
+    );
+    let account = user("fedifinance-backend");
+    assert!(account.get("realmRoles").is_none());
+    let granted: BTreeSet<&str> = account["clientRoles"]["realm-management"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        granted,
+        BTreeSet::from(["manage-users", "query-users", "view-realm", "view-users"])
+    );
+
+    // AI gateway: its own token with its own audience, never usable against the API.
+    let outbound = client(&realm, "fedifinance-backend-ai");
+    assert_eq!(outbound["serviceAccountsEnabled"], true);
+    assert!(audiences(outbound).contains("fedifinance-ai-gateway"));
+    assert!(!audiences(outbound).contains("fedifinance-api"));
+    let account = user("fedifinance-backend-ai");
+    assert!(account.get("realmRoles").is_none() && account.get("clientRoles").is_none());
+    assert_eq!(client(&realm, "fedifinance-ai-gateway")["bearerOnly"], true);
+}
+
+#[test]
 fn template_ships_no_users_secrets_or_real_hosts() {
     let realm = template();
     let users = realm["users"].as_array().unwrap();

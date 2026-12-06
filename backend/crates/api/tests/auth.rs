@@ -45,6 +45,9 @@ fn config() -> AuthConfig {
         jwks_cache: Duration::from_secs(3600),
         jwks_min_refresh: Duration::from_secs(30),
         leeway: Duration::from_secs(30),
+        token_url: format!("{ISSUER}/protocol/openid-connect/token"),
+        admin_url: "https://id.example.com/admin/realms/acme".to_owned(),
+        admin_client: None,
     }
 }
 

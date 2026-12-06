@@ -18,6 +18,14 @@ pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/version", get(version))
         .route("/me", get(me))
+        .route(
+            "/users",
+            get(crate::users::list_users).post(crate::users::create_user),
+        )
+        .route(
+            "/users/{id}",
+            get(crate::users::get_user).patch(crate::users::update_user),
+        )
         .route("/openapi.json", get(openapi_json));
     Router::new()
         .route("/health", get(health))

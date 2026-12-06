@@ -38,6 +38,45 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/users': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the users of the tenant (ordered by username). */
+    get: operations['list_users']
+    put?: never
+    /** Creates a user with its roles and, by default, sends an invitation email. */
+    post: operations['create_user']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/users/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One user of the tenant. */
+    get: operations['get_user']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Changes the roles of a user or deactivates/reactivates the account. Users cannot lock themselves out: the own
+     *     account cannot be deactivated and the own `owner` role cannot be removed.
+     */
+    patch: operations['update_user']
+    trace?: never
+  }
   '/api/v1/version': {
     parameters: {
       query?: never
@@ -93,6 +132,33 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    CreateUser: {
+      /**
+       * Format: int64
+       * @description End of a time-limited access (epoch seconds), e.g. for tax auditors.
+       */
+      access_expires_at?: number | null
+      /** @example alex@example.com */
+      email: string
+      first_name?: string | null
+      last_name?: string | null
+      /**
+       * @description At least one role: `owner`, `accountant`, `clerk`, `reader`, `tax-advisor` or `auditor`.
+       * @example [
+       *       "clerk"
+       *     ]
+       */
+      roles: string[]
+      /** @description Send an email to set the password and verify the address (default `true`; needs SMTP in the realm). */
+      send_invitation?: boolean | null
+      /** @example alex */
+      username: string
+    }
+    CreatedUser: {
+      /** @description Whether the invitation email was sent. The user is created either way. */
+      invitation_sent: boolean
+      user: components['schemas']['User']
+    }
     /** @description A single invalid field of a request. */
     FieldError: {
       /**
@@ -152,6 +218,53 @@ export interface components {
     Status: {
       /** @example ok */
       status: string
+    }
+    UpdateUser: {
+      /** @description Deactivate (`false`) or reactivate (`true`) the account. */
+      enabled?: boolean | null
+      /**
+       * @description The complete new set of roles (not empty).
+       * @example [
+       *       "reader"
+       *     ]
+       */
+      roles?: string[] | null
+    }
+    /** @description A user of the tenant. Passwords and other credentials never leave Keycloak. */
+    User: {
+      /**
+       * Format: int64
+       * @description End of a time-limited access (epoch seconds), e.g. for tax auditors.
+       */
+      access_expires_at?: number | null
+      email?: string | null
+      email_verified: boolean
+      /** @description Disabled users cannot log in. */
+      enabled: boolean
+      first_name?: string | null
+      /** @description Keycloak user id (the `sub` claim of the user's tokens). */
+      id: string
+      last_name?: string | null
+      /**
+       * @example [
+       *       "accountant"
+       *     ]
+       */
+      roles: string[]
+      username: string
+    }
+    /** @description One page of users. */
+    UserPage: {
+      items: components['schemas']['User'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching users over all pages.
+       */
+      total: number
     }
     VersionInfo: {
       /** @example FediFinance */
@@ -222,6 +335,305 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+    }
+  }
+  list_users: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Search term (username, name or email). */
+        search?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of users */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission users.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The identity provider failed */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description User management is not configured */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_user: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateUser']
+      }
+    }
+    responses: {
+      /** @description The user was created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CreatedUser']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission users.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Username or email address already exists */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The identity provider failed */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description User management is not configured */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_user: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Keycloak user id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The user */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['User']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission users.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The user does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The identity provider failed */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description User management is not configured */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  update_user: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Keycloak user id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateUser']
+      }
+    }
+    responses: {
+      /** @description The updated user */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['User']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission users.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The user does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The change would lock the caller out */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The identity provider failed */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description User management is not configured */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
         }
       }
     }

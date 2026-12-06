@@ -106,6 +106,11 @@ impl ApiError {
         Self::from_status(StatusCode::FORBIDDEN, detail)
     }
 
+    /// A service this server depends on (e.g. Keycloak) failed or answered unexpectedly.
+    pub fn bad_gateway(detail: impl Into<String>) -> Self {
+        Self::from_status(StatusCode::BAD_GATEWAY, detail)
+    }
+
     pub fn unavailable(detail: impl Into<String>) -> Self {
         Self::from_status(StatusCode::SERVICE_UNAVAILABLE, detail)
     }

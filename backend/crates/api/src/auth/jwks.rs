@@ -1,13 +1,11 @@
 //! Signing keys of the identity provider (JWKS, RFC 7517) and how to fetch them.
 
-use std::{collections::HashMap, future::Future, pin::Pin, time::Duration};
+use std::{collections::HashMap, future::Future, pin::Pin};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 
-/// Upper bound for the size of a JWKS response.
-const MAX_JWKS_BYTES: u64 = 1024 * 1024;
-const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
+use super::http::{Body, HttpClient, Method};
 
 /// Signature algorithms accepted for access tokens. `none` and symmetric algorithms are never accepted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,39 +134,14 @@ pub trait KeySource: Send + Sync + 'static {
 
 /// Fetches the JWKS over HTTP(S) from the identity provider. TLS uses the system root certificates.
 pub struct HttpKeySource {
-    agent: ureq::Agent,
+    client: HttpClient,
     url: String,
 }
 
 impl HttpKeySource {
-    // The ring provider is the one the project builds with (no aws-lc, see deny.toml); it merely lacks post-quantum
-    // key exchange, which does not matter for fetching public keys.
-    #[allow(deprecated)]
     pub fn new(url: impl Into<String>) -> Self {
-        let native = rustls_native_certs::load_native_certs();
-        for error in &native.errors {
-            tracing::warn!(%error, "could not load a system root certificate");
-        }
-        let roots: Vec<_> = native
-            .certs
-            .iter()
-            .map(|cert| ureq::tls::Certificate::from_der(cert.as_ref()).to_owned())
-            .collect();
-        let tls = ureq::tls::TlsConfig::builder()
-            .provider(ureq::tls::TlsProvider::Rustls)
-            .root_certs(ureq::tls::RootCerts::new_with_certs(&roots))
-            .unversioned_rustls_crypto_provider(std::sync::Arc::new(
-                rustls::crypto::ring::default_provider(),
-            ))
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(FETCH_TIMEOUT))
-            .max_redirects(0)
-            .tls_config(tls)
-            .build()
-            .new_agent();
         Self {
-            agent,
+            client: HttpClient::new(),
             url: url.into(),
         }
     }
@@ -176,27 +149,18 @@ impl HttpKeySource {
 
 impl KeySource for HttpKeySource {
     fn fetch(&self) -> BoxFuture<'_, Result<Vec<u8>, String>> {
-        let agent = self.agent.clone();
-        let url = self.url.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                agent
-                    .get(&url)
-                    .call()
-                    .and_then(|mut response| {
-                        if !response.status().is_success() {
-                            return Err(ureq::Error::StatusCode(response.status().as_u16()));
-                        }
-                        response
-                            .body_mut()
-                            .with_config()
-                            .limit(MAX_JWKS_BYTES)
-                            .read_to_vec()
-                    })
-                    .map_err(|error| format!("cannot fetch {url}: {error}"))
-            })
-            .await
-            .map_err(|error| format!("key fetch task failed: {error}"))?
+            let response = self
+                .client
+                .send(Method::Get, self.url.clone(), None, Body::default())
+                .await?;
+            if !response.is_success() {
+                return Err(format!(
+                    "cannot fetch {}: HTTP status {}",
+                    self.url, response.status
+                ));
+            }
+            Ok(response.body)
         })
     }
 }

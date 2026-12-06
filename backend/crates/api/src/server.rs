@@ -9,7 +9,16 @@ use fedifinance_infra::{
 };
 use tokio::{net::TcpListener, sync::watch};
 
-use crate::{AppState, app, auth::Verifier, banner};
+use crate::{
+    AppState, app,
+    auth::{
+        Verifier,
+        admin::KeycloakAdmin,
+        http::HttpClient,
+        service::{Outbound, TokenProvider},
+    },
+    banner,
+};
 
 /// Applies pending database migrations (the `migrate` command, also used as a Kubernetes job).
 pub async fn migrate(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
@@ -50,7 +59,24 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let listener = TcpListener::bind(config.http.bind_addr).await?;
-    let state = AppState::new(pool.clone()).with_auth(Arc::new(Verifier::new(auth)));
+    let http = HttpClient::new();
+    let mut state = AppState::new(pool.clone())
+        .with_auth(Arc::new(Verifier::new(auth)))
+        .with_outbound(Arc::new(Outbound::new(
+            &http,
+            &auth.token_url,
+            &config.outbound,
+        )));
+    if let Some(client) = &auth.admin_client {
+        let tokens = TokenProvider::new(http.clone(), auth.token_url.clone(), client.clone());
+        state = state.with_admin(Arc::new(KeycloakAdmin::new(
+            http,
+            auth.admin_url.clone(),
+            tokens,
+        )));
+    } else {
+        tracing::warn!("FEDIFINANCE_AUTH_ADMIN_CLIENT_ID is not set: user management is disabled");
+    }
     let router = app(state, &config.http);
     let mut stopped_for_server = stopped.clone();
     axum::serve(listener, router)

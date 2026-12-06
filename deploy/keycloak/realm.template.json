@@ -229,6 +229,71 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "fedifinance-backend",
+      "name": "FediFinance backend (Admin API)",
+      "description": "Service account of the backend: user management via the Keycloak Admin API (client credentials); holds only the realm-management roles it needs; the scope kc-admin-api (Keycloak >= 26.8) adds the audience the Admin API expects",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "kc-admin-api"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": []
+    },
+    {
+      "clientId": "fedifinance-backend-ai",
+      "name": "FediFinance backend (AI gateway)",
+      "description": "Service account of the backend for calls to the AI gateway (client credentials); its tokens carry the audience fedifinance-ai-gateway",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "fedifinance-ai-gateway audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "fedifinance-ai-gateway",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "fedifinance-ai-gateway",
+      "name": "FediFinance AI gateway",
+      "description": "Resource server (audience of the tokens for the AI gateway); does not log in anyone",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
     }
   ],
   "users": [
@@ -239,6 +304,24 @@
       "realmRoles": [
         "ai-service"
       ]
+    },
+    {
+      "username": "service-account-fedifinance-backend",
+      "enabled": true,
+      "serviceAccountClientId": "fedifinance-backend",
+      "clientRoles": {
+        "realm-management": [
+          "query-users",
+          "view-users",
+          "manage-users",
+          "view-realm"
+        ]
+      }
+    },
+    {
+      "username": "service-account-fedifinance-backend-ai",
+      "enabled": true,
+      "serviceAccountClientId": "fedifinance-backend-ai"
     }
   ]
 }

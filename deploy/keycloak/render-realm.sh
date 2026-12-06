@@ -11,6 +11,10 @@
 #   IDP_FILE           JSON file with {"identityProviders": [...], "identityProviderMappers": [...]}
 #                      (see idp/generic-oidc.example.json)
 #   AI_CLIENT_SECRET   fixed secret of the client fedifinance-ai (development only; Keycloak generates one otherwise)
+#   BACKEND_CLIENT_SECRET, BACKEND_AI_CLIENT_SECRET
+#                      the same for the clients fedifinance-backend (Admin API) and fedifinance-backend-ai (AI gateway)
+#   DEFAULT_TOTP       "false": CONFIGURE_TOTP is not a default required action. It would otherwise also apply to users that are
+#                      created on first login through an external IdP (use only if the IdP enforces MFA; development: always)
 set -euo pipefail
 
 if [ "$#" -ne 2 ]; then
@@ -34,11 +38,23 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 jq --arg realm "$realm" --arg app_url "$app_url" \
   --slurpfile users "${USERS_FILE:-/dev/null}" \
   --slurpfile idp "${IDP_FILE:-/dev/null}" \
-  --arg ai_secret "${AI_CLIENT_SECRET:-}" '
+  --arg default_totp "${DEFAULT_TOTP:-true}" \
+  --arg ai_secret "${AI_CLIENT_SECRET:-}" \
+  --arg backend_secret "${BACKEND_CLIENT_SECRET:-}" \
+  --arg backend_ai_secret "${BACKEND_AI_CLIENT_SECRET:-}" '
   walk(if type == "string" then gsub("@REALM@"; $realm) | gsub("@APP_URL@"; $app_url) else . end)
   | if ($users | length) > 0 then .users += $users[0] else . end
   | if ($idp | length) > 0 then . + $idp[0] else . end
   | if $ai_secret != "" then
       (.clients[] | select(.clientId == "fedifinance-ai")) += {secret: $ai_secret}
+    else . end
+  | if $default_totp == "false" then
+      (.requiredActions[] | select(.alias == "CONFIGURE_TOTP")) += {defaultAction: false}
+    else . end
+  | if $backend_secret != "" then
+      (.clients[] | select(.clientId == "fedifinance-backend")) += {secret: $backend_secret}
+    else . end
+  | if $backend_ai_secret != "" then
+      (.clients[] | select(.clientId == "fedifinance-backend-ai")) += {secret: $backend_ai_secret}
     else . end
 ' "$here/realm.template.json"

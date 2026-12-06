@@ -60,6 +60,11 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` | `3600` | Gültigkeit des Schlüssel-Caches |
 | `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS` | `30` | Mindestabstand zwischen zwei Schlüsselabrufen (Schutz vor gefälschten `kid`) |
 | `FEDIFINANCE_AUTH_LEEWAY_SECS` | `30` | Toleranz für Zeitabweichungen bei `exp`/`nbf` (höchstens 300) |
+| `FEDIFINANCE_AUTH_SERVICE_URL` | `<issuer>` | Adresse des Realms für Server-zu-Server-Aufrufe (Token- und Admin-API), z. B. clusterinterne URL; muss auf `/realms/<mandant>` enden. Der Hostname muss zum Issuer passen, weil Keycloak daraus die Audience der Admin-API ableitet |
+| `FEDIFINANCE_AUTH_ADMIN_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend` (Client Credentials) für die Benutzerverwaltung; ohne Angabe antworten `/api/v1/users` mit 503 |
+| `FEDIFINANCE_AI_GATEWAY_URL` | – | Basis-URL des AI-Gateways (E14); braucht `FEDIFINANCE_AUTH_ISSUER` |
+| `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |
+| `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
 | `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |
 
@@ -68,7 +73,7 @@ in Logs (`Debug` ist maskiert).
 - **Betriebsendpunkte** (unversioniert): `GET /health` (Liveness, berührt keine Abhängigkeit) und `GET /ready`
   (Readiness: Datenbank erreichbar und alle Migrationen angewendet, Zeitlimit 2 s, sonst 503).
 - **Versionierung:** Fachliche Endpunkte liegen unter `/api/v1`; heute `GET /api/v1/version`,
-  `GET /api/v1/openapi.json` und `GET /api/v1/me` (Identität, Rollen und Berechtigungen des Tokens). Inkompatible Änderungen brauchen `/api/v2`.
+  `GET /api/v1/openapi.json`, `GET /api/v1/me` (Identität, Rollen und Berechtigungen des Tokens) und `/api/v1/users` (Benutzerverwaltung, nur Rolle `owner`, siehe [identity.md](identity.md#8-benutzerverwaltung-e02-08)). Inkompatible Änderungen brauchen `/api/v2`.
 - **Fehlerformat:** RFC 9457 Problem Details (`application/problem+json`) für alle Fehler, auch 404, 405, 408, 413, 422,
   500 und 503. Felder: `type` (`urn:fedifinance:problem:<slug>`), `title`, `status`, `detail`, optional `errors`
   (je Feld `field` und `message`). Interne Fehler (500) enthalten nie die Ursache; sie steht nur im Log.
