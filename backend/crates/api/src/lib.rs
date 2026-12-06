@@ -1,5 +1,6 @@
 //! FediFinance HTTP API (E01): Axum server, middleware, error and API conventions, OpenAPI.
 
+pub mod auth;
 pub mod error;
 pub mod extract;
 pub mod middleware;
@@ -8,6 +9,8 @@ pub mod pagination;
 pub mod routes;
 pub mod server;
 pub mod telemetry;
+
+use std::sync::Arc;
 
 use fedifinance_common::config::HttpConfig;
 use fedifinance_infra::PgPool;
@@ -24,6 +27,20 @@ pub fn banner() -> String {
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
+    /// Validates access tokens; `None` if authentication is not configured (protected endpoints answer 503).
+    pub auth: Option<Arc<auth::Verifier>>,
+}
+
+impl AppState {
+    /// State without authentication.
+    pub fn new(db: PgPool) -> Self {
+        Self { db, auth: None }
+    }
+
+    pub fn with_auth(mut self, verifier: Arc<auth::Verifier>) -> Self {
+        self.auth = Some(verifier);
+        self
+    }
 }
 
 /// The complete application: routes plus the standard middleware stack.

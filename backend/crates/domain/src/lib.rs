@@ -1,3 +1,4 @@
 //! Domain layer: business rules without framework, database or HTTP dependencies (E01-01).
 
 pub mod audit;
+pub mod auth;

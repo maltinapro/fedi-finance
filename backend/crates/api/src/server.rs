@@ -1,6 +1,6 @@
 //! Server startup and graceful shutdown (E01-02).
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use fedifinance_common::Config;
 use fedifinance_infra::{
@@ -9,7 +9,7 @@ use fedifinance_infra::{
 };
 use tokio::{net::TcpListener, sync::watch};
 
-use crate::{AppState, app, banner};
+use crate::{AppState, app, auth::Verifier, banner};
 
 /// Applies pending database migrations (the `migrate` command, also used as a Kubernetes job).
 pub async fn migrate(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
@@ -21,7 +21,12 @@ pub async fn migrate(config: &Config) -> Result<(), Box<dyn std::error::Error>> 
 
 /// Runs the API (and, if enabled, the job worker) until SIGINT/SIGTERM.
 pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
-    tracing::info!(bind_addr = %config.http.bind_addr, "starting {}", banner());
+    let Some(auth) = &config.auth else {
+        return Err(
+            "FEDIFINANCE_AUTH_ISSUER is required to serve the API (see docs/identity.md)".into(),
+        );
+    };
+    tracing::info!(bind_addr = %config.http.bind_addr, issuer = %auth.issuer, "starting {}", banner());
     let pool = db::pool(&config.database)?;
     if config.database.migrate_on_start {
         tracing::info!("applying database migrations");
@@ -45,7 +50,8 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let listener = TcpListener::bind(config.http.bind_addr).await?;
-    let router = app(AppState { db: pool.clone() }, &config.http);
+    let state = AppState::new(pool.clone()).with_auth(Arc::new(Verifier::new(auth)));
+    let router = app(state, &config.http);
     let mut stopped_for_server = stopped.clone();
     axum::serve(listener, router)
         .with_graceful_shutdown(async move {

@@ -9,6 +9,52 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "Who is calling: identity, roles and permissions of the access token.",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "The authenticated identity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Authentication is not available",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/openapi.json": {
       "get": {
         "tags": [
@@ -121,6 +167,60 @@
           }
         }
       },
+      "Me": {
+        "type": "object",
+        "description": "The authenticated user or service account.",
+        "required": [
+          "subject",
+          "roles",
+          "permissions"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permissions granted by the roles.",
+            "example": [
+              "documents.read",
+              "documents.write"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Roles held by the user (only roles known to FediFinance).",
+            "example": [
+              "accountant"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "description": "Stable user id (Keycloak `sub`)."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "description": "Error response body (RFC 9457).",
@@ -192,6 +292,14 @@
           }
         }
       }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token issued by the tenant's Keycloak realm (Authorization Code + PKCE)."
+      }
     }
   },
   "tags": [
@@ -202,6 +310,10 @@
     {
       "name": "meta",
       "description": "Information about the API itself"
+    },
+    {
+      "name": "identity",
+      "description": "Authenticated user, roles and permissions"
     }
   ]
 }

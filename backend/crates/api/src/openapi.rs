@@ -1,7 +1,10 @@
 //! OpenAPI specification (E01-06). Exported with `fedifinance-api openapi` into `backend/openapi.json`,
 //! from which the frontend generates its TypeScript types (`npm run api:generate`).
 
-use utoipa::OpenApi;
+use utoipa::{
+    Modify, OpenApi,
+    openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
+};
 
 use crate::{error, routes};
 
@@ -12,19 +15,45 @@ use crate::{error, routes};
         description = "REST API of a FediFinance server. Errors are returned as RFC 9457 problem details.",
         license(name = "MIT")
     ),
-    paths(routes::health, routes::ready, routes::version, routes::openapi_json),
+    paths(routes::health, routes::ready, routes::version, routes::me, routes::openapi_json),
     components(schemas(
         error::Problem,
         error::FieldError,
         routes::Status,
-        routes::VersionInfo
+        routes::VersionInfo,
+        routes::Me
     )),
+    modifiers(&BearerAuth),
     tags(
         (name = "operations", description = "Probes for the orchestrator"),
-        (name = "meta", description = "Information about the API itself")
+        (name = "meta", description = "Information about the API itself"),
+        (name = "identity", description = "Authenticated user, roles and permissions")
     )
 )]
 pub struct ApiDoc;
+
+/// Declares the `bearer` security scheme: a Keycloak access token (JWT) in the `Authorization` header.
+struct BearerAuth;
+
+impl Modify for BearerAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        openapi
+            .components
+            .get_or_insert_default()
+            .add_security_scheme(
+                "bearer",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .bearer_format("JWT")
+                        .description(Some(
+                            "Access token issued by the tenant's Keycloak realm (Authorization Code + PKCE).",
+                        ))
+                        .build(),
+                ),
+            );
+    }
+}
 
 /// The specification as pretty-printed JSON with a trailing newline (the format of `backend/openapi.json`).
 pub fn spec_json() -> String {

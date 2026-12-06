@@ -7,7 +7,7 @@ use fedifinance_infra::db;
 use serde::Serialize;
 use utoipa::{OpenApi, ToSchema};
 
-use crate::{AppState, error::ApiError, openapi::ApiDoc};
+use crate::{AppState, auth::Authenticated, error::ApiError, openapi::ApiDoc};
 
 /// Prefix of the versioned API; breaking changes get a new prefix (`/api/v2`).
 pub const API_V1: &str = "/api/v1";
@@ -17,6 +17,7 @@ const READY_CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/version", get(version))
+        .route("/me", get(me))
         .route("/openapi.json", get(openapi_json));
     Router::new()
         .route("/health", get(health))
@@ -29,6 +30,22 @@ pub fn router(state: AppState) -> Router {
 pub struct Status {
     #[schema(example = "ok")]
     pub status: &'static str,
+}
+
+/// The authenticated user or service account.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Me {
+    /// Stable user id (Keycloak `sub`).
+    pub subject: String,
+    pub username: Option<String>,
+    pub name: Option<String>,
+    pub email: Option<String>,
+    /// Roles held by the user (only roles known to FediFinance).
+    #[schema(example = json!(["accountant"]))]
+    pub roles: Vec<String>,
+    /// Permissions granted by the roles.
+    #[schema(example = json!(["documents.read", "documents.write"]))]
+    pub permissions: Vec<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -88,6 +105,35 @@ pub async fn version() -> Json<VersionInfo> {
     Json(VersionInfo {
         name: crate::APP_NAME,
         version: env!("CARGO_PKG_VERSION"),
+    })
+}
+
+/// Who is calling: identity, roles and permissions of the access token.
+#[utoipa::path(
+    get,
+    path = "/api/v1/me",
+    tag = "identity",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The authenticated identity", body = Me),
+        (status = 401, description = "The access token is missing, invalid or expired",
+            body = crate::error::Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Authentication is not available",
+            body = crate::error::Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn me(Authenticated(identity): Authenticated) -> Json<Me> {
+    Json(Me {
+        roles: identity.roles.iter().map(|role| role.to_string()).collect(),
+        permissions: identity
+            .permissions()
+            .iter()
+            .map(|permission| permission.to_string())
+            .collect(),
+        subject: identity.subject,
+        username: identity.username,
+        name: identity.name,
+        email: identity.email,
     })
 }
 

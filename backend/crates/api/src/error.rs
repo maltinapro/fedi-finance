@@ -5,6 +5,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use fedifinance_domain::auth::Forbidden;
 use fedifinance_infra::InfraError;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -58,6 +59,8 @@ pub struct ApiError {
     status: StatusCode,
     detail: Option<String>,
     errors: Vec<FieldError>,
+    /// Value of the `WWW-Authenticate` header (401 responses, RFC 6750).
+    challenge: Option<&'static str>,
 }
 
 impl ApiError {
@@ -67,6 +70,7 @@ impl ApiError {
             status,
             detail: Some(detail.into()),
             errors: Vec::new(),
+            challenge: None,
         }
     }
 
@@ -82,8 +86,20 @@ impl ApiError {
         Self::from_status(StatusCode::CONFLICT, detail)
     }
 
+    /// No credentials were supplied.
     pub fn unauthorized(detail: impl Into<String>) -> Self {
-        Self::from_status(StatusCode::UNAUTHORIZED, detail)
+        Self {
+            challenge: Some("\x42earer"),
+            ..Self::from_status(StatusCode::UNAUTHORIZED, detail)
+        }
+    }
+
+    /// Credentials were supplied but are not valid (expired, wrong issuer, bad signature, …).
+    pub fn invalid_token(detail: impl Into<String>) -> Self {
+        Self {
+            challenge: Some("\x42earer error=\"invalid_token\""),
+            ..Self::from_status(StatusCode::UNAUTHORIZED, detail)
+        }
     }
 
     pub fn forbidden(detail: impl Into<String>) -> Self {
@@ -100,6 +116,7 @@ impl ApiError {
             status: StatusCode::UNPROCESSABLE_ENTITY,
             detail: Some("the request contains invalid values".into()),
             errors,
+            challenge: None,
         }
     }
 
@@ -110,6 +127,7 @@ impl ApiError {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             detail: None,
             errors: Vec::new(),
+            challenge: None,
         }
     }
 
@@ -138,10 +156,24 @@ impl From<InfraError> for ApiError {
     }
 }
 
+impl From<Forbidden> for ApiError {
+    fn from(forbidden: Forbidden) -> Self {
+        tracing::warn!(permission = %forbidden.0, "request denied");
+        Self::forbidden(format!("the {forbidden}"))
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = self.status;
+        let challenge = self.challenge;
         let mut response = (status, Json(self.into_problem())).into_response();
+        if let Some(challenge) = challenge {
+            response.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                HeaderValue::from_static(challenge),
+            );
+        }
         response.headers_mut().insert(
             header::CONTENT_TYPE,
             HeaderValue::from_static(PROBLEM_CONTENT_TYPE),
@@ -174,6 +206,33 @@ mod tests {
         let problem = ApiError::internal("password authentication failed").into_problem();
         assert_eq!(problem.status, 500);
         assert!(problem.detail.is_none());
+    }
+
+    #[test]
+    fn unauthorized_responses_carry_a_bearer_challenge() {
+        let missing = ApiError::unauthorized("login required").into_response();
+        assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(missing.headers()[header::WWW_AUTHENTICATE], "Bearer");
+        let invalid = ApiError::invalid_token("expired").into_response();
+        assert_eq!(
+            invalid.headers()[header::WWW_AUTHENTICATE],
+            "Bearer error=\"invalid_token\""
+        );
+        let forbidden = ApiError::forbidden("no").into_response();
+        assert!(forbidden.headers().get(header::WWW_AUTHENTICATE).is_none());
+    }
+
+    #[test]
+    fn missing_permission_becomes_a_403_naming_it() {
+        let problem = ApiError::from(Forbidden(
+            fedifinance_domain::auth::Permission::BookingsWrite,
+        ))
+        .into_problem();
+        assert_eq!(problem.status, 403);
+        assert_eq!(
+            problem.detail.as_deref(),
+            Some("the missing permission `bookings.write`")
+        );
     }
 
     #[test]

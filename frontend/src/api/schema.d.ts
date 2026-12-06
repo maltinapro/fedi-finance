@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+  '/api/v1/me': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Who is calling: identity, roles and permissions of the access token. */
+    get: operations['me']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/openapi.json': {
     parameters: {
       query?: never
@@ -86,6 +103,29 @@ export interface components {
       /** @example must be between 1 and 100 */
       message: string
     }
+    /** @description The authenticated user or service account. */
+    Me: {
+      email?: string | null
+      name?: string | null
+      /**
+       * @description Permissions granted by the roles.
+       * @example [
+       *       "documents.read",
+       *       "documents.write"
+       *     ]
+       */
+      permissions: string[]
+      /**
+       * @description Roles held by the user (only roles known to FediFinance).
+       * @example [
+       *       "accountant"
+       *     ]
+       */
+      roles: string[]
+      /** @description Stable user id (Keycloak `sub`). */
+      subject: string
+      username?: string | null
+    }
     /** @description Error response body (RFC 9457). */
     Problem: {
       /** @description Explanation specific to this occurrence. */
@@ -128,6 +168,44 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  me: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The authenticated identity */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Me']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Authentication is not available */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   openapi_json: {
     parameters: {
       query?: never

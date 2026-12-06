@@ -90,6 +90,25 @@ pub struct JobsConfig {
     pub poll_interval: Duration,
 }
 
+/// Validation of access tokens issued by the tenant's Keycloak realm (E02-03).
+#[derive(Debug, Clone)]
+pub struct AuthConfig {
+    /// Issuer of the tenant's realm (`https://<keycloak>/realms/<tenant>`). Tokens of any other issuer, i.e. of
+    /// another tenant's realm, are rejected, which binds the server to its tenant.
+    pub issuer: String,
+    /// Audience the access token must contain (the API client in Keycloak).
+    pub audience: String,
+    /// Where the signing keys are fetched from; defaults to the realm's JWKS endpoint. May point to an internal
+    /// address of the Keycloak service.
+    pub jwks_url: String,
+    /// Maximum age of the cached signing keys.
+    pub jwks_cache: Duration,
+    /// Minimum time between two key fetches (protects Keycloak from tokens with unknown key ids).
+    pub jwks_min_refresh: Duration,
+    /// Tolerated clock difference when checking `exp` and `nbf`.
+    pub leeway: Duration,
+}
+
 #[derive(Debug, Clone)]
 pub struct LogConfig {
     /// `tracing` filter directive, e.g. `info` or `fedifinance_api=debug,info`.
@@ -102,6 +121,8 @@ pub struct Config {
     pub http: HttpConfig,
     pub database: DatabaseConfig,
     pub jobs: JobsConfig,
+    /// Authentication; `None` if `FEDIFINANCE_AUTH_ISSUER` is not set. The server refuses to start without it.
+    pub auth: Option<AuthConfig>,
     pub log: LogConfig,
 }
 
@@ -152,6 +173,8 @@ impl Config {
             loader.error("FEDIFINANCE_JOBS_POLL_INTERVAL_SECS must be at least 1");
         }
 
+        let auth = loader.auth();
+
         let filter = loader.string("LOG").unwrap_or_else(|| "info".to_owned());
         let format = match loader.string("LOG_FORMAT").as_deref() {
             None | Some("json") => LogFormat::Json,
@@ -184,6 +207,7 @@ impl Config {
                 worker_enabled,
                 poll_interval: Duration::from_secs(poll_interval_secs),
             },
+            auth,
             log: LogConfig { filter, format },
         })
     }
@@ -258,6 +282,47 @@ impl Loader<'_> {
         }
     }
 
+    /// Authentication settings; all `AUTH_*` variables are ignored unless `AUTH_ISSUER` is set.
+    fn auth(&mut self) -> Option<AuthConfig> {
+        let issuer = self.string("AUTH_ISSUER")?;
+        let issuer = issuer.trim_end_matches('/').to_owned();
+        if !is_secure_url(&issuer) {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_ISSUER must be an https:// URL (http:// is only accepted for localhost)"
+            ));
+        }
+        let audience = self
+            .string("AUTH_AUDIENCE")
+            .unwrap_or_else(|| "fedifinance-api".to_owned());
+        let jwks_url = self
+            .string("AUTH_JWKS_URL")
+            .unwrap_or_else(|| format!("{issuer}/protocol/openid-connect/certs"));
+        if !(jwks_url.starts_with("https://") || jwks_url.starts_with("http://")) {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_JWKS_URL must be an http:// or https:// URL"
+            ));
+        }
+        let jwks_cache_secs: u64 = self.parsed("AUTH_JWKS_CACHE_SECS", 3600);
+        let jwks_min_refresh_secs: u64 = self.parsed("AUTH_JWKS_MIN_REFRESH_SECS", 30);
+        let leeway_secs: u64 = self.parsed("AUTH_LEEWAY_SECS", 30);
+        if jwks_cache_secs == 0 {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_JWKS_CACHE_SECS must be at least 1"
+            ));
+        }
+        if leeway_secs > 300 {
+            self.error(format!("{ENV_PREFIX}AUTH_LEEWAY_SECS must be at most 300"));
+        }
+        Some(AuthConfig {
+            issuer,
+            audience,
+            jwks_url,
+            jwks_cache: Duration::from_secs(jwks_cache_secs),
+            jwks_min_refresh: Duration::from_secs(jwks_min_refresh_secs),
+            leeway: Duration::from_secs(leeway_secs),
+        })
+    }
+
     /// Comma-separated list of origins (`scheme://host[:port]`, no path, no wildcard).
     fn origins(&mut self, name: &str) -> Vec<String> {
         let Some(raw) = self.string(name) else {
@@ -279,6 +344,26 @@ impl Loader<'_> {
         }
         origins
     }
+}
+
+/// `https://…`, or `http://` for a loopback host (local development).
+fn is_secure_url(url: &str) -> bool {
+    if let Some(rest) = url.strip_prefix("https://") {
+        return !rest.is_empty() && !rest.starts_with('/');
+    }
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    let host = if authority.starts_with('[') {
+        authority
+            .split_once(']')
+            .map_or("", |(host, _)| host)
+            .trim_start_matches('[')
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 
 #[cfg(test)]
@@ -381,6 +466,60 @@ mod tests {
             );
         let err = Config::load(&source).unwrap_err();
         assert_eq!(err.0.len(), 8, "{err}");
+    }
+
+    #[test]
+    fn auth_is_optional_and_off_by_default() {
+        let config = Config::load(&TestSource::default().with("DATABASE_URL", URL)).unwrap();
+        assert!(config.auth.is_none());
+    }
+
+    #[test]
+    fn auth_defaults_derive_from_the_issuer() {
+        let source = TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://id.example.com/realms/acme/");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        assert_eq!(auth.issuer, "https://id.example.com/realms/acme");
+        assert_eq!(auth.audience, "fedifinance-api");
+        assert_eq!(
+            auth.jwks_url,
+            "https://id.example.com/realms/acme/protocol/openid-connect/certs"
+        );
+        assert_eq!(auth.jwks_cache, Duration::from_secs(3600));
+        assert_eq!(auth.jwks_min_refresh, Duration::from_secs(30));
+        assert_eq!(auth.leeway, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn auth_issuer_must_use_tls_except_on_localhost() {
+        for (issuer, valid) in [
+            ("https://id.example.com/realms/a", true),
+            ("http://localhost:8081/realms/dev", true),
+            ("http://127.0.0.1:8081/realms/dev", true),
+            ("http://[::1]:8081/realms/dev", true),
+            ("http://id.example.com/realms/a", false),
+            ("http://localhost.evil.example/realms/a", false),
+            ("https://", false),
+            ("id.example.com", false),
+        ] {
+            let source = TestSource::default()
+                .with("DATABASE_URL", URL)
+                .with("AUTH_ISSUER", issuer);
+            assert_eq!(Config::load(&source).is_ok(), valid, "{issuer}");
+        }
+    }
+
+    #[test]
+    fn invalid_auth_settings_are_reported() {
+        let source = TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://id.example.com/realms/a")
+            .with("AUTH_JWKS_URL", "ftp://keys")
+            .with("AUTH_JWKS_CACHE_SECS", "0")
+            .with("AUTH_LEEWAY_SECS", "3600");
+        let err = Config::load(&source).unwrap_err();
+        assert_eq!(err.0.len(), 3, "{err}");
     }
 
     #[test]
