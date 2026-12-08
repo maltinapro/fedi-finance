@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
-base64 = "0.22.1"
+base64 = "0.23.0"
 fedifinance-common = { version = "0.1.0", path = "../common" }
 fedifinance-domain = { version = "0.1.0", path = "../domain" }
 fedifinance-infra = { version = "0.1.0", path = "../infra" }
