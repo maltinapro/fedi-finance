@@ -166,12 +166,71 @@ prüfen.
 
 | Endpunkt | Berechtigung | Inhalt |
 | --- | --- | --- |
-| `POST /api/v1/partners/import` `{csv, dry_run}` | `masterdata.write` | CSV-Import von Partnern; Trennzeichen (`;`, `,`, Tab) wird erkannt, deutsche und englische Spaltennamen; Antwort = Bericht je Zeile (`created`/`duplicate`/`error`, Zeile, Feldfehler, Grund des Duplikats). `dry_run` schreibt nichts. Duplikate: gleiche USt-IdNr., gleiche Nummer oder gleicher Name + PLZ + Ort – gegen Bestand und frühere Zeilen derselben Datei. Zeilen mit Fehlern werden übersprungen, die übrigen importiert. Limit 4 MiB, 5000 Zeilen |
+| `POST /api/v1/partners/import` `{csv, dry_run}` | `masterdata.write` | CSV-Import von Partnern; Trennzeichen (`;`, `,`, Tab) wird erkannt, deutsche und englische Spaltennamen; Antwort = Bericht je Zeile (`created`/`duplicate`/`error`, Zeile, Feldfehler, Grund des Duplikats). `dry_run` schreibt nichts. Duplikate: gleiche USt-IdNr., gleiche Nummer oder gleicher Name + PLZ + Ort – gegen Bestand und frühere Zeilen derselben Datei. Zeilen mit Fehlern werden übersprungen, die übrigen importiert. Limit 4 MiB, 5000 Zeilen; Format siehe [CSV-Format für den Partner-Import](#csv-format-für-den-partner-import) |
 | `GET /api/v1/partners/export` | `masterdata.read` | aktuelle (nicht archivierte) Partner als CSV (UTF-8 mit BOM, `;`), wieder importierbar; Zellen, die mit `=`, `+`, `-`, `@` beginnen, werden gegen Formel-Injektion mit `'` entschärft (beim Import rückgängig gemacht) |
 | `POST /api/v1/import/pdfcraft` `{backup, dry_run, overwrite_company}` | `masterdata.write` (Unternehmen zusätzlich `settings.manage`) | PDFCraft-Sicherung (`backupVersion` 1 und 2, [pdfcraft.md](pdfcraft.md#5-datenmodell-abgleich)): Absender → Unternehmen, Kunden → Partner, Artikel → Artikelstamm. Vorschau mit Duplikaterkennung (`dry_run`); ein vorhandenes Unternehmen wird nur mit `overwrite_company` ersetzt; Belege, Archiv und Bilder werden gezählt, aber nicht übernommen (`not_imported`). Limit 32 MiB |
 
 Die größeren Body-Limits gelten nur für diese Routen (`DefaultBodyLimit` je Route), die globale Grenze bleibt klein.
 Das Audit-Log erhält `import.partners_csv`/`import.pdfcraft` nur mit Zählern.
+
+### CSV-Format für den Partner-Import
+
+Gilt für `POST /api/v1/partners/import` und die Schaltfläche *CSV importieren* in den Tabs Kunden/Lieferanten
+([frontend.md](frontend.md#stammdaten-e04-12-e04-13)). Einen CSV-Import für **Artikel** gibt es nicht; Artikel kommen bisher nur über
+das Formular oder die PDFCraft-Sicherung (`POST /api/v1/import/pdfcraft`) ins System, weitere Quellen folgen mit
+[E20](epics/E20-steuerberatung-umstieg.md).
+
+- **Kodierung:** UTF-8, ein Byte Order Mark am Anfang wird ignoriert. In Excel „CSV UTF-8 (durch Trennzeichen
+  getrennt)“ wählen; das ältere „CSV (Trennzeichen-getrennt)“ speichert Windows-1252, dann kommen Umlaute falsch an.
+- **Trennzeichen:** `;`, `,` oder Tab, erkannt an der Kopfzeile (das häufigste außerhalb von Anführungszeichen; bei
+  Gleichstand `;`).
+- **Anführungszeichen** nach RFC 4180: Felder mit Trennzeichen, `"` oder Zeilenumbruch stehen in `"…"`, ein `"` im
+  Feld wird verdoppelt (`""`). Zeilenenden `\n` oder `\r\n`; ganz leere Zeilen werden übersprungen.
+- **Kopfzeile** ist Pflicht und benennt die Spalten. Reihenfolge beliebig; Groß-/Kleinschreibung, Leerzeichen,
+  Bindestriche und Punkte zählen nicht (`USt-IdNr.` = `ustidnr`). Unbekannte Spalten werden ignoriert und im Bericht
+  unter `ignored_columns` genannt; kommt eine Spalte doppelt vor, zählt die erste.
+- **Grenzen:** höchstens 5000 Datenzeilen und 4 MiB.
+- Werte werden getrimmt, leere Zellen gelten als „nicht angegeben“. Ein führendes `'` vor `=`, `+`, `-`, `@` (aus dem
+  eigenen Export) wird entfernt.
+
+| Feld | Erkannte Spaltennamen | Regeln |
+| --- | --- | --- |
+| `name` | `name`, `Firma`, `Firmenname`, `Company`, `Bezeichnung` | **Pflicht**, höchstens 200 Zeichen |
+| `number` | `number`, `Nummer`, `Nr`, `Kundennummer`, `Lieferantennummer`, `Customer Number` | höchstens 40 Zeichen |
+| `type` | `type`, `Typ`, `Art`, `Kind` | `Kunde`/`customer` (Standard, wenn leer), `Lieferant`/`supplier`, `beide`/`both`/`Kunde/Lieferant` |
+| `street` | `street`, `Straße`, `Strasse`, `Anschrift`, `Address` | höchstens 200 Zeichen |
+| `postal_code` | `postal_code`, `PLZ`, `Postleitzahl`, `Zip`, `Zip Code` | höchstens 20 Zeichen |
+| `city` | `city`, `Ort`, `Stadt` | höchstens 100 Zeichen |
+| `country` | `country`, `Land` | ISO-3166-Code mit zwei Buchstaben (`DE`, `AT`, `FR`), Standard `DE` |
+| `email` | `email`, `E-Mail`, `Mail`, `E-Mail-Adresse` | gültige E-Mail-Adresse |
+| `phone` | `phone`, `Telefon`, `Tel` | höchstens 50 Zeichen |
+| `vat_id` | `vat_id`, `USt-IdNr`, `USt-ID`, `Umsatzsteuer-ID`, `USt-Identifikationsnummer` | Format wie `DE123456789`; Leerzeichen werden entfernt, Buchstaben groß geschrieben |
+| `buyer_reference` | `buyer_reference`, `Leitweg-ID`, `Käuferreferenz` | höchstens 100 Zeichen |
+| `payment_terms_days` | `payment_terms_days`, `Zahlungsziel`, `Zahlungsziel Tage` | ganze Zahl von 0 bis 365 |
+| `notes` | `notes`, `Notizen`, `Notiz`, `Bemerkung` | höchstens 2000 Zeichen |
+
+Ansprechpartner und E-Rechnungsprofil lassen sich per CSV nicht setzen (im Formular nachpflegen). Danach gelten
+dieselben Prüfungen wie beim Anlegen über `POST /api/v1/partners`.
+
+Beispiel:
+
+```csv
+Name;Nummer;Typ;Straße;PLZ;Ort;Land;E-Mail;USt-IdNr.;Zahlungsziel
+Muster GmbH;K-1001;Kunde;Hauptstr. 1;50667;Köln;DE;rechnung@muster.de;DE136695976;14
+"Meier & Söhne; Bau";L-2001;Lieferant;Ringweg 5;80331;München;DE;;;30
+ACME Ltd;;beide;1 High St;EC1A 1BB;London;GB;;;
+```
+
+**Ablauf und Bericht:** Mit `dry_run: true` wird nichts gespeichert (die UI ruft immer zuerst die Vorschau auf). Die
+Antwort enthält Zähler (`created`, `duplicates`, `errors`), `ignored_columns` und je Datenzeile die Zeilennummer der
+Datei, den Status `created`/`duplicate`/`error`, Feldfehler und beim Duplikat den Grund (`vat_id`, `number`,
+`name_and_place`) samt Verweis auf den vorhandenen Partner oder die frühere Zeile. Duplikate (gleiche USt-IdNr.,
+gleiche Nummer oder gleicher Name + PLZ + Ort; Vergleich nur über Buchstaben und Ziffern, ohne Groß-/Kleinschreibung) und fehlerhafte
+Zeilen werden übersprungen, alle übrigen als erste Version angelegt; das Audit-Log erhält einen Eintrag mit den Zählern. Eine Datei ohne
+Kopfzeile, ohne Spalte `name`, mit offenem Anführungszeichen oder mit zu vielen Zeilen wird als Ganzes mit 422 abgelehnt.
+
+**Export als Vorlage:** `GET /api/v1/partners/export` schreibt genau dieses Format (Spaltennamen wie in der ersten
+Spalte der Tabelle, `;`, UTF-8 mit BOM); die Datei lässt sich unverändert in eine andere Instanz importieren.
 
 **USt-IdNr.-Prüfung (E04-07):** `POST /api/v1/vat-checks` (`masterdata.write`) prüft Format, bei deutschen Nummern die
 Prüfziffer (ISO 7064, MOD 11,10) und – wenn `FEDIFINANCE_VIES_URL` gesetzt ist und `use_vies` nicht `false` – VIES.

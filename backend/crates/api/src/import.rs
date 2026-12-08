@@ -1265,6 +1265,33 @@ mod tests {
         assert_eq!(canonical_column("Unbekannt"), None);
     }
 
+    /// The example of docs/backend.md (section "CSV-Format für den Partner-Import") must stay importable.
+    #[test]
+    fn the_documented_example_is_importable() {
+        let text = "Name;Nummer;Typ;Straße;PLZ;Ort;Land;E-Mail;USt-IdNr.;Zahlungsziel\n\
+            Muster GmbH;K-1001;Kunde;Hauptstr. 1;50667;Köln;DE;rechnung@muster.de;DE136695976;14\n\
+            \"Meier & Söhne; Bau\";L-2001;Lieferant;Ringweg 5;80331;München;DE;;;30\n\
+            ACME Ltd;;beide;1 High St;EC1A 1BB;London;GB;;;\n";
+        let (rows, ignored) = parse_partner_csv(text).unwrap();
+        assert!(ignored.is_empty());
+        let candidates = decide_partners(PartnerIndex::default(), rows);
+        let created: Vec<_> = candidates
+            .iter()
+            .filter_map(|candidate| match &candidate.decision {
+                Decision::Create(data) => Some((data.name.as_str(), data.customer, data.supplier)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            created,
+            [
+                ("Muster GmbH", true, false),
+                ("Meier & Söhne; Bau", false, true),
+                ("ACME Ltd", true, true),
+            ]
+        );
+    }
+
     #[test]
     fn partners_match_by_vat_id_number_or_name_and_place() {
         let mut index = PartnerIndex::default();

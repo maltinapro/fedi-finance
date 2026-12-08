@@ -94,7 +94,9 @@ Query-Parameter `?tab=customers|suppliers|articles`). Jeder Tab ist eine `Master
   Beschriftungen übersetzt („Ansprechpartner 1: E-Mail").
 - Beträge (Nettopreis, Steuersatz) bleiben Dezimal-Strings; Nachkommastellen aus der API gehen beim Bearbeiten nicht
   verloren (`MoneyField` mit `fractionDigits`).
-- **CSV-Import/-Export (E04-08)**, nur in den Tabs Kunden/Lieferanten: *CSV importieren* (mit `masterdata.write`) ersetzt
+- **CSV-Import/-Export (E04-08)**, nur in den Tabs Kunden/Lieferanten (Dateiformat:
+  [backend.md](backend.md#csv-format-für-den-partner-import); für Artikel gibt es keinen CSV-Import): *CSV importieren*
+  (mit `masterdata.write`) ersetzt
   die Liste durch eine Karte mit Dateiwahl; `POST /api/v1/partners/import` läuft zuerst mit `dry_run=true`. Die Vorschau
   zeigt Zähler, ignorierte Spalten und je Zeile Status (angelegt/Duplikat/Fehler), Feldfehler und Duplikatsgrund
   (inkl. Verweis auf die erste Zeile); *Import durchführen* wiederholt den Aufruf mit `dry_run=false` und ist
