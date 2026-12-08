@@ -12,5 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Playwright specs (`*.e2e.ts`, `*.shot.ts`) run with `npm run e2e` / `npm run screenshots`.
+    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
   },
 })

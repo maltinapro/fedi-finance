@@ -88,6 +88,32 @@ Anmeldung mit den Benutzern aus `deploy/dev/keycloak/dev-users.json`. Komponente
 Dev-Server). Tests: `npm test` (Vitest, `jsdom` pro Datei über `// @vitest-environment jsdom`), Lint: `npm run lint`
 (oxlint + Prettier).
 
+## E2E-Tests und Screenshots (E03-08)
+
+Playwright (Chromium) testet gegen die echte Dev-Umgebung. Voraussetzung: `make dev` und `make run` im Repository-Root
+laufen (Keycloak :8081, API :8080); der Vite-Dev-Server wird bei Bedarf von Playwright gestartet. Dann in `frontend/`:
+
+- `npx playwright install chromium` (einmalig), `npm run e2e` – Login-Smoke-Test (`e2e/smoke.e2e.ts`) und Layout-Test
+  (`e2e/layout.e2e.ts`: kein Überlauf und keine umbrechende Kopfzeile bei 320–1440 px). Das Setup meldet `owner` einmal
+  an (`e2e/global-setup.ts`, Zustand in `.auth/`) und prüft vorab, ob Keycloak und API erreichbar sind.
+- `npm run screenshots` – Matrix 320/390/768/1440 px × DE/EN × Hell/Dunkel × alle Seiten nach
+  `screenshots/<sprache>-<theme>-<breite>/<seite>.png` (nicht eingecheckt). Bei UI-Änderungen ansehen.
+- `npm run typecheck:e2e` prüft die Testdateien (`e2e/tsconfig.json`).
+
+Dateinamen: `*.e2e.ts` (Tests), `*.shot.ts` (Screenshots); Vitest ignoriert `e2e/`. In der CI startet der Job
+`frontend-e2e` dieselbe Umgebung (`make dev`, `make migrate`, `make run`) und lädt bei Fehlern den Playwright-Report hoch.
+Lokal mit gesetzter Umgebungsvariable `CI` (z. B. in Sandboxes) startet Playwright den Dev-Server selbst neu und nutzt
+andere Reporter; dann `CI= npm run e2e` verwenden.
+
+## Design-Abgleich (E03-10)
+
+`npm run design:drift` vergleicht `src/design/` mit dem in `src/design/UPSTREAM.md` gepinnten PDFCraft-Commit: lokale
+Änderungen (die zuerst nach PDFCraft gehören) führen zum Fehler. Mit `--ref main` werden zusätzlich Upstream-Änderungen
+seit dem gepinnten Commit gelistet. Die dokumentierten Abweichungen (Verzeichnis `ui/` statt `components/`, Importpfade,
+Theme-Schlüssel) rechnet das Skript heraus. Der CI-Job `design-drift` ist nicht blockierend (`continue-on-error`); ohne
+`GITHUB_TOKEN` kann die GitHub-API-Ratenbegrenzung die Dateiliste verhindern, dann wird nur gegen die lokalen Dateien
+verglichen.
+
 ## Container-Image (E03-09)
 
 `frontend/Dockerfile` baut das Bundle (Node) und liefert es mit `nginxinc/nginx-unprivileged` aus (Nutzer `nginx`, Port
@@ -101,5 +127,5 @@ Helm-Chart folgt mit E12.
 
 - Mandantenname/-logo und Benachrichtigungs-Badge in der oberen Leiste: es gibt noch keine Datenquelle (kommen mit E04
   bzw. den Benachrichtigungen).
-- E2E-Tests und Screenshot-Matrix (E03-08) sowie der Abgleich mit PDFCraft bzw. der Umstieg auf das Paket
-  `@maltinapro/pdfcraft-design` (E03-10).
+- Umstieg auf das Paket `@maltinapro/pdfcraft-design` statt der Kopie (E03-10); braucht ein `read:packages`-Token für
+  CI und Renovate.

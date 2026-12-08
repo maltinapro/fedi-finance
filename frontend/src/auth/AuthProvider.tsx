@@ -5,12 +5,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { safeReturnTo } from './oidc.ts'
 
-export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated' | 'error'
+export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated' | 'signing-out' | 'error'
 
 export interface Auth {
   status: AuthStatus
@@ -35,11 +36,13 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
   const [status, setStatus] = useState<AuthStatus>('loading')
   const [user, setUser] = useState<User | null>(null)
   const [error, setError] = useState<Error | null>(null)
+  // `signoutRedirect` removes the user first; without this the guard would start a new login before Keycloak is left.
+  const signingOut = useRef(false)
 
   useEffect(() => {
     let active = true
     const accept = (next: User | null) => {
-      if (!active) return
+      if (!active || signingOut.current) return
       setUser(next)
       setStatus(next && !next.expired ? 'authenticated' : 'unauthenticated')
     }
@@ -63,6 +66,7 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
 
   const login = useCallback(
     async (returnTo = '/') => {
+      if (signingOut.current) return
       try {
         await manager.signinRedirect({ state: { returnTo: safeReturnTo(returnTo) } })
       } catch (cause) {
@@ -74,7 +78,15 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
   )
 
   const logout = useCallback(async () => {
-    await manager.signoutRedirect()
+    signingOut.current = true
+    setStatus('signing-out')
+    try {
+      await manager.signoutRedirect()
+    } catch (cause) {
+      signingOut.current = false
+      setError(cause instanceof Error ? cause : new Error(String(cause)))
+      setStatus('error')
+    }
   }, [manager])
 
   const getAccessToken = useCallback(async () => {

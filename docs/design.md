@@ -119,6 +119,6 @@ Belegarten übernommen. Ergänzungen:
 ## 5. Prüfung
 
 - Kontrasttest (Tokens) in CI.
-- Screenshot-Matrix wie in PDFCraft: 320/390/768/1440 px, DE/EN, Hell/Dunkel für jede Seite (E03-08); bei Änderungen
+- Screenshot-Matrix wie in PDFCraft: 320/390/768/1440 px, DE/EN, Hell/Dunkel für jede Seite (`npm run screenshots`, E03-08, siehe [frontend.md](frontend.md)); der Layout-Test `npm run e2e` prüft den Überlauf in CI; bei Änderungen
   an PDF-Ausgabe zusätzlich gerasterte PDFs ansehen.
 - Nichts in der oberen Leiste oder Navigation bricht zwischen 320 und 1440 px um.

@@ -24,5 +24,5 @@ genutzt; E03-10 ersetzt sie bevorzugt durch das Paket `@maltinapro/pdfcraft-desi
 | – | `wordmark.css` | nicht übernommen (Wortmarke von digitalrechnung.jetzt); die Tokens `--color-wordmark*` bleiben unverändert in `tokens.css` |
 
 Weitere Abweichungen von PDFCraft stehen in [`docs/design.md`](../../../docs/design.md#3-abweichungen-von-pdfcraft).
-Die Dateien sind von Prettier ausgenommen (`.prettierignore`), damit ein Abgleich mit dem Upstream (E03-10) nur echte
+`npm run design:drift` (E03-10) vergleicht die Dateien mit dem gepinnten Commit. Die Dateien sind von Prettier ausgenommen (`.prettierignore`), damit ein Abgleich mit dem Upstream (E03-10) nur echte
 Änderungen zeigt. Änderungen an diesen Dateien gehören zuerst nach PDFCraft.

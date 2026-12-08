@@ -212,6 +212,13 @@ h1 {
   gap: var(--space-3);
 }
 
+/* Five tabs, the product name and the menu do not fit side by side right above 840 px (German is the widest). */
+@media (min-width: 840px) and (max-width: 1023.98px) {
+  .shell-brand span {
+    display: none;
+  }
+}
+
 @media (max-width: 839.98px) {
   .shell-header {
     height: 56px;
