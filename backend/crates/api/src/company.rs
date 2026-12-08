@@ -586,23 +586,33 @@ pub async fn put_company(
 ) -> Result<Json<Company>, ApiError> {
     identity.require(Permission::SettingsManage)?;
     let mut data = validate(request)?;
-    let master = MasterData::new(state.db);
-    // Images are managed by their own endpoints; a form that does not know them must not remove them.
-    let current = master.get(EntityType::Company, COMPANY_ID, None).await?;
-    let current = current.as_ref().map(restore::<CompanyData>).transpose()?;
-    data.appearance.logo = current.as_ref().and_then(|c| c.appearance.logo.clone());
-    data.appearance.signature = current.and_then(|c| c.appearance.signature);
-    let saved = master
-        .save(
+    let saved = MasterData::new(state.db)
+        .update(
             EntityType::Company,
             COMPANY_ID,
-            &snapshot(&data)?,
             &identity.actor(),
             true,
+            |current| {
+                // Images are managed by their own endpoints; a form that does not know them must not remove them.
+                // Taken from the version read under the entity lock, so that a concurrent upload is not lost.
+                keep_images(&mut data, current)?;
+                snapshot(&data)
+            },
         )
         .await?
         .ok_or_else(|| ApiError::internal("the company was not created"))?;
     Ok(Json(Company::try_from(&saved.version)?))
+}
+
+/// Copies logo and signature of the current version (none without one) into `data`.
+pub(crate) fn keep_images(
+    data: &mut CompanyData,
+    current: Option<&Version>,
+) -> Result<(), ApiError> {
+    let current = current.map(restore::<CompanyData>).transpose()?;
+    data.appearance.logo = current.as_ref().and_then(|c| c.appearance.logo.clone());
+    data.appearance.signature = current.and_then(|c| c.appearance.signature);
+    Ok(())
 }
 
 /// All versions of the company, newest first.

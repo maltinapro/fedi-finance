@@ -1194,34 +1194,28 @@ pub async fn import_pdfcraft(
     let images_skipped = decoded.len() < images.len();
 
     if !request.dry_run {
-        let mut new_company = new_company;
-        if let Some(data) = &mut new_company {
-            // Overwriting keeps the current images unless the backup brings new ones.
-            if let Some(existing) = &existing_company {
-                let existing: CompanyData = restore(existing)?;
-                data.appearance.logo = existing.appearance.logo;
-                data.appearance.signature = existing.appearance.signature;
-            }
+        if let Some(mut data) = new_company {
+            let mut stored = Vec::new();
             if let Some(store) = state.data_store.as_deref() {
                 for (kind, bytes) in decoded {
-                    let image =
-                        branding::store_image(store, kind, "backup.config.settings", bytes).await?;
-                    match kind {
-                        branding::Kind::Logo => data.appearance.logo = Some(image),
-                        branding::Kind::Signature => data.appearance.signature = Some(image),
-                    }
+                    stored.push((
+                        kind,
+                        branding::store_image(store, kind, "backup.config.settings", bytes).await?,
+                    ));
                 }
             }
-        }
-        if let Some(data) = &new_company {
             master
-                .save(
-                    EntityType::Company,
-                    COMPANY_ID,
-                    &company::snapshot(data)?,
-                    &actor,
-                    true,
-                )
+                .update(EntityType::Company, COMPANY_ID, &actor, true, |current| {
+                    // Overwriting keeps the current images unless the backup brings new ones.
+                    company::keep_images(&mut data, current)?;
+                    for (kind, image) in stored {
+                        match kind {
+                            branding::Kind::Logo => data.appearance.logo = Some(image),
+                            branding::Kind::Signature => data.appearance.signature = Some(image),
+                        }
+                    }
+                    company::snapshot(&data)
+                })
                 .await?;
         }
         create_partners(&master, &actor, &new_partners).await?;

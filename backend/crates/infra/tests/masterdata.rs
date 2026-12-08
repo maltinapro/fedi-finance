@@ -416,3 +416,70 @@ async fn concurrent_changes_keep_a_gapless_version_sequence() {
     assert_eq!(versions, (1..=9).rev().collect::<Vec<_>>());
     assert_eq!(history.iter().filter(|v| v.valid_to.is_none()).count(), 1);
 }
+
+#[tokio::test]
+async fn concurrent_updates_derive_from_the_latest_version() {
+    let db = TestDb::start().await;
+    let store = MasterData::new(db.pool.clone());
+    let id = create(&store, "Acme").await;
+    let tasks: Vec<_> = (1..=8)
+        .map(|n| {
+            let store = store.clone();
+            tokio::spawn(async move {
+                store
+                    .update(EntityType::Partner, id, ACTOR, false, |current| {
+                        let mut snapshot = snapshot("Acme", 0);
+                        snapshot.data = current.expect("the partner exists").data.clone();
+                        snapshot.data[format!("field{n}")] = json!(n);
+                        Ok::<_, fedifinance_infra::InfraError>(snapshot)
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap()
+            })
+        })
+        .collect();
+    for task in tasks {
+        task.await.unwrap();
+    }
+    let current = store
+        .get(EntityType::Partner, id, None)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(current.version, 9);
+    for n in 1..=8 {
+        assert_eq!(
+            current.data[format!("field{n}")],
+            json!(n),
+            "field{n} was lost"
+        );
+    }
+}
+
+#[tokio::test]
+async fn update_does_not_derive_without_a_version_unless_creation_is_requested() {
+    let db = TestDb::start().await;
+    let store = MasterData::new(db.pool.clone());
+    let id = Uuid::new_v4();
+    let missing = store
+        .update(
+            EntityType::Partner,
+            id,
+            ACTOR,
+            false,
+            |_| -> Result<Snapshot, fedifinance_infra::InfraError> { panic!("must not be called") },
+        )
+        .await
+        .unwrap();
+    assert!(missing.is_none());
+    let created = store
+        .update(EntityType::Partner, id, ACTOR, true, |current| {
+            assert!(current.is_none());
+            Ok::<_, fedifinance_infra::InfraError>(snapshot("Acme", 0))
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(created.version.version, 1);
+}

@@ -113,27 +113,24 @@ async fn set_image(
     kind: Kind,
     image: Option<StoredImage>,
 ) -> Result<Json<Company>, ApiError> {
-    let master = MasterData::new(state.db.clone());
-    let current = master
-        .get(EntityType::Company, COMPANY_ID, None)
-        .await?
-        .ok_or_else(|| ApiError::not_found("the company is not configured"))?;
-    let mut data: CompanyData = restore(&current)?;
-    *kind.slot(&mut data) = image;
-    let saved = master
-        .save(
+    // Read and write under the entity lock, so that a concurrent upload or company update is not overwritten.
+    let saved = MasterData::new(state.db.clone())
+        .update(
             EntityType::Company,
             COMPANY_ID,
-            &company::snapshot(&data)?,
             &identity.actor(),
-            true,
+            false,
+            |current| {
+                let current =
+                    current.ok_or_else(|| ApiError::not_found("the company is not configured"))?;
+                let mut data: CompanyData = restore(current)?;
+                *kind.slot(&mut data) = image;
+                company::snapshot(&data)
+            },
         )
-        .await?;
-    let version = match saved {
-        Some(saved) => saved.version,
-        None => current,
-    };
-    Ok(Json(Company::try_from(&version)?))
+        .await?
+        .ok_or_else(|| ApiError::not_found("the company is not configured"))?;
+    Ok(Json(Company::try_from(&saved.version)?))
 }
 
 async fn upload(

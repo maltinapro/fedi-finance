@@ -137,7 +137,9 @@ Unternehmen, Geschäftspartner und Artikel ([E04](epics/E04-stammdaten-partner.m
   `valid_to`, `changed_by`); höchstens eine Version je Entität ist aktuell (`valid_to IS NULL`). Datenbank-Trigger
   verbieten `DELETE`, `TRUNCATE` und jede Änderung außer dem Schließen einer Version (`valid_to` setzen). Unveränderte
   Daten erzeugen keine neue Version. Schreibvorgänge je Entität serialisiert ein Advisory-Lock; der Zeitstempel kommt aus
-  `clock_timestamp()` nach dem Lock, damit Gültigkeitszeiträume nahtlos aneinander anschließen.
+  `clock_timestamp()` nach dem Lock, damit Gültigkeitszeiträume nahtlos aneinander anschließen. Wer nur einen Teil
+  ändert (Logo, Unterschrift, `PUT /company` mit übernommenen Bildern, PDFCraft-Import), nutzt `MasterData::update`:
+  Die neue Fassung wird unter dem Lock aus der aktuellen Version abgeleitet, parallele Änderungen gehen nicht verloren.
 - **Zeitbezug:** Lese-Endpunkte nehmen `?as_of=<RFC 3339>` (URL-kodiert, `+` als `%2B`) und liefern den damals gültigen
   Stand (`valid_from <= as_of < valid_to`); `…/history` liefert alle Versionen, neueste zuerst. Belege nutzen so den
   Stand zum Belegdatum. Gültigkeit beginnt immer mit dem Speichern (keine zukünftig gültigen Versionen);

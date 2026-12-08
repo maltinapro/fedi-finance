@@ -95,14 +95,35 @@ impl MasterData {
         actor: &str,
         create_if_missing: bool,
     ) -> Result<Option<Saved>, InfraError> {
+        self.update(entity_type, id, actor, create_if_missing, |_| {
+            Ok::<_, InfraError>(snapshot.clone())
+        })
+        .await
+    }
+
+    /// Like [`save`](Self::save), but the new snapshot is derived from the current version (`None` if there is none)
+    /// while the entity is locked, so that concurrent writers cannot overwrite each other's changes in between.
+    pub async fn update<E, F>(
+        &self,
+        entity_type: EntityType,
+        id: Uuid,
+        actor: &str,
+        create_if_missing: bool,
+        derive: F,
+    ) -> Result<Option<Saved>, E>
+    where
+        E: From<InfraError>,
+        F: FnOnce(Option<&Version>) -> Result<Snapshot, E>,
+    {
         let kind = entity_type.as_str();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin().await.map_err(InfraError::from)?;
         // Serialise writers per entity. Locking the current row would not do: once the first writer closes it, the
         // others no longer find a row matching `valid_to IS NULL` and would mistake the entity for missing.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(format!("{kind}:{id}"))
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(InfraError::from)?;
         let current: Option<Version> = sqlx::query_as(
             "SELECT entity_id, version, valid_from, valid_to, changed_by, title, archived, data \
              FROM masterdata_versions \
@@ -111,10 +132,14 @@ impl MasterData {
         .bind(kind)
         .bind(id)
         .fetch_optional(&mut *tx)
-        .await?;
+        .await
+        .map_err(InfraError::from)?;
 
+        if current.is_none() && !create_if_missing {
+            return Ok(None);
+        }
+        let snapshot = &derive(current.as_ref())?;
         let (next, action) = match &current {
-            None if !create_if_missing => return Ok(None),
             None => (1, format!("{kind}.created")),
             Some(current)
                 if current.data == snapshot.data && current.archived == snapshot.archived =>
@@ -138,7 +163,8 @@ impl MasterData {
         // the previous version began.
         let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(&mut *tx)
-            .await?;
+            .await
+            .map_err(InfraError::from)?;
         if current.is_some() {
             sqlx::query(
                 "UPDATE masterdata_versions SET valid_to = $3 \
@@ -148,7 +174,8 @@ impl MasterData {
             .bind(id)
             .bind(now)
             .execute(&mut *tx)
-            .await?;
+            .await
+            .map_err(InfraError::from)?;
         }
         sqlx::query(
             "INSERT INTO masterdata_versions \
@@ -165,7 +192,7 @@ impl MasterData {
         .bind(snapshot.archived)
         .bind(&snapshot.data)
         .execute(&mut *tx)
-        .await?;
+        .await.map_err(InfraError::from)?;
         // Personal data stays out of the audit log: it records who changed which entity, not the content.
         AuditLog::append_in(
             &mut tx,
@@ -174,7 +201,7 @@ impl MasterData {
                 .payload(json!({ "version": next })),
         )
         .await?;
-        tx.commit().await?;
+        tx.commit().await.map_err(InfraError::from)?;
         Ok(Some(Saved {
             version: Version {
                 entity_id: id,
