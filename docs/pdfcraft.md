@@ -198,6 +198,6 @@ Geprüft mit einem Smoke-Test des Release-Images (Dienst-Token ohne Valkey, `/v1
   veröffentlicht, Empfehlung: Paket (Adapter bisher nur von PDFCraft selbst genutzt).
 - Berichte (R6) in PDFCraft oder eigene Vorlagen – Entscheidung in E07-09; PDFCraft bietet `report` (max. 10 000 Zeilen).
 - Dev-Umgebung auf Dienst-Tokens umstellen und PDFCraft-Chart (OCI) im FediFinance-Chart einbinden (E07-02, E12-07);
-  Token für GitHub Packages in CI/Renovate bereitstellen, sobald das Frontend die Pakete nutzt (E03-10).
+  Token für GitHub Packages in CI/Renovate bereitstellen, sobald das Frontend die Pakete nutzt (E03-10; Schritte in [frontend.md](frontend.md#umstieg-auf-maltinapropdfcraft-design)).
 - Pflichtangaben auf Geschäftsbriefen und Rechnungen von Steuerberatung/Rechtsberatung prüfen lassen.
 - UBL-Ausgabe für Peppol (R12) als Upstream-Issue anlegen, sobald E18-04 ansteht.

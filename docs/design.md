@@ -101,6 +101,11 @@ Belegarten übernommen. Ergänzungen:
 | Free-Token, Kaufseite, Landing/SEO-Seiten | entfällt; Login über Keycloak | anderes Produkt |
 | Hash-Router | Router mit echten Pfaden und Auth-Guards (E03-01) | Deep-Links, Rollen |
 | Nur Formulare und Listen | zusätzlich Datentabellen (2.2) | Buchhaltungsdaten |
+| Paket `@maltinapro/pdfcraft-design` bzw. Kopie unter `frontend/packages/design/src/` | Kopie in `frontend/src/design/` (gepinnter Commit in `UPSTREAM.md`), von Prettier ausgenommen; Komponenten liegen in `ui/` statt `components/` | Das Paket braucht ein `read:packages`-Token; Umstieg in E03-10 |
+| Speicherschlüssel `pdfcraft.theme` | `fedifinance.theme` (Sprache: `fedifinance.lang`) | getrennte Präferenzen, falls beide Produkte unter einer Domain laufen |
+| Wortmarke (`wordmark.css`) | nicht übernommen; Produktlogo `assets/logo.svg` (hell/dunkel). Die Kopfzeile zeigt den Maskottchen-Ausschnitt des Logos (48 px, mobil 44 px) und daneben „FediFinance“ als Text in Fredoka 600 (`@fontsource-variable/fredoka`, OFL; entspricht der Schrift im Logo) in der Logo-Farbe `#1D0E69` (dunkel: Textfarbe des Themes). Zwischen 840 und 1023 px entfällt der Text | eigene Marke |
+| `tr(de, en)` im Code | typisierter Nachrichtenkatalog `src/i18n/messages.ts` | zentrale Texte, fehlende Übersetzungen brechen den Build |
+| Komponentenkatalog fehlt | Dev-Route `/dev/catalog`, nicht im Produktions-Bundle | E03-02 |
 
 ## 4. Sprache und Inhalte
 
@@ -114,6 +119,6 @@ Belegarten übernommen. Ergänzungen:
 ## 5. Prüfung
 
 - Kontrasttest (Tokens) in CI.
-- Screenshot-Matrix wie in PDFCraft: 320/390/768/1440 px, DE/EN, Hell/Dunkel für jede Seite (E03-08); bei Änderungen
+- Screenshot-Matrix wie in PDFCraft: 320/390/768/1440 px, DE/EN, Hell/Dunkel für jede Seite (`npm run screenshots`, E03-08, siehe [frontend.md](frontend.md)); der Layout-Test `npm run e2e` prüft den Überlauf in CI; bei Änderungen
   an PDF-Ausgabe zusätzlich gerasterte PDFs ansehen.
 - Nichts in der oberen Leiste oder Navigation bricht zwischen 320 und 1440 px um.

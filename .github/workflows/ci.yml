@@ -86,6 +86,88 @@ jobs:
           format: spdx-json
           artifact-name: fedifinance-api.spdx.json
 
+  # The web app image must build (static bundle on unprivileged nginx); the SBOM is kept as workflow artifact.
+  frontend-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          load: true
+          tags: fedifinance-web:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+      - uses: anchore/sbom-action@v0
+        with:
+          image: fedifinance-web:ci
+          format: spdx-json
+          artifact-name: fedifinance-web.spdx.json
+
+  # Login smoke test and layout checks in a real browser against the dev stack (Keycloak, Postgres) and the real
+  # backend; the same steps work locally (`make dev`, `make run`, `cd frontend && npm run e2e`).
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make dev
+      - run: make migrate
+      - name: Start the API
+        run: |
+          nohup make run > api.log 2>&1 &
+          for _ in $(seq 1 120); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/me)" = 401 ] && exit 0
+            sleep 2
+          done
+          cat api.log
+          exit 1
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run typecheck:e2e
+        working-directory: frontend
+      - run: npm run e2e
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+            api.log
+          if-no-files-found: ignore
+      - if: always()
+        run: make dev-down
+
+  # Informational: reports drift between frontend/src/design/ and PDFCraft (pinned commit in UPSTREAM.md). It never
+  # blocks a PR; the preferred fix is switching to @maltinapro/pdfcraft-design (E03-10).
+  design-drift:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm run design:drift
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   helm:
     runs-on: ubuntu-latest
     steps:

@@ -5,6 +5,12 @@
   "rules": {
     "react/react-in-jsx-scope": "off"
   },
+  "overrides": [
+    {
+      "files": ["src/design/**"],
+      "rules": { "jsx-a11y/prefer-tag-over-role": "off" }
+    }
+  ],
   "env": { "browser": true, "es2022": true },
   "ignorePatterns": ["dist", "public", "node_modules"]
 }

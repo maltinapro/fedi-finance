@@ -1,0 +1,9 @@
+node_modules/
+dist/
+Dockerfile
+.dockerignore
+playwright-report
+test-results
+screenshots
+.auth
+e2e

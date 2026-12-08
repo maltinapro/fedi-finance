@@ -19,7 +19,7 @@ Server tauschen Stammdaten und Belege (z. B. Rechnungen) über **ActivityPub** a
 
 ## Status
 
-Das Projekt-Fundament (Epic E00) und das Rust-Backend-Grundgerüst (Epic E01: HTTP-Server, Postgres, Migrationen, OpenAPI, Audit-Log, Jobs, Image) stehen. Fachlicher Anwendungscode folgt mit E02 ff.
+Das Projekt-Fundament (Epic E00), das Rust-Backend-Grundgerüst (Epic E01: HTTP-Server, Postgres, Migrationen, OpenAPI, Audit-Log, Jobs, Image), Identity (Epic E02) und das Frontend-Grundgerüst (Epic E03: Keycloak-Login, rollenabhängige Shell in Material Design 3, de/en, Image; Details in [docs/frontend.md](docs/frontend.md)) stehen. Fachlicher Anwendungscode folgt mit E04 ff.
 Konzept und Arbeitspakete:
 
 - [Dokumentation](docs/README.md)
@@ -41,7 +41,7 @@ Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `c
 | `make check` | Alles wie in der CI |
 | `make fmt` | Code formatieren |
 
-Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173>. Dienste der Dev-Umgebung: Keycloak <http://localhost:8081>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, Postgres `localhost:5432`.
+Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173> (leitet `/api` an das Backend auf Port 8080 weiter; Anmeldung über Keycloak, Konfiguration in `frontend/public/config.json`, siehe [docs/frontend.md](docs/frontend.md)). Dienste der Dev-Umgebung: Keycloak <http://localhost:8081>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, Postgres `localhost:5432`.
 
 Struktur: `backend/` (Rust), `frontend/` (TypeScript/React), `deploy/` (Helm, Dev-Umgebung), `ai/`, `docs/`.
 

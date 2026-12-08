@@ -1,0 +1,469 @@
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/fredoka/wght.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+  /* Navy of the wordmark in assets/logo.svg; on dark surfaces the text colour is used. */
+  --brand-wordmark: #1d0e69;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --brand-wordmark: var(--color-wordmark);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    'Inter Variable',
+    Inter,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: var(--type-body-l);
+  line-height: var(--line-body);
+}
+
+h1 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-headline);
+  line-height: var(--line-headline);
+  font-weight: var(--weight-headline);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* App shell: header with tabs from 840 px, bottom navigation below. */
+.shell {
+  min-height: 100dvh;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 30;
+  inset: var(--space-2) auto auto var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-s);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.shell-header {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  height: 64px;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.shell-brand {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--brand-wordmark);
+  font-family: 'Fredoka Variable', Fredoka, 'Nunito', system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+}
+
+/* Shows the mascot and the network of assets/logo.svg (the wordmark below it is set as text, see above). */
+.shell-logo {
+  position: relative;
+  display: block;
+  height: 48px;
+  aspect-ratio: 620 / 475;
+  flex: none;
+  overflow: hidden;
+}
+
+.shell-logo img {
+  position: absolute;
+  top: calc(-150 / 475 * 100%);
+  left: calc(-195 / 620 * 100%);
+  width: calc(1024 / 620 * 100%);
+  max-width: none;
+  height: auto;
+}
+
+.shell-nav {
+  display: flex;
+  flex: 1;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-4);
+}
+
+.shell-nav a {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-size: var(--type-label-l);
+  font-weight: var(--weight-label);
+  text-decoration: none;
+}
+
+.shell-nav a:hover {
+  background: var(--hover);
+}
+
+.shell-nav a[aria-current='page'] {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.shell-header .ui-menu {
+  margin-inline-start: auto;
+}
+
+.shell-main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}
+
+.shell-main:focus {
+  outline: none;
+}
+
+.menu-identity,
+.menu-setting {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.menu-setting {
+  gap: var(--space-3);
+}
+
+.menu-caption {
+  color: var(--muted);
+  font-size: var(--type-label-m);
+  line-height: var(--line-label-m);
+}
+
+.ui-menu-item {
+  gap: var(--space-2);
+}
+
+.page-center {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.page-lead {
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+}
+
+.ui-card {
+  margin-bottom: var(--space-4);
+}
+
+.more-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more-list li {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.catalog-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.catalog-column {
+  display: grid;
+  max-width: 480px;
+  gap: var(--space-3);
+}
+
+/* Five tabs, the product name and the menu do not fit side by side right above 840 px (German is the widest). */
+@media (min-width: 840px) and (max-width: 1023.98px) {
+  .shell-brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 839.98px) {
+  .shell-header {
+    height: 56px;
+  }
+
+  .shell-logo {
+    height: 44px;
+  }
+
+  .shell-brand-name {
+    font-size: 22px;
+  }
+
+  .shell-nav {
+    position: fixed;
+    z-index: 5;
+    inset: auto 0 0;
+    justify-content: space-around;
+    margin: 0;
+    padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+    background: var(--header-bg);
+    border-top: 1px solid var(--border);
+  }
+
+  .shell-nav a {
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: var(--space-1);
+    font-size: var(--type-label-m);
+  }
+
+  .shell-main {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Forms */
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-size: var(--type-label-l);
+  font-weight: var(--weight-label);
+}
+
+.field-required {
+  color: var(--muted);
+  font-weight: var(--weight-body);
+}
+
+.field input {
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.field input.amount {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-invalid input {
+  border-color: var(--color-error);
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}
+
+.field-hint,
+.field-error {
+  margin: 0;
+  font-size: var(--type-label-m);
+  line-height: var(--line-label-m);
+}
+
+.field-hint {
+  color: var(--muted);
+}
+
+.field-error {
+  color: var(--color-error);
+}
+
+/* Status chips: container colors, readable in both themes. */
+.status-info {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.status-success {
+  background: var(--color-success-container);
+  color: var(--color-on-surface);
+}
+
+.status-warning {
+  background: var(--color-warning-container);
+  color: var(--color-on-warning-container);
+}
+
+.status-error {
+  background: var(--color-error-container);
+  color: var(--color-on-error-container);
+}
+
+.ui-chip-status {
+  gap: var(--space-1);
+}
+
+/* Data table */
+.data-table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.data-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+  text-align: start;
+}
+
+.data-table th {
+  background: var(--surface2);
+  font-size: var(--type-label-l);
+  font-weight: var(--weight-label);
+}
+
+.data-table th button {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--space-1);
+  margin: calc(var(--space-3) * -1) calc(var(--space-4) * -1);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.data-table .numeric {
+  text-align: end;
+}
+
+.data-table-empty {
+  color: var(--muted);
+  text-align: center !important;
+}
+
+@media (max-width: 839.98px) {
+  .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+  }
+
+  .data-table tr {
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+  }
+
+  .data-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    border-bottom: 0;
+  }
+
+  .data-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+
+  .data-table td.numeric {
+    text-align: end;
+  }
+}
+
+.error-summary {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.error-summary button {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}

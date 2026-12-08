@@ -16,3 +16,9 @@ deploy/dev/.generated/
 .idea/
 .vscode/
 .DS_Store
+
+# Playwright
+test-results/
+playwright-report/
+screenshots/
+.auth/
