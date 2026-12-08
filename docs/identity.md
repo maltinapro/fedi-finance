@@ -1,0 +1,223 @@
+# Identity, Login, SSO, Rollen & Rechte
+
+Umsetzung von Epic [E02](epics/E02-identity-rollen.md). Anmeldung über **Keycloak** (OIDC, Authorization Code Flow mit PKCE),
+das Backend prüft die Access-Tokens selbst (JWKS) und erzwingt ein Rollen-/Rechtemodell. Das Backend speichert keine
+Passwörter und kennt keine Sitzungen: Identität und Rollen kommen ausschließlich aus dem Token.
+
+## 1. Topologie (Entscheidung)
+
+**Ein Keycloak im Cluster, ein Realm je Mandant** ([decisions.md](decisions.md), Nr. 6 geklärt).
+
+- Der Mandant (Namespace, siehe [architecture.md](architecture.md)) ist über den **Issuer** an seinen Realm gebunden:
+  `FEDIFINANCE_AUTH_ISSUER=https://<keycloak>/realms/<mandant>`. Ein Token eines anderen Realms hat einen anderen
+  `iss` und wird abgelehnt; Benutzer, Rollen, Passwörter, IdP-Anbindungen und MFA sind je Realm getrennt.
+- Warum nicht ein Keycloak je Mandant: Keycloak ist ressourcenhungrig (JVM, eigene DB), ein gemeinsamer Betrieb mit
+  Backup (CloudNativePG/Velero, [operations.md](operations.md)) und Updates ist deutlich günstiger; die Isolation, die
+  für Buchhaltungsdaten zählt, liegt in den Realms und in den Mandanten-Datenbanken, nicht im Identity-Dienst. Der
+  Realm-Admin (Master-Realm) ist reiner Betreiberzugang und gehört nicht zum Mandanten.
+- Rückfall: Wer vollständige Isolation verlangt, betreibt einen eigenen Keycloak; das Backend ändert sich dadurch nicht
+  (nur der Issuer).
+
+## 2. Realm als Code
+
+`deploy/keycloak/realm.template.json` ist die Vorlage eines Realms (Platzhalter `@REALM@`, `@APP_URL@`, **keine**
+Benutzer, **keine** Secrets). `deploy/keycloak/render-realm.sh <realm> <app-url>` setzt sie ein und schreibt einen
+Keycloak-Import auf stdout:
+
+```
+deploy/keycloak/render-realm.sh f1 https://f1.example.com > f1.json   # Import: kc.sh start --import-realm bzw. Admin-API
+```
+
+Optional per Umgebungsvariablen: `USERS_FILE` (Benutzer, nur Entwicklung), `IDP_FILE` (externer IdP, siehe 5.),
+`AI_CLIENT_SECRET`, `BACKEND_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET` (feste Secrets der Dienst-Clients, nur Entwicklung; sonst
+erzeugt Keycloak welche, die das Provisioning in das Secret des Mandanten übernimmt) und `DEFAULT_TOTP=false` (siehe 6.). Der Import ist
+idempotent nur für neue Realms (Keycloak überspringt vorhandene); spätere Änderungen für bestehende Realms spielt das
+Provisioning (E12-01) per Admin-API bzw. `keycloak-config-cli` mit derselben Vorlage ein. Ein Test
+(`backend/crates/api/tests/realm.rs`) hält Realm-Rollen und Backend-Rollen deckungsgleich.
+
+### Clients
+
+| Client | Typ | Zweck |
+| --- | --- | --- |
+| `fedifinance-app` | öffentlich, Authorization Code + **PKCE (S256)** | Web-App im Browser; Implicit und Direct-Access-Grants sind aus; Redirect-URIs nur unter der App-URL; Audience-Mapper `fedifinance-api`; Claim `access_expires_at` |
+| `fedifinance-api` | bearer-only | Resource Server (Audience der Tokens), meldet niemanden an |
+| `fedifinance-ai` | vertraulich, Client Credentials | Dienstkonto des KI-Assistenten (Rolle `ai-service`), Audience-Mapper `fedifinance-api` |
+| `fedifinance-backend` | vertraulich, Client Credentials | Dienstkonto des Backends für die Keycloak-Admin-API (Benutzerverwaltung): nur `query-users`, `view-users`, `manage-users`, `view-realm` aus `realm-management`, keine FediFinance-Rolle; Scope `kc-admin-api` |
+| `fedifinance-backend-ai` | vertraulich, Client Credentials | Dienstkonto des Backends für Aufrufe des AI-Gateways: keine Rollen, Token mit Audience `fedifinance-ai-gateway` |
+| `fedifinance-ai-gateway` | bearer-only | Resource Server (Audience) des AI-Gateways |
+
+Der Browser hält kein Client-Secret. Access-Tokens leben 5 Minuten, Refresh-Tokens werden rotiert
+(`revokeRefreshToken`).
+
+## 3. Token-Prüfung im Backend
+
+`Authorization: Bearer <access-token>` an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser
+Reihenfolge: Größe, Aufbau (JWS compact), Algorithmus-Allowlist (**RS256, ES256**; `none`, HS*, `crit` abgelehnt),
+`kid`, Signatur gegen die JWKS des Issuers, `iss` (exakt der konfigurierte Issuer), `aud` (enthält
+`FEDIFINANCE_AUTH_AUDIENCE`, Standard `fedifinance-api`), `exp`/`nbf` (mit kleiner Toleranz), `typ` (nur `Bearer`, also
+keine ID-/Refresh-Tokens), `access_expires_at` und `sub`. Die Signatur prüft `ring` (kein zusätzlicher Krypto-Stack).
+
+- **JWKS-Cache:** Schlüssel werden beim ersten Zugriff geladen und für `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` gehalten.
+  Unbekannte `kid` (Schlüsselrotation) lösen höchstens einen Abruf je `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS` aus, damit
+  gefälschte `kid`s keinen Abrufsturm erzeugen. Schlägt ein Abruf fehl, gelten die bekannten Schlüssel weiter; Keycloak
+  nie erreicht → 503 (nicht 401).
+- **Fehler:** 401 (Problem Details, `WWW-Authenticate`) ohne Angabe, *warum* das Token ungültig ist; abgelaufen und
+  befristeter Zugang melden „expired“. 403 nennt die fehlende Berechtigung. 503, wenn die Authentifizierung nicht
+  verfügbar ist.
+- **Claims → Benutzerkontext (`Identity`):** `sub`, `preferred_username`, `name`, `email`, Rollen aus
+  `realm_access.roles`. Unbekannte Rollen (z. B. `offline_access`) werden ignoriert, Benutzer ohne bekannte Rolle sind
+  gültig, haben aber keine Rechte.
+- `GET /api/v1/me` liefert Identität, Rollen und Berechtigungen des Tokens (Grundlage für das Frontend).
+- `serve` startet nur mit `FEDIFINANCE_AUTH_ISSUER` (Konfiguration siehe [backend.md](backend.md#konfiguration)).
+- Als Actor im Audit-Log dient `Identity::actor()` (`user:<sub>`).
+
+## 4. Rollen und Rechte
+
+Berechtigungen heißen `<ressource>.<aktion>` und werden je Use-Case im Backend geprüft (`Identity::require`); Endpunkte
+holen sich die Identität über den Extraktor `Authenticated`. Die Matrix steht in `fedifinance_domain::auth` und wird
+dort tabellengetrieben getestet (`backend/crates/domain`), zusätzlich pro Rolle über HTTP (`tests/auth.rs`). Ändern
+sich Rollen oder Rechte, ändert sich diese Tabelle im selben PR.
+
+| Berechtigung | owner | accountant | clerk | reader | tax-advisor | auditor | ai-service |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| `users.manage` (Benutzer/Rollen) | ✔ | | | | | | |
+| `settings.manage` (Mandanteneinstellungen) | ✔ | | | | | | |
+| `federation.manage` (Partner, Föderation) | ✔ | | | | | | |
+| `masterdata.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `masterdata.write` | ✔ | ✔ | ✔ | | | | |
+| `documents.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `documents.write` (Entwürfe) | ✔ | ✔ | ✔ | | | | |
+| `documents.release` (Beleg ausstellen/senden) | ✔ | ✔ | | | | | |
+| `bookings.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `bookings.write` (Buchen, Stornieren) | ✔ | ✔ | | | | | |
+| `reports.read` | ✔ | ✔ | | ✔ | ✔ | ✔ | |
+| `tax.submit` (z. B. UStVA, E21) | ✔ | ✔ | | | | | |
+| `exports.create` (DATEV, Archiv) | ✔ | ✔ | | | ✔ | ✔ | |
+| `audit.read` | ✔ | ✔ | | | | ✔ | |
+| `ai.use` (Assistent nutzen) | ✔ | ✔ | ✔ | | | | |
+| `ai.service` (technischer Zugriff der KI) | | | | | | | ✔ |
+
+Rollen: **owner** Inhaber/Geschäftsführung; **accountant** Buchhaltung; **clerk** Sachbearbeitung (kann Belege
+vorbereiten, aber weder ausstellen noch buchen); **reader** Lesezugriff; **tax-advisor** externer Steuerberater (lesen
+und exportieren); **auditor** Betriebsprüfer (lesen, exportieren, Audit-Log; zeitlich befristet, siehe unten);
+**ai-service** technisches Konto der KI (nur Lesezugriff auf Fachdaten, nie Schreibrechte).
+
+Grundsätze: Rechte kommen nur aus Rollen (die Keycloak-Standardrolle `default-roles-*` gibt keine Fachrechte); keine Rolle
+darf gebuchte Daten ändern (GoBD, Korrekturen nur per Stornobuchung); Steuerberater und Betriebsprüfer sehen die
+Daten, ändern sie aber nicht. Mehrere Rollen addieren ihre Rechte. Ressourcenbezogene Einschränkungen (z. B. nur
+bestimmte Konten oder Zeiträume für Prüfer) sind noch nicht modelliert und kommen bei Bedarf mit den Fach-Epics.
+
+### Befristeter Zugang (Betriebsprüfer)
+
+Ein Benutzerattribut `access_expires_at` (Unix-Sekunden, nur von Admins setzbar, im Realm als Benutzerprofil-Attribut
+deklariert) wird als gleichnamiger Claim ins Access-Token übernommen. Das Backend weist Tokens ab diesem Zeitpunkt ab
+(401, „expired“) – unabhängig von der Token-Lebensdauer. Zusätzlich sollte der Benutzer in Keycloak deaktiviert
+werden; das Attribut ist die Absicherung, falls das vergessen wird.
+
+## 5. SSO / externe Identity Provider
+
+Externe IdPs hängen als **Identity Brokering** am Realm; Benutzer melden sich beim externen Anbieter an und erhalten
+von Keycloak ein Token mit denselben Claims wie lokale Benutzer. Das Backend kennt externe IdPs nicht.
+
+`deploy/keycloak/idp/generic-oidc.example.json` zeigt die Konfiguration eines generischen OIDC-Anbieters (Google,
+Microsoft Entra ID, GitHub über OIDC-Brücke, anderer Keycloak, …) samt Mapper, der eine Gruppe des IdPs auf eine
+FediFinance-Rolle abbildet:
+
+```
+cp deploy/keycloak/idp/generic-oidc.example.json /tmp/idp.json   # URLs, clientId, clientSecret anpassen
+IDP_FILE=/tmp/idp.json deploy/keycloak/render-realm.sh f1 https://f1.example.com > f1.json
+```
+
+Hinweise: Das Client-Secret gehört nicht ins Repository (Secret des Mandanten-Namespace). Für SAML-Anbieter nimmt man
+`providerId: saml`. Ohne Mapper bekommen externe Benutzer **keine** Rolle und damit keine Rechte; Rollen vergibt der
+Inhaber (E02-08) oder ein Mapper (`oidc-role-idp-mapper` für Claims/Gruppen, `hardcoded-role` für eine feste
+Standardrolle). `trustEmail` bleibt aus, solange der IdP die E-Mail-Adresse nicht verlässlich verifiziert. 
+
+**Test (E02-06):** `make dev` importiert zusätzlich den Realm `partner-idp` (`deploy/dev/keycloak/partner-idp-realm.json`) als
+Stellvertreter eines externen OIDC-Anbieters und bindet ihn als `company-sso` an den Realm `dev`
+(`deploy/dev/keycloak/dev-idp.json`, Gruppe `finance` → Rolle `accountant`). `make dev-check-idp` (Skript
+`deploy/dev/check-idp.sh`, braucht `make run`) durchläuft wie ein Browser den Authorization-Code-Flow mit PKCE über den
+IdP und prüft, dass `partner.finance` die Rolle `accountant` erhält, `partner.other` (Gruppe `marketing`) keine, und dass
+`GET /api/v1/me` das Token akzeptiert. Gegen Keycloak 26.8.2 erfolgreich. **Grenze:** ein zweiter Keycloak ist kein
+Drittanbieter – Eigenheiten von Google, Microsoft Entra ID oder GitHub (Claim-Namen, Gruppen-Claims, Scopes) sind damit
+nicht abgedeckt und müssen beim ersten echten Anbieter geprüft werden; dort ist meist nur `generic-oidc.example.json` anzupassen.
+
+## 6. MFA, Passwörter, Sitzungen
+
+Im Realm-Template gesetzt (jeweils im Betrieb anzupassen):
+
+- **MFA:** TOTP ist Standard-Pflichtaktion für neue Benutzer (`CONFIGURE_TOTP`), WebAuthn-Registrierung ist aktiviert
+  (Passkeys/Sicherheitsschlüssel als zweiter Faktor). Bei externen IdPs gilt deren MFA – **aber** die
+  Standard-Pflichtaktion `CONFIGURE_TOTP` trifft auch Benutzer, die beim ersten Login über einen IdP angelegt werden (im Praxistest
+  festgestellt). Erzwingt der IdP bereits MFA, rendert man den Realm mit `DEFAULT_TOTP=false`; sonst richten diese Benutzer
+  zusätzlich TOTP ein (konservativer Standard).
+- **Passwörter:** mindestens 12 Zeichen, nicht der Benutzername, Historie von 5.
+- **Brute-Force-Schutz:** temporäre Sperre nach 5 Fehlversuchen (wachsende Wartezeit bis 15 Minuten), keine
+  dauerhafte Sperre (verhindert gezielte Aussperrung).
+- **Sitzungen:** Leerlauf 30 Minuten, maximal 10 Stunden; Selbstregistrierung und Ändern des Benutzernamens sind aus;
+  `sslRequired=external` (TLS außerhalb von localhost).
+- E-Mail-Verifizierung und „Passwort vergessen“ brauchen ein konfiguriertes SMTP des Realms (Betreiber).
+
+## 7. Service-zu-Service
+
+- **KI → Backend:** der Client `fedifinance-ai` holt per Client Credentials ein Token mit der Rolle `ai-service`
+  (Audience `fedifinance-api`); das Backend behandelt es wie jedes andere Token, die Rolle erlaubt nur Lesezugriff.
+  Die Anbindung des AI-Gateways selbst folgt mit E14.
+- **Backend → AI-Gateway:** Client `fedifinance-backend-ai` holt per Client Credentials ein Token mit der Audience
+  `fedifinance-ai-gateway` (ohne Rollen, nicht gegen die API verwendbar). `auth/service.rs` (`TokenProvider`) cached es
+  im Speicher, erneuert es 30 s vor Ablauf und holt bei Ablehnung ein neues. Das AI-Gateway prüft Signatur (JWKS des Realms),
+  Issuer und Audience selbst; der Aufrufer ist `AppState.outbound.ai_gateway` (`AiGatewayAccess::authorization()`).
+  Konfiguration: `FEDIFINANCE_AI_GATEWAY_URL` + `…_CLIENT_ID/_SECRET`. Gewählt gegenüber mTLS, weil Keycloak die Identität,
+  Rotation und Sperrung bereits liefert; mTLS bleibt als Transportschutz im Cluster (Service-Mesh/NetworkPolicy, E12) möglich.
+- **Backend → PDFCraft:** statisches Dienst-Token je Mandant aus einem Secret (`FEDIFINANCE_PDFCRAFT_TOKEN[_FILE]`,
+  [pdfcraft.md](pdfcraft.md#4-betrieb)); `PdfCraftAccess::authorization()` liefert den Header, der Browser sieht es nie. Der
+  PDFCraft-Client selbst kommt mit E07.
+- **Backend → Keycloak-Admin-API:** Client `fedifinance-backend` (siehe 8. Benutzerverwaltung). Keycloak ≥ 26.8 verlangt dafür
+  den Scope `kc-admin-api`: dessen Audience ist die Admin-API-URL des Realms und wird aus dem Hostnamen der Token-Anfrage
+  gebildet – `FEDIFINANCE_AUTH_SERVICE_URL` muss deshalb für Token und Admin-API derselbe Hostname sein (im Praxistest
+  festgestellt: ohne Scope antwortet die Admin-API 401).
+- Ein Token des Browsers wird nie an Dritte weitergereicht.
+
+## 8. Benutzerverwaltung (E02-08)
+
+`/api/v1/users` (nur Rolle `owner`, Berechtigung `users.manage`) verwaltet die Benutzer des Realms über die Keycloak-Admin-API,
+mit dem Dienstkonto `fedifinance-backend` (nicht mit dem Token des Aufrufers):
+
+| Endpunkt | Wirkung |
+| --- | --- |
+| `GET /api/v1/users?page&per_page&search` | Benutzer mit Rollen (nur FediFinance-Rollen) |
+| `POST /api/v1/users` | Benutzer mit mindestens einer Rolle anlegen (optional `access_expires_at` für befristete Zugänge, z. B. Betriebsprüfer) und per E-Mail einladen (`UPDATE_PASSWORD` + `VERIFY_EMAIL`; Antwort `invitation_sent`, schlägt der Versand fehl, bleibt der Benutzer bestehen) |
+| `GET /api/v1/users/{id}` | ein Benutzer |
+| `PATCH /api/v1/users/{id}` | `enabled` (deaktivieren/reaktivieren) und/oder `roles` (ersetzt die FediFinance-Rollen; andere Keycloak-Rollen bleiben) |
+
+Regeln: Rolle `ai-service` ist nicht vergebbar; der Aufrufer kann sich weder deaktivieren noch seine eigene Rolle `owner` entziehen
+(409); doppelte Benutzernamen/E-Mail-Adressen sind 409; ohne konfigurierten Admin-Client 503, Fehler von Keycloak 502.
+Jede Änderung steht im Audit-Log (`user.created`, `user.roles_changed` mit Rollen vorher/nachher, `user.enabled`,
+`user.disabled`; nur Keycloak-ID, keine personenbezogenen Daten). Das Deaktivieren sperrt neue Anmeldungen sofort; bereits
+ausgestellte Access-Tokens laufen nach höchstens 5 Minuten ab. `access_expires_at` lässt sich nur beim Anlegen setzen.
+Einladungen brauchen ein SMTP des Realms (Betreiber); ohne SMTP ist `invitation_sent` `false`. Die Oberfläche folgt mit E03.
+
+## 9. Lokale Entwicklung
+
+`make dev` rendert den Realm `dev` (`deploy/dev/keycloak/dev-users.json`, App-URL `http://localhost:5173`) nach
+`deploy/dev/.generated/` und startet Keycloak mit `--import-realm`; `make run` setzt
+`FEDIFINANCE_AUTH_ISSUER=http://localhost:8081/realms/dev`. Änderungen am Realm-Template wirken nach `make dev-reset`
+(vorhandene Realms werden nicht überschrieben).
+
+Entwicklungsbenutzer (nur lokal, Passwort für alle: `dev-password-1234`): `owner`, `accountant`, `clerk`, `reader`,
+`tax-advisor`, `auditor` und `norole` (ohne Rolle). Admin-Konsole: <http://localhost:8081> (`admin` /
+`KEYCLOAK_ADMIN_PASSWORD`, Standard `admin-dev`). Token des KI-Clients: Client `fedifinance-ai`, Secret
+`dev-ai-client-secret-0000` (Makefile-Variable `DEV_AI_CLIENT_SECRET`). `make run` übergibt dem Backend den Admin-Client
+`fedifinance-backend` (Secret `DEV_BACKEND_CLIENT_SECRET`), damit `/api/v1/users` lokal funktioniert. Der Dev-Realm hat
+`DEFAULT_TOTP=false` (kein TOTP-Zwang) und den IdP `company-sso` (Realm `partner-idp`; Benutzer `partner.finance` in Gruppe
+`finance` und `partner.other`, Passwort ebenfalls `dev-password-1234`); `make dev-check-idp` testet den Login darüber.
+
+## 10. Offen
+
+- Benutzer-Oberfläche für `/api/v1/users` (E03) und Einladungs-SMTP je Realm (Provisioning E12); bis dahin Aufruf per API
+  oder Keycloak-Konsole.
+- Der AI-Gateway (E14) und der PDFCraft-Client (E07) nutzen `AppState.outbound`; ihre Aufrufe entstehen mit den Epics.
+- Test gegen einen echten Drittanbieter (Google, Microsoft Entra ID, …) – bisher nur gegen einen zweiten Keycloak (5.).
+- Ressourcenbezogene Rechte und Audit-Log-Einträge für Anmeldungen (Keycloak-Events → Backend) folgen mit den Fach-Epics.
+- Rechtliche/organisatorische Prüfung: Zugriff von Betriebsprüfern (§ 147 Abs. 6 AO, Datenzugriff) durch Steuerberatung
+  bestätigen lassen.

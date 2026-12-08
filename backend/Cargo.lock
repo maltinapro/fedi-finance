@@ -546,16 +546,23 @@ name = "fedifinance-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "fedifinance-common",
+ "fedifinance-domain",
  "fedifinance-infra",
  "http-body-util",
+ "ring",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
+ "thiserror",
  "tokio",
  "tower",
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "utoipa",
  "uuid",
 ]

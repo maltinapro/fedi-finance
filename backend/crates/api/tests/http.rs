@@ -83,12 +83,7 @@ fn test_app(http: &HttpConfig) -> Router {
 
 #[tokio::test]
 async fn health_does_not_need_the_database() {
-    let app = app(
-        AppState {
-            db: unreachable_db(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(unreachable_db()), &http_config());
     let response = app.oneshot(get_request("/health")).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(body_json(response).await, json!({"status": "ok"}));
@@ -96,12 +91,7 @@ async fn health_does_not_need_the_database() {
 
 #[tokio::test]
 async fn ready_reports_an_unreachable_database_as_problem() {
-    let app = app(
-        AppState {
-            db: unreachable_db(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(unreachable_db()), &http_config());
     let response = app.oneshot(get_request("/ready")).await.unwrap();
     assert_problem(&response, StatusCode::SERVICE_UNAVAILABLE);
     let body = body_json(response).await;
@@ -112,12 +102,7 @@ async fn ready_reports_an_unreachable_database_as_problem() {
 #[tokio::test]
 async fn ready_requires_a_reachable_and_migrated_database() {
     let test_db = TestDb::start_empty().await;
-    let app = app(
-        AppState {
-            db: test_db.pool.clone(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(test_db.pool.clone()), &http_config());
 
     let pending = app.clone().oneshot(get_request("/ready")).await.unwrap();
     assert_problem(&pending, StatusCode::SERVICE_UNAVAILABLE);
@@ -134,12 +119,7 @@ async fn ready_requires_a_reachable_and_migrated_database() {
 
 #[tokio::test]
 async fn version_endpoint_is_versioned_under_api_v1() {
-    let app = app(
-        AppState {
-            db: unreachable_db(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(unreachable_db()), &http_config());
     let response = app.oneshot(get_request("/api/v1/version")).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body = body_json(response).await;
@@ -149,12 +129,7 @@ async fn version_endpoint_is_versioned_under_api_v1() {
 
 #[tokio::test]
 async fn openapi_endpoint_serves_the_spec() {
-    let app = app(
-        AppState {
-            db: unreachable_db(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(unreachable_db()), &http_config());
     let response = app
         .oneshot(get_request("/api/v1/openapi.json"))
         .await
@@ -168,12 +143,7 @@ async fn openapi_endpoint_serves_the_spec() {
 
 #[tokio::test]
 async fn unknown_route_and_method_return_problems() {
-    let app = app(
-        AppState {
-            db: unreachable_db(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(unreachable_db()), &http_config());
     let missing = app.clone().oneshot(get_request("/nope")).await.unwrap();
     assert_problem(&missing, StatusCode::NOT_FOUND);
     assert_eq!(
@@ -190,12 +160,7 @@ async fn unknown_route_and_method_return_problems() {
 
 #[tokio::test]
 async fn request_id_is_generated_or_preserved() {
-    let app = app(
-        AppState {
-            db: unreachable_db(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(unreachable_db()), &http_config());
     let generated = app.clone().oneshot(get_request("/health")).await.unwrap();
     let id = generated.headers()["x-request-id"].to_str().unwrap();
     assert!(uuid_like(id), "{id}");
@@ -319,12 +284,7 @@ fn preflight(origin: &str) -> Request<Body> {
 
 #[tokio::test]
 async fn cors_is_only_granted_to_configured_origins() {
-    let app = app(
-        AppState {
-            db: unreachable_db(),
-        },
-        &http_config(),
-    );
+    let app = app(AppState::new(unreachable_db()), &http_config());
 
     let allowed = app
         .clone()

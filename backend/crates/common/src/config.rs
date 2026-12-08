@@ -90,6 +90,62 @@ pub struct JobsConfig {
     pub poll_interval: Duration,
 }
 
+/// Validation of access tokens issued by the tenant's Keycloak realm (E02-03).
+#[derive(Debug, Clone)]
+pub struct AuthConfig {
+    /// Issuer of the tenant's realm (`https://<keycloak>/realms/<tenant>`). Tokens of any other issuer, i.e. of
+    /// another tenant's realm, are rejected, which binds the server to its tenant.
+    pub issuer: String,
+    /// Audience the access token must contain (the API client in Keycloak).
+    pub audience: String,
+    /// Where the signing keys are fetched from; defaults to the realm's JWKS endpoint. May point to an internal
+    /// address of the Keycloak service.
+    pub jwks_url: String,
+    /// Maximum age of the cached signing keys.
+    pub jwks_cache: Duration,
+    /// Minimum time between two key fetches (protects Keycloak from tokens with unknown key ids).
+    pub jwks_min_refresh: Duration,
+    /// Tolerated clock difference when checking `exp` and `nbf`.
+    pub leeway: Duration,
+    /// Token endpoint for service-to-service tokens (client credentials, E02-09); derived from `service_url`.
+    pub token_url: String,
+    /// Admin REST API of the tenant's realm (`<keycloak>/admin/realms/<tenant>`, E02-08); derived from `service_url`.
+    pub admin_url: String,
+    /// Service account of the backend with the realm-management roles needed for user management (E02-08).
+    /// `None` disables the user management endpoints (they answer 503).
+    pub admin_client: Option<ClientCredentials>,
+}
+
+/// Credentials of a confidential Keycloak client (client credentials grant).
+#[derive(Debug, Clone)]
+pub struct ClientCredentials {
+    pub client_id: String,
+    pub client_secret: Secret,
+}
+
+/// Outbound calls of the backend to other services (E02-09).
+#[derive(Debug, Clone, Default)]
+pub struct OutboundConfig {
+    /// AI gateway of the tenant; the backend authenticates with a Keycloak client-credentials token.
+    pub ai_gateway: Option<AiGatewayConfig>,
+    /// PDFCraft instance and its per-tenant token.
+    pub pdfcraft: Option<PdfCraftConfig>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AiGatewayConfig {
+    pub url: String,
+    /// Client whose tokens carry the audience of the AI gateway.
+    pub client: ClientCredentials,
+}
+
+#[derive(Debug, Clone)]
+pub struct PdfCraftConfig {
+    pub url: String,
+    /// PDFCraft API token (not a Keycloak token), sent as a bearer token.
+    pub token: Secret,
+}
+
 #[derive(Debug, Clone)]
 pub struct LogConfig {
     /// `tracing` filter directive, e.g. `info` or `fedifinance_api=debug,info`.
@@ -102,6 +158,9 @@ pub struct Config {
     pub http: HttpConfig,
     pub database: DatabaseConfig,
     pub jobs: JobsConfig,
+    /// Authentication; `None` if `FEDIFINANCE_AUTH_ISSUER` is not set. The server refuses to start without it.
+    pub auth: Option<AuthConfig>,
+    pub outbound: OutboundConfig,
     pub log: LogConfig,
 }
 
@@ -152,6 +211,9 @@ impl Config {
             loader.error("FEDIFINANCE_JOBS_POLL_INTERVAL_SECS must be at least 1");
         }
 
+        let auth = loader.auth();
+        let outbound = loader.outbound(auth.is_some());
+
         let filter = loader.string("LOG").unwrap_or_else(|| "info".to_owned());
         let format = match loader.string("LOG_FORMAT").as_deref() {
             None | Some("json") => LogFormat::Json,
@@ -184,6 +246,8 @@ impl Config {
                 worker_enabled,
                 poll_interval: Duration::from_secs(poll_interval_secs),
             },
+            auth,
+            outbound,
             log: LogConfig { filter, format },
         })
     }
@@ -258,6 +322,146 @@ impl Loader<'_> {
         }
     }
 
+    /// Authentication settings; all `AUTH_*` variables are ignored unless `AUTH_ISSUER` is set.
+    fn auth(&mut self) -> Option<AuthConfig> {
+        let issuer = self.string("AUTH_ISSUER")?;
+        let issuer = issuer.trim_end_matches('/').to_owned();
+        if !is_secure_url(&issuer) {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_ISSUER must be an https:// URL (http:// is only accepted for localhost)"
+            ));
+        }
+        let audience = self
+            .string("AUTH_AUDIENCE")
+            .unwrap_or_else(|| "fedifinance-api".to_owned());
+        let jwks_url = self
+            .string("AUTH_JWKS_URL")
+            .unwrap_or_else(|| format!("{issuer}/protocol/openid-connect/certs"));
+        if !(jwks_url.starts_with("https://") || jwks_url.starts_with("http://")) {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_JWKS_URL must be an http:// or https:// URL"
+            ));
+        }
+        let jwks_cache_secs: u64 = self.parsed("AUTH_JWKS_CACHE_SECS", 3600);
+        let jwks_min_refresh_secs: u64 = self.parsed("AUTH_JWKS_MIN_REFRESH_SECS", 30);
+        let leeway_secs: u64 = self.parsed("AUTH_LEEWAY_SECS", 30);
+        if jwks_cache_secs == 0 {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_JWKS_CACHE_SECS must be at least 1"
+            ));
+        }
+        if leeway_secs > 300 {
+            self.error(format!("{ENV_PREFIX}AUTH_LEEWAY_SECS must be at most 300"));
+        }
+        let service_url = self
+            .string("AUTH_SERVICE_URL")
+            .unwrap_or_else(|| issuer.clone());
+        let service_url = service_url.trim_end_matches('/').to_owned();
+        if !(service_url.starts_with("https://") || service_url.starts_with("http://")) {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_SERVICE_URL must be an http:// or https:// URL"
+            ));
+        }
+        let admin_url = match admin_api_url(&service_url) {
+            Some(url) => url,
+            None => {
+                self.error(format!(
+                    "{ENV_PREFIX}AUTH_SERVICE_URL (or the issuer) must end in /realms/<realm>"
+                ));
+                String::new()
+            }
+        };
+        let admin_client = self.client("AUTH_ADMIN_CLIENT");
+        Some(AuthConfig {
+            issuer,
+            audience,
+            jwks_url,
+            jwks_cache: Duration::from_secs(jwks_cache_secs),
+            jwks_min_refresh: Duration::from_secs(jwks_min_refresh_secs),
+            leeway: Duration::from_secs(leeway_secs),
+            token_url: format!("{service_url}/protocol/openid-connect/token"),
+            admin_url,
+            admin_client,
+        })
+    }
+
+    /// `<prefix>_ID` and `<prefix>_SECRET` (or `_SECRET_FILE`); both or neither.
+    fn client(&mut self, prefix: &str) -> Option<ClientCredentials> {
+        let client_id = self.string(&format!("{prefix}_ID"));
+        let client_secret = self.secret(&format!("{prefix}_SECRET"));
+        match (client_id, client_secret) {
+            (Some(client_id), Some(client_secret)) => Some(ClientCredentials {
+                client_id,
+                client_secret,
+            }),
+            (None, None) => None,
+            _ => {
+                self.error(format!(
+                    "{ENV_PREFIX}{prefix}_ID and {ENV_PREFIX}{prefix}_SECRET (or _SECRET_FILE) must be set together"
+                ));
+                None
+            }
+        }
+    }
+
+    /// Settings for calls to the AI gateway and PDFCraft.
+    fn outbound(&mut self, auth_configured: bool) -> OutboundConfig {
+        let ai_url = self.string("AI_GATEWAY_URL");
+        let ai_client = self.client("AI_GATEWAY_CLIENT");
+        let ai_gateway = match (ai_url, ai_client) {
+            (Some(url), Some(client)) => {
+                if !auth_configured {
+                    self.error(format!(
+                        "{ENV_PREFIX}AI_GATEWAY_URL needs {ENV_PREFIX}AUTH_ISSUER (tokens come from Keycloak)"
+                    ));
+                }
+                self.http_url("AI_GATEWAY_URL", &url);
+                Some(AiGatewayConfig {
+                    url: url.trim_end_matches('/').to_owned(),
+                    client,
+                })
+            }
+            (None, None) => None,
+            _ => {
+                self.error(format!(
+                    "{ENV_PREFIX}AI_GATEWAY_URL and {ENV_PREFIX}AI_GATEWAY_CLIENT_ID/_SECRET must be set together"
+                ));
+                None
+            }
+        };
+
+        let pdfcraft_url = self.string("PDFCRAFT_URL");
+        let pdfcraft_token = self.secret("PDFCRAFT_TOKEN");
+        let pdfcraft = match (pdfcraft_url, pdfcraft_token) {
+            (Some(url), Some(token)) => {
+                self.http_url("PDFCRAFT_URL", &url);
+                Some(PdfCraftConfig {
+                    url: url.trim_end_matches('/').to_owned(),
+                    token,
+                })
+            }
+            (None, None) => None,
+            _ => {
+                self.error(format!(
+                    "{ENV_PREFIX}PDFCRAFT_URL and {ENV_PREFIX}PDFCRAFT_TOKEN (or _FILE) must be set together"
+                ));
+                None
+            }
+        };
+        OutboundConfig {
+            ai_gateway,
+            pdfcraft,
+        }
+    }
+
+    fn http_url(&mut self, name: &str, url: &str) {
+        if !(url.starts_with("https://") || url.starts_with("http://")) {
+            self.error(format!(
+                "{ENV_PREFIX}{name} must be an http:// or https:// URL"
+            ));
+        }
+    }
+
     /// Comma-separated list of origins (`scheme://host[:port]`, no path, no wildcard).
     fn origins(&mut self, name: &str) -> Vec<String> {
         let Some(raw) = self.string(name) else {
@@ -279,6 +483,32 @@ impl Loader<'_> {
         }
         origins
     }
+}
+
+/// `https://<keycloak>/realms/<realm>` → `https://<keycloak>/admin/realms/<realm>`.
+fn admin_api_url(realm_url: &str) -> Option<String> {
+    let (root, realm) = realm_url.rsplit_once("/realms/")?;
+    (!realm.is_empty() && !realm.contains('/')).then(|| format!("{root}/admin/realms/{realm}"))
+}
+
+/// `https://…`, or `http://` for a loopback host (local development).
+fn is_secure_url(url: &str) -> bool {
+    if let Some(rest) = url.strip_prefix("https://") {
+        return !rest.is_empty() && !rest.starts_with('/');
+    }
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    let host = if authority.starts_with('[') {
+        authority
+            .split_once(']')
+            .map_or("", |(host, _)| host)
+            .trim_start_matches('[')
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 
 #[cfg(test)]
@@ -381,6 +611,148 @@ mod tests {
             );
         let err = Config::load(&source).unwrap_err();
         assert_eq!(err.0.len(), 8, "{err}");
+    }
+
+    #[test]
+    fn auth_is_optional_and_off_by_default() {
+        let config = Config::load(&TestSource::default().with("DATABASE_URL", URL)).unwrap();
+        assert!(config.auth.is_none());
+    }
+
+    #[test]
+    fn auth_defaults_derive_from_the_issuer() {
+        let source = TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://id.example.com/realms/acme/");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        assert_eq!(auth.issuer, "https://id.example.com/realms/acme");
+        assert_eq!(auth.audience, "fedifinance-api");
+        assert_eq!(
+            auth.jwks_url,
+            "https://id.example.com/realms/acme/protocol/openid-connect/certs"
+        );
+        assert_eq!(auth.jwks_cache, Duration::from_secs(3600));
+        assert_eq!(auth.jwks_min_refresh, Duration::from_secs(30));
+        assert_eq!(auth.leeway, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn auth_issuer_must_use_tls_except_on_localhost() {
+        for (issuer, valid) in [
+            ("https://id.example.com/realms/a", true),
+            ("http://localhost:8081/realms/dev", true),
+            ("http://127.0.0.1:8081/realms/dev", true),
+            ("http://[::1]:8081/realms/dev", true),
+            ("http://id.example.com/realms/a", false),
+            ("http://localhost.evil.example/realms/a", false),
+            ("https://", false),
+            ("id.example.com", false),
+        ] {
+            let source = TestSource::default()
+                .with("DATABASE_URL", URL)
+                .with("AUTH_ISSUER", issuer);
+            assert_eq!(Config::load(&source).is_ok(), valid, "{issuer}");
+        }
+    }
+
+    #[test]
+    fn invalid_auth_settings_are_reported() {
+        let source = TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://id.example.com/realms/a")
+            .with("AUTH_JWKS_URL", "ftp://keys")
+            .with("AUTH_JWKS_CACHE_SECS", "0")
+            .with("AUTH_LEEWAY_SECS", "3600");
+        let err = Config::load(&source).unwrap_err();
+        assert_eq!(err.0.len(), 3, "{err}");
+    }
+
+    #[test]
+    fn service_urls_derive_from_the_issuer_and_can_be_overridden() {
+        let source = TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://id.example.com/realms/acme");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        assert_eq!(
+            auth.token_url,
+            "https://id.example.com/realms/acme/protocol/openid-connect/token"
+        );
+        assert_eq!(auth.admin_url, "https://id.example.com/admin/realms/acme");
+        assert!(auth.admin_client.is_none());
+
+        let source = source.with("AUTH_SERVICE_URL", "http://keycloak:8080/realms/acme/");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        assert_eq!(
+            auth.token_url,
+            "http://keycloak:8080/realms/acme/protocol/openid-connect/token"
+        );
+        assert_eq!(auth.admin_url, "http://keycloak:8080/admin/realms/acme");
+    }
+
+    #[test]
+    fn service_url_must_name_a_realm() {
+        let source = TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://id.example.com/realms/acme")
+            .with("AUTH_SERVICE_URL", "http://keycloak:8080");
+        let err = Config::load(&source).unwrap_err();
+        assert!(err.to_string().contains("/realms/<realm>"), "{err}");
+    }
+
+    fn with_issuer() -> TestSource {
+        TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://id.example.com/realms/acme")
+    }
+
+    #[test]
+    fn admin_client_needs_id_and_secret_and_hides_the_secret() {
+        let err = Config::load(&with_issuer().with("AUTH_ADMIN_CLIENT_ID", "fedifinance-backend"))
+            .unwrap_err();
+        assert!(err.to_string().contains("must be set together"), "{err}");
+
+        let source = with_issuer()
+            .with("AUTH_ADMIN_CLIENT_ID", "fedifinance-backend")
+            .with("AUTH_ADMIN_CLIENT_SECRET_FILE", "/run/secrets/admin")
+            .with_file("/run/secrets/admin", "s3cret\n");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        let client = auth.admin_client.unwrap();
+        assert_eq!(client.client_id, "fedifinance-backend");
+        assert_eq!(client.client_secret.expose(), "s3cret");
+        assert!(!format!("{client:?}").contains("s3cret"));
+    }
+
+    #[test]
+    fn outbound_services_are_optional_and_validated() {
+        let outbound = Config::load(&with_issuer()).unwrap().outbound;
+        assert!(outbound.ai_gateway.is_none() && outbound.pdfcraft.is_none());
+
+        let source = with_issuer()
+            .with("AI_GATEWAY_URL", "http://ai-gateway:8000/")
+            .with("AI_GATEWAY_CLIENT_ID", "fedifinance-backend-ai")
+            .with("AI_GATEWAY_CLIENT_SECRET", "x")
+            .with("PDFCRAFT_URL", "http://pdfcraft:3000")
+            .with("PDFCRAFT_TOKEN", "token");
+        let outbound = Config::load(&source).unwrap().outbound;
+        assert_eq!(outbound.ai_gateway.unwrap().url, "http://ai-gateway:8000");
+        assert_eq!(outbound.pdfcraft.unwrap().token.expose(), "token");
+
+        let err = Config::load(
+            &TestSource::default()
+                .with("DATABASE_URL", URL)
+                .with("PDFCRAFT_URL", "http://p"),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("PDFCRAFT_TOKEN"), "{err}");
+        let err = Config::load(
+            &TestSource::default()
+                .with("DATABASE_URL", URL)
+                .with("AI_GATEWAY_URL", "http://a")
+                .with("AI_GATEWAY_CLIENT_ID", "c")
+                .with("AI_GATEWAY_CLIENT_SECRET", "x"),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("AUTH_ISSUER"), "{err}");
     }
 
     #[test]

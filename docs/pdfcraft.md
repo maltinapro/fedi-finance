@@ -108,7 +108,7 @@ fehl, wird zurückgerollt (keine Lücke, kein Beleg ohne PDF). Details in E06-04
 - **Token:** je Mandant ein statisches Dienst-Token ohne Ablauf und ohne Wasserzeichen
   (`pdfcraft-backend tokens create-service <mandant> --limit <n>`); PDFCraft erhält nur den SHA-256-Hash über
   `SERVICE_TOKENS_FILE` (Chart: `backend.serviceTokensSecret`), FediFinance das Klartext-Token als Kubernetes-Secret
-  (Provisioning E12-07). Mollie/Kauf/Anubis bleiben aus. Die Dev-Umgebung nutzt noch ein Paid-Token
+  (Provisioning E12-07; das Backend liest es aus `FEDIFINANCE_PDFCRAFT_TOKEN[_FILE]`, [identity.md](identity.md#7-service-zu-service)). Mollie/Kauf/Anubis bleiben aus. Die Dev-Umgebung nutzt noch ein Paid-Token
   (`tokens create --plan starter --days 365`, `PAID_TOKENS_ENABLED=true`); Umstellung auf Dienst-Tokens mit E07-02/E12-07.
 - **Deployment-Varianten** (Entscheidung in E07-01/E12-12):
 

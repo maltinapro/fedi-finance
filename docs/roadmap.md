@@ -27,7 +27,7 @@ speichert Belege und PDFs und übernimmt Gestaltung und Editor. Details: [pdfcra
 | --- | --- | --- | --- | --- |
 | [E00](epics/E00-projekt-fundament.md) | Projekt-Fundament | 0 | – | fertig |
 | [E01](epics/E01-backend-grundgeruest.md) | Rust-Backend-Grundgerüst | 0 | E00 | fertig |
-| [E02](epics/E02-identity-rollen.md) | Identity, Login, SSO, Rollen & Rechte | 0 | E01 | offen |
+| [E02](epics/E02-identity-rollen.md) | Identity, Login, SSO, Rollen & Rechte | 0 | E01 | fertig (Test mit echtem Drittanbieter offen) |
 | [E03](epics/E03-frontend.md) | Frontend-Grundgerüst (Material Design 3 aus PDFCraft) | 0 | E00, E02 | offen |
 | [E04](epics/E04-stammdaten-partner.md) | Stammdaten & Geschäftspartner | 1 | E01, E02, E03 | offen |
 | [E05](epics/E05-foederation-activitypub.md) | Föderation mit ActivityPub | 1 | E04 | offen |

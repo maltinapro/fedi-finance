@@ -8,10 +8,10 @@ Die Wahl ist in [decisions.md](decisions.md) bestätigt.
 
 | Crate | Aufgabe | Abhängigkeiten |
 | --- | --- | --- |
-| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
+| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
 | `fedifinance-common` | Typisierte Konfiguration (12-Factor) | – |
 | `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, Test-Support (Testcontainers) | domain, common, SQLx |
-| `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Telemetrie, Binary `fedifinance-api` | common, infra |
+| `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Authentifizierung (JWT/JWKS), Telemetrie, Binary `fedifinance-api` | common, domain, infra |
 
 Abhängigkeitsrichtung: `api → infra → domain`, `api`/`infra` → `common`. Die Domain kennt weder Axum noch SQLx; neue
 Fachlogik kommt in `domain`, Persistenz in `infra`, Endpunkte in `api`. Weitere Crates (Föderation, Archiv, …) folgen mit
@@ -54,6 +54,17 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_CORS_ALLOWED_ORIGINS` | leer | Kommagetrennte erlaubte Origins; leer = keine Cross-Origin-Zugriffe |
 | `FEDIFINANCE_JOBS_WORKER_ENABLED` | `true` | Job-Worker im Prozess starten |
 | `FEDIFINANCE_JOBS_POLL_INTERVAL_SECS` | `5` | Abfrageintervall des Workers |
+| `FEDIFINANCE_AUTH_ISSUER` | – (Pflicht für `serve`) | Issuer des Keycloak-Realms des Mandanten (`https://…/realms/<mandant>`); nur `https` (`http` nur für localhost) |
+| `FEDIFINANCE_AUTH_AUDIENCE` | `fedifinance-api` | Erwartete Audience der Access-Tokens |
+| `FEDIFINANCE_AUTH_JWKS_URL` | `<issuer>/protocol/openid-connect/certs` | Abrufadresse der Signaturschlüssel |
+| `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` | `3600` | Gültigkeit des Schlüssel-Caches |
+| `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS` | `30` | Mindestabstand zwischen zwei Schlüsselabrufen (Schutz vor gefälschten `kid`) |
+| `FEDIFINANCE_AUTH_LEEWAY_SECS` | `30` | Toleranz für Zeitabweichungen bei `exp`/`nbf` (höchstens 300) |
+| `FEDIFINANCE_AUTH_SERVICE_URL` | `<issuer>` | Adresse des Realms für Server-zu-Server-Aufrufe (Token- und Admin-API), z. B. clusterinterne URL; muss auf `/realms/<mandant>` enden. Der Hostname muss zum Issuer passen, weil Keycloak daraus die Audience der Admin-API ableitet |
+| `FEDIFINANCE_AUTH_ADMIN_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend` (Client Credentials) für die Benutzerverwaltung; ohne Angabe antworten `/api/v1/users` mit 503 |
+| `FEDIFINANCE_AI_GATEWAY_URL` | – | Basis-URL des AI-Gateways (E14); braucht `FEDIFINANCE_AUTH_ISSUER` |
+| `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |
+| `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
 | `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |
 
@@ -61,11 +72,16 @@ in Logs (`Debug` ist maskiert).
 
 - **Betriebsendpunkte** (unversioniert): `GET /health` (Liveness, berührt keine Abhängigkeit) und `GET /ready`
   (Readiness: Datenbank erreichbar und alle Migrationen angewendet, Zeitlimit 2 s, sonst 503).
-- **Versionierung:** Fachliche Endpunkte liegen unter `/api/v1`; heute `GET /api/v1/version` und
-  `GET /api/v1/openapi.json`. Inkompatible Änderungen brauchen `/api/v2`.
+- **Versionierung:** Fachliche Endpunkte liegen unter `/api/v1`; heute `GET /api/v1/version`,
+  `GET /api/v1/openapi.json`, `GET /api/v1/me` (Identität, Rollen und Berechtigungen des Tokens) und `/api/v1/users` (Benutzerverwaltung, nur Rolle `owner`, siehe [identity.md](identity.md#8-benutzerverwaltung-e02-08)). Inkompatible Änderungen brauchen `/api/v2`.
 - **Fehlerformat:** RFC 9457 Problem Details (`application/problem+json`) für alle Fehler, auch 404, 405, 408, 413, 422,
   500 und 503. Felder: `type` (`urn:fedifinance:problem:<slug>`), `title`, `status`, `detail`, optional `errors`
   (je Feld `field` und `message`). Interne Fehler (500) enthalten nie die Ursache; sie steht nur im Log.
+- **Authentifizierung/Autorisierung:** Fachliche Endpunkte verlangen ein Keycloak-Access-Token (`Authorization:
+  Bearer <access-token>`); der Extraktor `Authenticated` liefert die `Identity` (Subject, Rollen), Use-Cases prüfen mit
+  `identity.require(Permission::…)`; 401 mit `WWW-Authenticate`, 403 nennt die fehlende Berechtigung, 503 wenn Keycloak
+  nie erreichbar war. Details, Rollenmatrix und Realm: [identity.md](identity.md). Betriebsendpunkte und
+  `/api/v1/version` bleiben offen.
 - **Eingaben:** Die Extraktoren `ApiJson` und `ApiQuery` liefern fehlerhafte Eingaben als Problem Details.
 - **Pagination:** Query-Parameter `page` (ab 1) und `per_page` (Standard 25, höchstens 100); ungültige Werte ergeben 422 mit
   allen Feldfehlern. Antworten nutzen den Umschlag `Page<T>` (`items`, `page`, `per_page`, `total`).
@@ -124,6 +140,10 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
 - `cargo test` startet für Integrationstests ein Postgres per **Testcontainers** (`fedifinance_infra::testing::TestDb`,
   Feature `test-support`); **Docker muss laufen**, weitere manuelle Setups gibt es nicht. Jeder Test erhält eine frische,
   migrierte Datenbank.
+- Authentifizierung (`tests/auth.rs`, ohne Docker): Verifier mit selbst erzeugten ES256-Schlüsseln und einem festen
+  RS256-Vektor (abgelaufen, falscher Issuer/Audience, manipuliert, Algorithmus-Verwechslung, Schlüsselrotation,
+  Schlüsselabruf fehlgeschlagen, …), Rollenmatrix über HTTP und JWKS-Abruf gegen einen lokalen Server;
+  `tests/realm.rs` prüft das Keycloak-Realm-Template gegen die Domain-Rollen.
 - Unit-Tests (Domain, Konfiguration, Fehlerformat, Pagination) laufen ohne Docker-Zugriff; die HTTP-Tests nutzen den Router
   direkt (`tower::ServiceExt::oneshot`).
 - Der Manipulationstest des Audit-Logs verändert Zeilen mit `session_replication_role = replica` (nur Superuser, also nur
@@ -148,3 +168,8 @@ Runners (`linux/amd64`); der Cluster darf auch `linux/arm64`-Nodes enthalten (Ma
 `cargo deny check` (siehe `backend/deny.toml`) muss grün sein. SQLx nutzt `tls-rustls-ring-native-roots` statt der
 Webpki-Root-Daten (Lizenz CDLA-Permissive-2.0, nicht in der Allowlist), und Zeiten laufen über `time` statt `chrono`
 (RUSTSEC-2026-0543: nicht mehr gepflegt).
+
+Für die Token-Prüfung gilt dasselbe: Signaturen prüft `ring` (ohnehin über rustls im Abhängigkeitsbaum), kein
+`jsonwebtoken` (zöge `rsa`, RUSTSEC-2023-0071, bzw. aws-lc mit nicht erlaubter OpenSSL-Lizenz). Der JWKS-Abruf nutzt
+`ureq` mit rustls/ring und den Systemzertifikaten (`rustls-native-certs`), nicht die Webpki-Root-Daten.
+

@@ -67,6 +67,7 @@ backend/        Cargo workspace (crates/: api, domain, infra, common; später fe
 frontend/       TypeScript-Frontend (src/design/ = aus PDFCraft übernommenes Design-System, siehe UPSTREAM.md)
 ai/             AI-Gateway, Evaluierung, Trainingspipeline
 deploy/helm/    Helm-Charts (fedifinance, Cluster-Basis)
+deploy/keycloak/ Keycloak-Realm als Code (Vorlage, Render-Skript, IdP-Beispiel), siehe identity.md
 deploy/dev/     Dev-Umgebung (docker compose: Postgres, Keycloak, S3, Valkey, PDFCraft)
 docs/           Dokumentation und Epics
 assets/         Logo etc.

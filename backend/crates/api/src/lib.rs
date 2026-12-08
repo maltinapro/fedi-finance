@@ -1,5 +1,6 @@
 //! FediFinance HTTP API (E01): Axum server, middleware, error and API conventions, OpenAPI.
 
+pub mod auth;
 pub mod error;
 pub mod extract;
 pub mod middleware;
@@ -8,6 +9,9 @@ pub mod pagination;
 pub mod routes;
 pub mod server;
 pub mod telemetry;
+pub mod users;
+
+use std::sync::Arc;
 
 use fedifinance_common::config::HttpConfig;
 use fedifinance_infra::PgPool;
@@ -24,6 +28,39 @@ pub fn banner() -> String {
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
+    /// Validates access tokens; `None` if authentication is not configured (protected endpoints answer 503).
+    pub auth: Option<Arc<auth::Verifier>>,
+    /// User management through the Keycloak Admin API; `None` if no admin client is configured (E02-08).
+    pub admin: Option<Arc<auth::admin::KeycloakAdmin>>,
+    /// Credentials for outbound calls to the AI gateway and PDFCraft (E02-09).
+    pub outbound: Arc<auth::service::Outbound>,
+}
+
+impl AppState {
+    /// State without authentication.
+    pub fn new(db: PgPool) -> Self {
+        Self {
+            db,
+            auth: None,
+            admin: None,
+            outbound: Arc::default(),
+        }
+    }
+
+    pub fn with_auth(mut self, verifier: Arc<auth::Verifier>) -> Self {
+        self.auth = Some(verifier);
+        self
+    }
+
+    pub fn with_admin(mut self, admin: Arc<auth::admin::KeycloakAdmin>) -> Self {
+        self.admin = Some(admin);
+        self
+    }
+
+    pub fn with_outbound(mut self, outbound: Arc<auth::service::Outbound>) -> Self {
+        self.outbound = outbound;
+        self
+    }
 }
 
 /// The complete application: routes plus the standard middleware stack.
