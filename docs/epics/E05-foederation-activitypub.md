@@ -18,7 +18,7 @@ Instanzen finden sich über die Domain, tauschen Stammdaten aus und übermitteln
 - [ ] **E05-03 Discovery** – WebFinger, NodeInfo, Actor-Dokument, Caching. AK: Interop-Test zwischen zwei Instanzen.
 - [ ] **E05-04 Schlüsselverwaltung** – Schlüsselpaar je Instanz, Rotation, sichere Ablage. AK: Rotation getestet.
 - [ ] **E05-05 Inbox/Outbox & Signaturen** – Signieren, Verifizieren, Replay-Schutz, Digest-Header. AK: Negativtests.
-- [ ] **E05-06 Partner-Handshake** – Anfrage/Annahme/Ablehnung/Entfernen, Benachrichtigung im UI. AK: Zustandsautomat getestet.
+- [ ] **E05-06 Partner-Handshake** – Anfrage/Annahme/Ablehnung/Entfernen, Benachrichtigung im UI über E04-14. AK: Zustandsautomat getestet.
 - [ ] **E05-07 Stammdaten-Synchronisation** – Initialer Abruf, Updates per Activity (`Update`), Konfliktregeln. AK: Änderungen kommen an.
 - [ ] **E05-08 Belegzustellung** – `ff:Invoice` senden/empfangen inkl. PDF/XML-Anhang, Prüfsummen, Statusrückmeldungen. AK: Eingangsrechnung entsteht als Entwurf beim Empfänger. Implementierung hinter einer Transport-Schnittstelle (`DocumentTransport`, siehe E18-02), damit weitere Kanäle (Peppol) ergänzt werden können.
 - [ ] **E05-09 Zustellqueue & Zuverlässigkeit** – Retry/Backoff, Idempotenz, Dead-Letter, Monitoring. AK: Ausfalltest.

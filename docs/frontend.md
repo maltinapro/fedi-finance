@@ -125,7 +125,26 @@ Helm-Chart folgt mit E12.
 
 ## Offen
 
-- Mandantenname/-logo und Benachrichtigungs-Badge in der oberen Leiste: es gibt noch keine Datenquelle (kommen mit E04
-  bzw. den Benachrichtigungen).
-- Umstieg auf das Paket `@maltinapro/pdfcraft-design` statt der Kopie (E03-10); braucht ein `read:packages`-Token für
-  CI und Renovate.
+- Mandantenname/-logo und Benachrichtigungs-Badge in der oberen Leiste: es gibt noch keine Datenquelle. Der Mandantenkontext
+  (E04-13) und die Benachrichtigungen (E04-14) sind in [E04](epics/E04-stammdaten-partner.md) eingeplant; bis dahin
+  bleibt das Produktlogo stehen.
+- Umstieg auf das Paket `@maltinapro/pdfcraft-design` statt der Kopie (E03-10), siehe unten.
+
+### Umstieg auf `@maltinapro/pdfcraft-design`
+
+GitHub Packages verlangt auch zum Lesen einen Token. Voraussetzungen (einmalig, außerhalb des Codes):
+
+1. Personal Access Token (classic) mit nur `read:packages`, möglichst für ein Dienstkonto (fine-grained Tokens
+   unterstützen GitHub Packages nicht).
+2. CI: In PDFCraft unter *Package settings → Manage Actions access* dem Repository `fedi-finance` Leserecht geben;
+   dann genügt `GITHUB_TOKEN` mit `permissions: packages: read`. Alternativ den Token als Repository-Secret
+   (z. B. `NPM_READ_PACKAGES_TOKEN`) hinterlegen.
+3. Renovate: Token als Secret mit `hostRules` (`matchHost: npm.pkg.github.com`, `hostType: npm`) hinterlegen, nie im
+   Repository.
+
+Danach der Umstieg als eigener PR: `frontend/.npmrc` (`@maltinapro:registry=https://npm.pkg.github.com`, Token aus
+`NODE_AUTH_TOKEN`), `registry-url` in `actions/setup-node`, Token als Build-Secret (nicht als Argument) im
+`frontend-image`-Job; Paket statt `src/design/` einbinden, Kopie, Drift-Skript samt Test und Job `design-drift`
+entfernen, `UPSTREAM.md`, `design.md`, `pdfcraft.md` und `AGENTS.md` anpassen, `make check` und `npm run e2e`.
+Nachteil: Ohne Token können Forks und externe Mitwirkende das Frontend nicht bauen; die Kopie mit Drift-Check bleibt
+eine gleichwertige Alternative.

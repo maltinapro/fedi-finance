@@ -111,7 +111,7 @@ Full list with status: `docs/roadmap.md`. Next steps:
 - [x] `E00` (repository foundation: monorepo skeleton, CI, dev environment) done. Open: maintainer decision on project license (#8) and vocabulary domain (#9) in `docs/decisions.md`.
 - [x] `E01` (Rust backend skeleton) done, see `docs/backend.md`.
 - [x] `E02` (auth with Keycloak) done: login, roles, user management API (E02-08, UI follows with E03), outbound service auth (E02-09, callers follow with E07/E14), IdP brokering tested against a second Keycloak realm (E02-06); still open: a test against a real third-party IdP; see `docs/identity.md`.
-- [x] `E03` (frontend skeleton) done (E03-08 Playwright E2E + screenshot matrix, E03-10 drift check); still open: switch to `@maltinapro/pdfcraft-design` (needs a `read:packages` token); tenant logo/name and notification badge in the shell wait for data sources.
+- [x] `E03` (frontend skeleton) done (E03-08 Playwright E2E + screenshot matrix, E03-10 drift check); still open: switch to `@maltinapro/pdfcraft-design` (needs a `read:packages` token); tenant logo/name and notification badge in the shell wait for E04-13/E04-14.
 - [ ] Then `E04` (master data and business partners).
 - [ ] Decide market positioning and primary target group (`docs/decisions.md` #15, analysis in `docs/market.md`); verify the ◐-marked competitor facts before publishing. Target-group-independent consequences are already in the roadmap (new epic `E20` DATEV export/migration, E05-02, E05-11, E05-13, E12-13).
 - [x] ELSTER decided: direct transmission via ERiC (`docs/elster.md`, epic `E21`). Apply for the ELSTER Hersteller-ID early, it takes weeks (E21-01).
