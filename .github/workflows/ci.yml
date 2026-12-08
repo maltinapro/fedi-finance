@@ -86,6 +86,25 @@ jobs:
           format: spdx-json
           artifact-name: fedifinance-api.spdx.json
 
+  # The web app image must build (static bundle on unprivileged nginx); the SBOM is kept as workflow artifact.
+  frontend-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          load: true
+          tags: fedifinance-web:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+      - uses: anchore/sbom-action@v0
+        with:
+          image: fedifinance-web:ci
+          format: spdx-json
+          artifact-name: fedifinance-web.spdx.json
+
   helm:
     runs-on: ubuntu-latest
     steps:

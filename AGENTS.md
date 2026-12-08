@@ -23,7 +23,7 @@ Key characteristics:
 Tech stack: Rust (backend), TypeScript/React + Vite (frontend, same stack as PDFCraft), Node.js (tooling, optional AI gateway), PostgreSQL, Keycloak,
 S3 document storage (buckets `data` + `archive` with Object Lock; SeaweedFS in dev and in the cluster), Helm/Kubernetes (k3s, local SSDs, services replicate themselves via CloudNativePG/SeaweedFS), vLLM (later on NVIDIA Ampere GPUs).
 
-Status: **foundation (E00), backend skeleton (E01) and identity (E02) done** – repository skeleton, CI, dev environment, Rust backend (HTTP, Postgres, migrations, OpenAPI, audit log, job queue, image), Keycloak login + JWT validation + roles/permissions (`GET /api/v1/me`), user management via the Keycloak Admin API (`/api/v1/users`), outbound service auth (`AppState.outbound`); no business logic yet. The concept lives in `docs/`, the work breakdown in `docs/epics/`.
+Status: **foundation (E00), backend skeleton (E01), identity (E02) and frontend skeleton (E03; E03-08 E2E/screenshots and E03-10 design drift check open) done** – repository skeleton, CI, dev environment, Rust backend (HTTP, Postgres, migrations, OpenAPI, audit log, job queue, image), Keycloak login + JWT validation + roles/permissions (`GET /api/v1/me`), user management via the Keycloak Admin API (`/api/v1/users`), outbound service auth (`AppState.outbound`); no business logic yet. The concept lives in `docs/`, the work breakdown in `docs/epics/`.
 
 ## Where to find what
 
@@ -34,6 +34,7 @@ Status: **foundation (E00), backend skeleton (E01) and identity (E02) done** –
 | `docs/architecture.md` | Architecture, components, tenancy model |
 | `docs/backend.md` | Rust backend: crates/layers, configuration, API conventions (problem details, pagination, `/api/v1`), OpenAPI + TS types, audit log, jobs, tests, image |
 | `docs/identity.md` | Keycloak topology (realm per tenant), realm as code, token validation, role/permission matrix (kept in sync with `fedifinance_domain::auth`), IdP brokering, MFA |
+| `docs/frontend.md` | Frontend: stack decisions, `frontend/src` layout, runtime `config.json`, OIDC login flow, navigation/permissions, container image |
 | `docs/federation.md` | ActivityPub design |
 | `docs/peppol.md` | Peppol als optionaler Transportweg neben ActivityPub (Kanalwahl, Betriebsmodelle A/B/C, UBL-Pflicht/CII optional, MLS, geprüfter Stand, Epic E18) |
 | `docs/elster.md` | ELSTER-Anbindung über ERiC (einzige Ausnahme vom OSS-Grundsatz, Hersteller-ID beim Betreiber, Zertifikat des Unternehmens, `elster-service`, Epic E21) |
@@ -49,9 +50,9 @@ Status: **foundation (E00), backend skeleton (E01) and identity (E02) done** –
 | `docs/epics/` | One file per epic with its issues/tasks |
 | `assets/logo.svg` | Project logo |
 
-Code layout: `backend/` (Cargo workspace, crates in `backend/crates/`: `domain` (no framework deps; roles/permissions in `auth`), `common` (config), `infra` (Postgres, migrations in `crates/infra/migrations/`, audit log, jobs), `api` (Axum binary `fedifinance-api`; `src/auth/` = JWT/JWKS verifier + `Authenticated` extractor, outbound HTTP client, service-token provider and Keycloak Admin client; `src/users.rs` = user management); committed spec `backend/openapi.json`; `backend/Dockerfile`), `frontend/` (TypeScript/React/Vite; later `frontend/src/design/` = design system copied from PDFCraft, source commit in `UPSTREAM.md`),
+Code layout: `backend/` (Cargo workspace, crates in `backend/crates/`: `domain` (no framework deps; roles/permissions in `auth`), `common` (config), `infra` (Postgres, migrations in `crates/infra/migrations/`, audit log, jobs), `api` (Axum binary `fedifinance-api`; `src/auth/` = JWT/JWKS verifier + `Authenticated` extractor, outbound HTTP client, service-token provider and Keycloak Admin client; `src/users.rs` = user management); committed spec `backend/openapi.json`; `backend/Dockerfile`), `frontend/` (TypeScript/React/Vite; `src/design/` = design system copied from PDFCraft, Prettier-ignored, source commit in `UPSTREAM.md`; `src/auth/` = OIDC login + guards, `src/api/` = openapi-fetch client + `/me`, `src/i18n/` = typed de/en catalog, `src/components/` = shell, `src/ui/` = form/table building blocks, `src/pages/`, `src/nav.ts`; runtime config `public/config.json`; `Dockerfile` = unprivileged nginx),
 `deploy/helm/fedifinance/` (Helm chart), `deploy/keycloak/` (realm template + `render-realm.sh`, IdP example), `deploy/dev/` (docker compose dev stack, scripts, sample payload), `ai/` (AI gateway, evaluation; placeholder).
-CI: `.github/workflows/ci.yml` (Rust, cargo-deny, frontend, Helm, dev-compose validation, gitleaks, Markdown link check) and `pr-title.yml` (Conventional Commits). Renovate (`renovate.json` in the repository root, same setup as PDFCraft; needs the Renovate GitHub App installed on the repository) keeps cargo, npm, actions and compose images current; `CODEOWNERS` and the PR template live in `.github/`.
+CI: `.github/workflows/ci.yml` (Rust, cargo-deny, frontend, frontend-image, Helm, dev-compose validation, gitleaks, Markdown link check) and `pr-title.yml` (Conventional Commits). Renovate (`renovate.json` in the repository root, same setup as PDFCraft; needs the Renovate GitHub App installed on the repository) keeps cargo, npm, actions and compose images current; `CODEOWNERS` and the PR template live in `.github/`.
 
 ## Working with epics
 
@@ -96,7 +97,7 @@ Run from the repository root; `make help` lists all targets. `make check` runs w
 | `make fmt` | `cargo fmt`, `npm run format` |
 | `cd backend && cargo deny check` | advisories, licenses (OSS only), sources; needs `cargo install cargo-deny` |
 
-The frontend is not part of the compose stack; run it with `cd frontend && npm run dev` (Vite, http://localhost:5173). Dev ports (all bound to 127.0.0.1): Postgres 5432, Keycloak 8081, S3 9000, PDFCraft 3000; override via `deploy/dev/.env` (see `.env.example`). Credentials there are local-only defaults.
+The frontend is not part of the compose stack; run it with `cd frontend && npm run dev` (Vite, http://localhost:5173, proxies `/api` to `localhost:8080`, logs in via Keycloak; see `docs/frontend.md`). Frontend conventions: all UI texts go through the catalog in `src/i18n/messages.ts` (de is the source, en must be complete), amounts are decimal strings (never floats), tokens stay in memory, copied design files are changed upstream first. Dev ports (all bound to 127.0.0.1): Postgres 5432, Keycloak 8081, S3 9000, PDFCraft 3000; override via `deploy/dev/.env` (see `.env.example`). Credentials there are local-only defaults.
 
 ## Roadmap / TODOs (resume here)
 
@@ -110,6 +111,7 @@ Full list with status: `docs/roadmap.md`. Next steps:
 - [x] `E00` (repository foundation: monorepo skeleton, CI, dev environment) done. Open: maintainer decision on project license (#8) and vocabulary domain (#9) in `docs/decisions.md`.
 - [x] `E01` (Rust backend skeleton) done, see `docs/backend.md`.
 - [x] `E02` (auth with Keycloak) done: login, roles, user management API (E02-08, UI follows with E03), outbound service auth (E02-09, callers follow with E07/E14), IdP brokering tested against a second Keycloak realm (E02-06); still open: a test against a real third-party IdP; see `docs/identity.md`.
-- [ ] Then `E03` (frontend skeleton with login).
+- [x] `E03` (frontend skeleton) done except E03-08 (Playwright E2E + screenshot matrix) and E03-10 (drift check / switch to `@maltinapro/pdfcraft-design`); tenant logo/name and notification badge in the shell wait for data sources.
+- [ ] Then `E04` (master data and business partners).
 - [ ] Decide market positioning and primary target group (`docs/decisions.md` #15, analysis in `docs/market.md`); verify the ◐-marked competitor facts before publishing. Target-group-independent consequences are already in the roadmap (new epic `E20` DATEV export/migration, E05-02, E05-11, E05-13, E12-13).
 - [x] ELSTER decided: direct transmission via ERiC (`docs/elster.md`, epic `E21`). Apply for the ELSTER Hersteller-ID early, it takes weeks (E21-01).

@@ -24,7 +24,10 @@ export function StatusChip({ status }: { status: DocumentStatus }) {
   const icon =
     tone === 'success' ? 'ok' : tone === 'error' || tone === 'warning' ? 'warning' : 'skipped'
   return (
-    <Chip kind="status" className={`ui-chip-small status-${tone}`}>
+    <Chip
+      kind="status"
+      className={`ui-chip-small ${tone === 'neutral' ? 'ui-chip-status-neutral' : `status-${tone}`}`}
+    >
       <StatusIcon status={icon} />
       {t(`status.${status}`)}
     </Chip>

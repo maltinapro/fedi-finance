@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '../design'
+import { TextField } from './TextField.tsx'
 import { ShellIcon } from '../components/icons.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { downloadCsv } from '../lib/csv.ts'
@@ -23,6 +24,8 @@ interface Props<Row> {
   rowKey: (row: Row) => string
   /** Shows the export button; the file name without extension. */
   csvName?: string
+  /** Shows a search field; a row matches if any column with `csv` or `sortValue` contains the text. */
+  filterable?: boolean
 }
 
 type Direction = 'ascending' | 'descending'
@@ -51,13 +54,43 @@ export function sortRows<Row>(
  * Sortable table with tabular figures and right-aligned numbers. Below 840 px every row becomes a card (label and
  * value per line); the markup stays a real table for assistive technology.
  */
-export function DataTable<Row>({ caption, columns, rows, rowKey, csvName }: Props<Row>) {
+export function filterRows<Row>(
+  rows: readonly Row[],
+  columns: readonly Column<Row>[],
+  query: string,
+  locale: string,
+): Row[] {
+  const needle = query.trim().toLocaleLowerCase(locale)
+  if (!needle) return [...rows]
+  return rows.filter((row) =>
+    columns.some((c) => {
+      const value = c.csv?.(row) ?? c.sortValue?.(row)
+      return value !== undefined && String(value).toLocaleLowerCase(locale).includes(needle)
+    }),
+  )
+}
+
+export function DataTable<Row>({
+  caption,
+  columns,
+  rows,
+  rowKey,
+  csvName,
+  filterable,
+}: Props<Row>) {
   const { t, locale } = useI18n()
   const [sort, setSort] = useState<{ key: string; direction: Direction } | null>(null)
   const column = columns.find((c) => c.key === sort?.key)
+  const [query, setQuery] = useState('')
   const sorted = useMemo(
-    () => sortRows(rows, column, sort?.direction ?? 'ascending', locale),
-    [rows, column, sort?.direction, locale],
+    () =>
+      sortRows(
+        filterRows(rows, columns, query, locale),
+        column,
+        sort?.direction ?? 'ascending',
+        locale,
+      ),
+    [rows, columns, query, column, sort?.direction, locale],
   )
 
   const toggle = (key: string) =>
@@ -77,11 +110,22 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, csvName }: Prop
 
   return (
     <div className="data-table">
-      {csvName && (
+      {(filterable || csvName) && (
         <div className="data-table-tools">
-          <Button variant="tonal" onClick={exportCsv} disabled={rows.length === 0}>
-            {t('table.exportCsv')}
-          </Button>
+          {filterable && (
+            <TextField
+              label={t('table.search')}
+              type="search"
+              name="table-search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          )}
+          {csvName && (
+            <Button variant="tonal" onClick={exportCsv} disabled={sorted.length === 0}>
+              {t('table.exportCsv')}
+            </Button>
+          )}
         </div>
       )}
       <table>

@@ -62,7 +62,14 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
   }, [manager])
 
   const login = useCallback(
-    (returnTo = '/') => manager.signinRedirect({ state: { returnTo: safeReturnTo(returnTo) } }),
+    async (returnTo = '/') => {
+      try {
+        await manager.signinRedirect({ state: { returnTo: safeReturnTo(returnTo) } })
+      } catch (cause) {
+        setError(cause instanceof Error ? cause : new Error(String(cause)))
+        setStatus('error')
+      }
+    },
     [manager],
   )
 

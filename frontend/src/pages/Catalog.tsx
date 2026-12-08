@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Banner, Button, Card, Chip, EmptyState, FilterChip } from '../design'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { ErrorSummary } from '../ui/ErrorSummary.tsx'
 import { DataTable, type Column } from '../ui/DataTable.tsx'
 import { MoneyField } from '../ui/MoneyField.tsx'
 import { StatusChip, type DocumentStatus } from '../ui/StatusChip.tsx'
@@ -140,6 +141,9 @@ export default function Catalog() {
 
       <Card heading={t('catalog.form')}>
         <div className="catalog-column">
+          <ErrorSummary
+            issues={[{ field: 'broken', label: t('form.field'), message: t('form.invalidAmount') }]}
+          />
           <TextField
             label={t('form.field')}
             name="name"
@@ -164,6 +168,7 @@ export default function Catalog() {
           rows={ROWS}
           rowKey={(r) => r.number}
           csvName="belege"
+          filterable
         />
       </Card>
     </>
