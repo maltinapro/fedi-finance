@@ -60,6 +60,13 @@ CI: `.github/workflows/ci.yml` (Rust, cargo-deny, frontend, frontend-e2e, design
 - Work **one epic (or part of an epic) per session/PR**. Start by reading the epic, its dependencies and `docs/decisions.md`.
 - When finishing issues: tick the checkboxes in the epic, update the status table in `docs/roadmap.md`, and update affected docs.
 - GitHub issues mirror the epics (epic issue + one sub-issue per task; labels `epic`, `task`, `phase-N`) and are created phase by phase; see `docs/epics/README.md` and `docs/roadmap.md`. Reference the task issue in the PR (`Closes #N`).
+- **Sub-issue workflow:** work through an epic sub-issue by sub-issue (in the order of the epic, respecting dependencies). For every sub-issue:
+  1. look up its GitHub issue number (sub-issues of the epic issue) and read issue + epic entry;
+  2. implement it completely (code, tests, docs), then tick its checkbox (`[x]`) in the epic file and add a short implementation note;
+  3. close it: add a separate `Closes #N` line for **each** finished sub-issue to the PR description (GitHub closes them on merge; the epic issue gets `Closes #N` only when all its sub-issues are done). If a sub-issue is finished without a PR, close it directly with a comment pointing to the commit.
+  4. Only close what is really done. Partially done items stay open (`[~]` in the epic, issue stays open with a comment on what is missing). Remnants that depend on a later epic are moved into that epic's file (with a note in both places), and then the original sub-issue can be closed.
+  5. Before finishing a session, check which sub-issues of the epic are still open and list them (with the reason) in the PR description.
+- **One PR per sub-issue (optional, stacked):** if an epic is large, a separate PR per sub-issue is allowed and preferred for review. Stack them: the first PR targets `main`, each following PR branches from and targets the previous PR's branch (name e.g. `e04/02-onboarding`, `e04/13-logo`). Each PR carries `Closes #N` only for its own sub-issue and mentions its base PR (`Depends on #M`) in the description. Merge bottom-up (squash); after a merge, retarget the next PR to `main` and rebase it. Small, tightly coupled sub-issues may share one PR (with one `Closes #N` line each).
 - If scope changes, edit the epic instead of silently deviating; record important decisions in `docs/decisions.md`.
 - Legal topics (GoBD, tax, retention) are implemented to the best knowledge but must be flagged for review by a tax advisor.
 
