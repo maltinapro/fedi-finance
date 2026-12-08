@@ -9,6 +9,602 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/articles": {
+      "get": {
+        "tags": [
+          "articles"
+        ],
+        "summary": "Lists the current articles (ordered by name).",
+        "operationId": "list_articles",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, starting at 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Items per page, 1 to 100 (default 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search term (name, article number, description).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "description": "Include archived articles (default `false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of articles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticlePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "articles"
+        ],
+        "summary": "Creates an article.",
+        "operationId": "create_article",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArticleData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The article was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Article"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid values",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/articles/{id}": {
+      "get": {
+        "tags": [
+          "articles"
+        ],
+        "summary": "One article: the current version or the one valid at `as_of`.",
+        "operationId": "get_article",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Article id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "description": "Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The article",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Article"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The article does not exist (or did not at `as_of`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid `as_of`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "articles"
+        ],
+        "summary": "Replaces the data of an article by a new version (saving unchanged data creates none). Set `archived` to hide\nthe article; articles are never deleted.",
+        "operationId": "update_article",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Article id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArticleData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The current version of the article",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Article"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The article does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid values",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/articles/{id}/history": {
+      "get": {
+        "tags": [
+          "articles"
+        ],
+        "summary": "All versions of an article, newest first.",
+        "operationId": "article_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Article id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions of the article",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Article"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The article does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/company": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "The company, the current version or the one valid at `as_of`.",
+        "operationId": "get_company",
+        "parameters": [
+          {
+            "name": "as_of",
+            "in": "query",
+            "description": "Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The company",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The company is not configured yet (or was not at `as_of`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid `as_of`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Sets the company data. Creates the company on first use; later calls create a new version, and saving unchanged\ndata creates none.",
+        "operationId": "put_company",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The current version of the company",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission settings.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid values",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/company/history": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "All versions of the company, newest first.",
+        "operationId": "company_history",
+        "responses": {
+          "200": {
+            "description": "The versions of the company",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Company"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -70,6 +666,457 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/partners": {
+      "get": {
+        "tags": [
+          "partners"
+        ],
+        "summary": "Lists the current partners (ordered by name).",
+        "operationId": "list_partners",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, starting at 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Items per page, 1 to 100 (default 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search term (name, number, email, VAT id, city, contact names).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only `customer` or only `supplier` partners.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "description": "Include archived partners (default `false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of partners",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "partners"
+        ],
+        "summary": "Creates a business partner.",
+        "operationId": "create_partner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The partner was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Partner"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid values",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/partners/{id}": {
+      "get": {
+        "tags": [
+          "partners"
+        ],
+        "summary": "One partner: the current version or the one valid at `as_of`.",
+        "operationId": "get_partner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Partner id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "description": "Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Partner"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The partner does not exist (or did not at `as_of`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid `as_of`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "partners"
+        ],
+        "summary": "Replaces the data of a partner by a new version (saving unchanged data creates none). Set `archived` to hide the\npartner; partners are never deleted.",
+        "operationId": "update_partner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Partner id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The current version of the partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Partner"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The partner does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid values",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/partners/{id}/history": {
+      "get": {
+        "tags": [
+          "partners"
+        ],
+        "summary": "All versions of a partner, newest first.",
+        "operationId": "partner_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Partner id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions of the partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Partner"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The partner does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tenant": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "The tenant's display name for the shell. Every signed-in user may read it; no other company data is exposed.",
+        "operationId": "tenant",
+        "responses": {
+          "200": {
+            "description": "The tenant context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/users": {
@@ -543,6 +1590,365 @@
   },
   "components": {
     "schemas": {
+      "Address": {
+        "type": "object",
+        "description": "A postal address. For business partners every part is optional (only collect what is needed), for the company\nstreet, postal code and city are required.",
+        "properties": {
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2 country code (default `DE`).",
+            "default": "DE",
+            "example": "DE"
+          },
+          "postal_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "street": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Appearance": {
+        "type": "object",
+        "description": "Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03). The logo and the signature image\nfollow with the file storage.",
+        "properties": {
+          "accent_color": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Accent colour as `#rrggbb`.",
+            "example": "#0b57d0"
+          },
+          "closing_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "design": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the document design."
+          },
+          "font": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the font."
+          },
+          "footer_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "intro_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Article": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VersionMeta"
+          },
+          {
+            "$ref": "#/components/schemas/ArticleData"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "A version of an article."
+      },
+      "ArticleData": {
+        "type": "object",
+        "description": "The data of an article or service. Amounts are decimal strings, never floating point numbers.",
+        "required": [
+          "name",
+          "unit",
+          "unit_price",
+          "tax_rate"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "Archived articles are hidden from lists and selections but stay referenceable."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "Beratung"
+          },
+          "revenue_account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Revenue account (Erlöskonto), digits only. Checked against the chart of accounts once that exists (E06).",
+            "example": "8400"
+          },
+          "sku": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Article number."
+          },
+          "tax_rate": {
+            "type": "string",
+            "description": "Tax rate in percent, 0 to 100 (at most 2 decimal places).",
+            "example": "19"
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unit of measure, e.g. `Std.` or `Stk.`",
+            "example": "Std."
+          },
+          "unit_price": {
+            "type": "string",
+            "description": "Net unit price in the currency of the company (at most 4 decimal places; negative for discounts).",
+            "example": "120.00"
+          }
+        }
+      },
+      "ArticlePage": {
+        "type": "object",
+        "description": "One page of articles.",
+        "required": [
+          "items",
+          "page",
+          "per_page",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Article"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of matching articles over all pages.",
+            "minimum": 0
+          }
+        }
+      },
+      "BankAccount": {
+        "type": "object",
+        "required": [
+          "iban"
+        ],
+        "properties": {
+          "account_holder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bank_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "COBADEFFXXX"
+          },
+          "iban": {
+            "type": "string",
+            "description": "Stored without spaces in upper case; the check digits are verified.",
+            "example": "DE89370400440532013000"
+          }
+        }
+      },
+      "Company": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VersionMeta"
+          },
+          {
+            "$ref": "#/components/schemas/CompanyData"
+          }
+        ],
+        "description": "A version of the company."
+      },
+      "CompanyData": {
+        "type": "object",
+        "description": "The data of the company. Required on business letters: name, legal form, address, registration and managing\ndirectors, as far as they apply to the legal form.",
+        "required": [
+          "name",
+          "legal_form",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "appearance": {
+            "$ref": "#/components/schemas/Appearance"
+          },
+          "bank_accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankAccount"
+            }
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 currency code (default `EUR`).",
+            "default": "EUR"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fiscal_year_start_month": {
+            "type": "integer",
+            "format": "int32",
+            "description": "First month of the fiscal year (1 to 12, default 1).",
+            "default": 1,
+            "maximum": 12,
+            "minimum": 1
+          },
+          "legal_form": {
+            "$ref": "#/components/schemas/LegalForm"
+          },
+          "managing_directors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Geschäftsführer, Vorstand or personally liable partners."
+          },
+          "name": {
+            "type": "string",
+            "example": "Acme GmbH"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "register_court": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Registergericht, e.g. `Amtsgericht München`."
+          },
+          "register_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Registernummer, e.g. `HRB 12345`."
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Steuernummer of the tax office."
+          },
+          "vat_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "USt-IdNr., e.g. `DE123456789`.",
+            "example": "DE123456789"
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Contact": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Function, e.g. `Buchhaltung`."
+          }
+        }
+      },
       "CreateUser": {
         "type": "object",
         "required": [
@@ -614,6 +2020,15 @@
           }
         }
       },
+      "EInvoiceProfile": {
+        "type": "string",
+        "description": "Preferred format for e-invoices to this partner (E07, E10).",
+        "enum": [
+          "xrechnung",
+          "zugferd",
+          "pdf"
+        ]
+      },
       "FieldError": {
         "type": "object",
         "description": "A single invalid field of a request.",
@@ -632,6 +2047,20 @@
             "example": "must be between 1 and 100"
           }
         }
+      },
+      "LegalForm": {
+        "type": "string",
+        "description": "Legal form of the company. It decides which features and processes apply (E04-02, E09).",
+        "enum": [
+          "sole_proprietor",
+          "freelancer",
+          "gbr",
+          "ohg",
+          "kg",
+          "ug",
+          "gmbh",
+          "ev"
+        ]
       },
       "Me": {
         "type": "object",
@@ -687,6 +2116,155 @@
           }
         }
       },
+      "Partner": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VersionMeta"
+          },
+          {
+            "$ref": "#/components/schemas/PartnerData"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "A version of a business partner."
+      },
+      "PartnerData": {
+        "type": "object",
+        "description": "The data of a business partner. Collect only what is needed (GDPR data minimisation).",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Archived partners are hidden from lists and selections but stay referenceable."
+          },
+          "buyer_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Käuferreferenz or Leitweg-ID for e-invoices to public bodies."
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Contact"
+            }
+          },
+          "customer": {
+            "type": "boolean",
+            "description": "The partner buys from the company."
+          },
+          "e_invoice_profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EInvoiceProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "Kunde GmbH"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Customer or supplier number."
+          },
+          "payment_terms_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Payment term in days (0 to 365).",
+            "minimum": 0
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supplier": {
+            "type": "boolean",
+            "description": "The partner sells to the company."
+          },
+          "vat_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "DE123456789"
+          }
+        }
+      },
+      "PartnerPage": {
+        "type": "object",
+        "description": "One page of partners.",
+        "required": [
+          "items",
+          "page",
+          "per_page",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Partner"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of matching partners over all pages.",
+            "minimum": 0
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "description": "Error response body (RFC 9457).",
@@ -738,6 +2316,19 @@
           "status": {
             "type": "string",
             "example": "ok"
+          }
+        }
+      },
+      "Tenant": {
+        "type": "object",
+        "description": "What the shell needs about the tenant (E04-13): only the display name, readable by every signed-in user.",
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the company; empty until the company is configured (the UI then shows the product name)."
           }
         }
       },
@@ -878,6 +2469,39 @@
             "example": "0.1.0"
           }
         }
+      },
+      "VersionMeta": {
+        "type": "object",
+        "description": "Which version of an entity a response shows, and when it was valid.",
+        "required": [
+          "version",
+          "valid_from",
+          "changed_by"
+        ],
+        "properties": {
+          "changed_by": {
+            "type": "string",
+            "description": "Who made the change (`user:<id>`)."
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the validity of this version."
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "End of the validity; empty for the current version."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of the version, starting at 1 and increasing with every change."
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -905,6 +2529,18 @@
     {
       "name": "users",
       "description": "User management (requires the permission users.manage)"
+    },
+    {
+      "name": "company",
+      "description": "The company's own master data, versioned (reading: masterdata.read, writing: settings.manage)"
+    },
+    {
+      "name": "partners",
+      "description": "Business partners, versioned (reading: masterdata.read, writing: masterdata.write)"
+    },
+    {
+      "name": "articles",
+      "description": "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)"
     }
   ]
 }

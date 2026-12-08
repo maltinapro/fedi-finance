@@ -26,8 +26,9 @@ tower-http = { version = "0.7.1", features = ["request-id", "trace", "cors", "ca
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"] }
-utoipa = { version = "6.0.0", features = ["time"] }
-uuid = { version = "1.29.3", features = ["v4"] }
+time = { version = "0.3.47", default-features = false, features = ["std", "serde-well-known"] }
+utoipa = { version = "6.0.0", features = ["time", "uuid"] }
+uuid = { version = "1.29.3", features = ["v4", "serde"] }
 
 [dev-dependencies]
 fedifinance-infra = { version = "0.1.0", path = "../infra", features = ["test-support"] }

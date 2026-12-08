@@ -1,11 +1,15 @@
 //! FediFinance HTTP API (E01): Axum server, middleware, error and API conventions, OpenAPI.
 
+pub mod articles;
 pub mod auth;
+pub mod company;
 pub mod error;
 pub mod extract;
+pub mod masterdata;
 pub mod middleware;
 pub mod openapi;
 pub mod pagination;
+pub mod partners;
 pub mod routes;
 pub mod server;
 pub mod telemetry;

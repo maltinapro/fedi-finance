@@ -4,6 +4,100 @@
  */
 
 export interface paths {
+  '/api/v1/articles': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the current articles (ordered by name). */
+    get: operations['list_articles']
+    put?: never
+    /** Creates an article. */
+    post: operations['create_article']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/articles/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One article: the current version or the one valid at `as_of`. */
+    get: operations['get_article']
+    /**
+     * Replaces the data of an article by a new version (saving unchanged data creates none). Set `archived` to hide
+     *     the article; articles are never deleted.
+     */
+    put: operations['update_article']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/articles/{id}/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** All versions of an article, newest first. */
+    get: operations['article_history']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/company': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The company, the current version or the one valid at `as_of`. */
+    get: operations['get_company']
+    /**
+     * Sets the company data. Creates the company on first use; later calls create a new version, and saving unchanged
+     *     data creates none.
+     */
+    put: operations['put_company']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/company/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** All versions of the company, newest first. */
+    get: operations['company_history']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me': {
     parameters: {
       query?: never
@@ -30,6 +124,79 @@ export interface paths {
     }
     /** The OpenAPI specification of this API. */
     get: operations['openapi_json']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the current partners (ordered by name). */
+    get: operations['list_partners']
+    put?: never
+    /** Creates a business partner. */
+    post: operations['create_partner']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One partner: the current version or the one valid at `as_of`. */
+    get: operations['get_partner']
+    /**
+     * Replaces the data of a partner by a new version (saving unchanged data creates none). Set `archived` to hide the
+     *     partner; partners are never deleted.
+     */
+    put: operations['update_partner']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners/{id}/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** All versions of a partner, newest first. */
+    get: operations['partner_history']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tenant': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The tenant's display name for the shell. Every signed-in user may read it; no other company data is exposed. */
+    get: operations['tenant']
     put?: never
     post?: never
     delete?: never
@@ -132,6 +299,147 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /**
+     * @description A postal address. For business partners every part is optional (only collect what is needed), for the company
+     *     street, postal code and city are required.
+     */
+    Address: {
+      city?: string | null
+      /**
+       * @description ISO 3166-1 alpha-2 country code (default `DE`).
+       * @default DE
+       * @example DE
+       */
+      country: string
+      postal_code?: string | null
+      street?: string | null
+    }
+    /**
+     * @description Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03). The logo and the signature image
+     *     follow with the file storage.
+     */
+    Appearance: {
+      /**
+       * @description Accent colour as `#rrggbb`.
+       * @example #0b57d0
+       */
+      accent_color?: string | null
+      closing_text?: string | null
+      /** @description Name of the document design. */
+      design?: string | null
+      /** @description Name of the font. */
+      font?: string | null
+      footer_text?: string | null
+      intro_text?: string | null
+    }
+    /** @description A version of an article. */
+    Article: components['schemas']['VersionMeta'] &
+      components['schemas']['ArticleData'] & {
+        /** Format: uuid */
+        id: string
+      }
+    /** @description The data of an article or service. Amounts are decimal strings, never floating point numbers. */
+    ArticleData: {
+      /** @description Archived articles are hidden from lists and selections but stay referenceable. */
+      archived?: boolean
+      description?: string | null
+      /** @example Beratung */
+      name: string
+      /**
+       * @description Revenue account (Erlöskonto), digits only. Checked against the chart of accounts once that exists (E06).
+       * @example 8400
+       */
+      revenue_account?: string | null
+      /** @description Article number. */
+      sku?: string | null
+      /**
+       * @description Tax rate in percent, 0 to 100 (at most 2 decimal places).
+       * @example 19
+       */
+      tax_rate: string
+      /**
+       * @description Unit of measure, e.g. `Std.` or `Stk.`
+       * @example Std.
+       */
+      unit: string
+      /**
+       * @description Net unit price in the currency of the company (at most 4 decimal places; negative for discounts).
+       * @example 120.00
+       */
+      unit_price: string
+    }
+    /** @description One page of articles. */
+    ArticlePage: {
+      items: components['schemas']['Article'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching articles over all pages.
+       */
+      total: number
+    }
+    BankAccount: {
+      account_holder?: string | null
+      bank_name?: string | null
+      /** @example COBADEFFXXX */
+      bic?: string | null
+      /**
+       * @description Stored without spaces in upper case; the check digits are verified.
+       * @example DE89370400440532013000
+       */
+      iban: string
+    }
+    /** @description A version of the company. */
+    Company: components['schemas']['VersionMeta'] & components['schemas']['CompanyData']
+    /**
+     * @description The data of the company. Required on business letters: name, legal form, address, registration and managing
+     *     directors, as far as they apply to the legal form.
+     */
+    CompanyData: {
+      address: components['schemas']['Address']
+      appearance?: components['schemas']['Appearance']
+      bank_accounts?: components['schemas']['BankAccount'][]
+      /**
+       * @description ISO 4217 currency code (default `EUR`).
+       * @default EUR
+       */
+      currency: string
+      email?: string | null
+      /**
+       * Format: int32
+       * @description First month of the fiscal year (1 to 12, default 1).
+       * @default 1
+       */
+      fiscal_year_start_month: number
+      legal_form: components['schemas']['LegalForm']
+      /** @description Geschäftsführer, Vorstand or personally liable partners. */
+      managing_directors?: string[]
+      /** @example Acme GmbH */
+      name: string
+      phone?: string | null
+      /** @description Registergericht, e.g. `Amtsgericht München`. */
+      register_court?: string | null
+      /** @description Registernummer, e.g. `HRB 12345`. */
+      register_number?: string | null
+      /** @description Steuernummer of the tax office. */
+      tax_number?: string | null
+      /**
+       * @description USt-IdNr., e.g. `DE123456789`.
+       * @example DE123456789
+       */
+      vat_id?: string | null
+      website?: string | null
+    }
+    Contact: {
+      email?: string | null
+      name: string
+      phone?: string | null
+      /** @description Function, e.g. `Buchhaltung`. */
+      role?: string | null
+    }
     CreateUser: {
       /**
        * Format: int64
@@ -159,6 +467,11 @@ export interface components {
       invitation_sent: boolean
       user: components['schemas']['User']
     }
+    /**
+     * @description Preferred format for e-invoices to this partner (E07, E10).
+     * @enum {string}
+     */
+    EInvoiceProfile: 'xrechnung' | 'zugferd' | 'pdf'
     /** @description A single invalid field of a request. */
     FieldError: {
       /**
@@ -169,6 +482,11 @@ export interface components {
       /** @example must be between 1 and 100 */
       message: string
     }
+    /**
+     * @description Legal form of the company. It decides which features and processes apply (E04-02, E09).
+     * @enum {string}
+     */
+    LegalForm: 'sole_proprietor' | 'freelancer' | 'gbr' | 'ohg' | 'kg' | 'ug' | 'gmbh' | 'ev'
     /** @description The authenticated user or service account. */
     Me: {
       email?: string | null
@@ -191,6 +509,53 @@ export interface components {
       /** @description Stable user id (Keycloak `sub`). */
       subject: string
       username?: string | null
+    }
+    /** @description A version of a business partner. */
+    Partner: components['schemas']['VersionMeta'] &
+      components['schemas']['PartnerData'] & {
+        /** Format: uuid */
+        id: string
+      }
+    /** @description The data of a business partner. Collect only what is needed (GDPR data minimisation). */
+    PartnerData: {
+      address?: components['schemas']['Address']
+      /** @description Archived partners are hidden from lists and selections but stay referenceable. */
+      archived?: boolean
+      /** @description Käuferreferenz or Leitweg-ID for e-invoices to public bodies. */
+      buyer_reference?: string | null
+      contacts?: components['schemas']['Contact'][]
+      /** @description The partner buys from the company. */
+      customer?: boolean
+      e_invoice_profile?: components['schemas']['EInvoiceProfile'] | null
+      email?: string | null
+      /** @example Kunde GmbH */
+      name: string
+      notes?: string | null
+      /** @description Customer or supplier number. */
+      number?: string | null
+      /**
+       * Format: int32
+       * @description Payment term in days (0 to 365).
+       */
+      payment_terms_days?: number | null
+      phone?: string | null
+      /** @description The partner sells to the company. */
+      supplier?: boolean
+      /** @example DE123456789 */
+      vat_id?: string | null
+    }
+    /** @description One page of partners. */
+    PartnerPage: {
+      items: components['schemas']['Partner'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching partners over all pages.
+       */
+      total: number
     }
     /** @description Error response body (RFC 9457). */
     Problem: {
@@ -218,6 +583,11 @@ export interface components {
     Status: {
       /** @example ok */
       status: string
+    }
+    /** @description What the shell needs about the tenant (E04-13): only the display name, readable by every signed-in user. */
+    Tenant: {
+      /** @description Name of the company; empty until the company is configured (the UI then shows the product name). */
+      display_name?: string | null
     }
     UpdateUser: {
       /** @description Deactivate (`false`) or reactivate (`true`) the account. */
@@ -272,6 +642,26 @@ export interface components {
       /** @example 0.1.0 */
       version: string
     }
+    /** @description Which version of an entity a response shows, and when it was valid. */
+    VersionMeta: {
+      /** @description Who made the change (`user:<id>`). */
+      changed_by: string
+      /**
+       * Format: date-time
+       * @description Start of the validity of this version.
+       */
+      valid_from: string
+      /**
+       * Format: date-time
+       * @description End of the validity; empty for the current version.
+       */
+      valid_to?: string | null
+      /**
+       * Format: int32
+       * @description Number of the version, starting at 1 and increasing with every change.
+       */
+      version: number
+    }
   }
   responses: never
   parameters: never
@@ -281,6 +671,436 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  list_articles: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Search term (name, article number, description). */
+        search?: string
+        /** @description Include archived articles (default `false`). */
+        include_archived?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of articles */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ArticlePage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_article: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ArticleData']
+      }
+    }
+    responses: {
+      /** @description The article was created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_article: {
+    parameters: {
+      query?: {
+        /** @description Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current. */
+        as_of?: string
+      }
+      header?: never
+      path: {
+        /** @description Article id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The article */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The article does not exist (or did not at `as_of`) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid `as_of` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  update_article: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Article id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ArticleData']
+      }
+    }
+    responses: {
+      /** @description The current version of the article */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The article does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  article_history: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Article id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The versions of the article */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article'][]
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The article does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_company: {
+    parameters: {
+      query?: {
+        /** @description Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current. */
+        as_of?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet (or was not at `as_of`) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid `as_of` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  put_company: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CompanyData']
+      }
+    }
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  company_history: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The versions of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company'][]
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   me: {
     parameters: {
       query?: never
@@ -335,6 +1155,319 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+    }
+  }
+  list_partners: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Search term (name, number, email, VAT id, city, contact names). */
+        search?: string
+        /** @description Only `customer` or only `supplier` partners. */
+        kind?: string
+        /** @description Include archived partners (default `false`). */
+        include_archived?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of partners */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_partner: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PartnerData']
+      }
+    }
+    responses: {
+      /** @description The partner was created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_partner: {
+    parameters: {
+      query?: {
+        /** @description Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current. */
+        as_of?: string
+      }
+      header?: never
+      path: {
+        /** @description Partner id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The partner */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner does not exist (or did not at `as_of`) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid `as_of` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  update_partner: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Partner id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PartnerData']
+      }
+    }
+    responses: {
+      /** @description The current version of the partner */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  partner_history: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Partner id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The versions of the partner */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner'][]
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  tenant: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The tenant context */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Tenant']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
         }
       }
     }

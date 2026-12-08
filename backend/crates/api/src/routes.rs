@@ -26,6 +26,36 @@ pub fn router(state: AppState) -> Router {
             "/users/{id}",
             get(crate::users::get_user).patch(crate::users::update_user),
         )
+        .route(
+            "/company",
+            get(crate::company::get_company).put(crate::company::put_company),
+        )
+        .route("/company/history", get(crate::company::company_history))
+        .route("/tenant", get(crate::company::tenant))
+        .route(
+            "/partners",
+            get(crate::partners::list_partners).post(crate::partners::create_partner),
+        )
+        .route(
+            "/partners/{id}",
+            get(crate::partners::get_partner).put(crate::partners::update_partner),
+        )
+        .route(
+            "/partners/{id}/history",
+            get(crate::partners::partner_history),
+        )
+        .route(
+            "/articles",
+            get(crate::articles::list_articles).post(crate::articles::create_article),
+        )
+        .route(
+            "/articles/{id}",
+            get(crate::articles::get_article).put(crate::articles::update_article),
+        )
+        .route(
+            "/articles/{id}/history",
+            get(crate::articles::article_history),
+        )
         .route("/openapi.json", get(openapi_json));
     Router::new()
         .route("/health", get(health))

@@ -8,9 +8,9 @@ Die Wahl ist in [decisions.md](decisions.md) bestätigt.
 
 | Crate | Aufgabe | Abhängigkeiten |
 | --- | --- | --- |
-| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
+| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen, Prüfregeln der Stammdaten wie IBAN, BIC, USt-IdNr. und Dezimalbeträge) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
 | `fedifinance-common` | Typisierte Konfiguration (12-Factor) | – |
-| `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, Test-Support (Testcontainers) | domain, common, SQLx |
+| `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, versionierte Stammdaten, Test-Support (Testcontainers) | domain, common, SQLx |
 | `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Authentifizierung (JWT/JWKS), Telemetrie, Binary `fedifinance-api` | common, domain, infra |
 
 Abhängigkeitsrichtung: `api → infra → domain`, `api`/`infra` → `common`. Die Domain kennt weder Axum noch SQLx; neue
@@ -73,7 +73,7 @@ in Logs (`Debug` ist maskiert).
 - **Betriebsendpunkte** (unversioniert): `GET /health` (Liveness, berührt keine Abhängigkeit) und `GET /ready`
   (Readiness: Datenbank erreichbar und alle Migrationen angewendet, Zeitlimit 2 s, sonst 503).
 - **Versionierung:** Fachliche Endpunkte liegen unter `/api/v1`; heute `GET /api/v1/version`,
-  `GET /api/v1/openapi.json`, `GET /api/v1/me` (Identität, Rollen und Berechtigungen des Tokens) und `/api/v1/users` (Benutzerverwaltung, nur Rolle `owner`, siehe [identity.md](identity.md#8-benutzerverwaltung-e02-08)). Inkompatible Änderungen brauchen `/api/v2`.
+  `GET /api/v1/openapi.json`, `GET /api/v1/me` (Identität, Rollen und Berechtigungen des Tokens) `/api/v1/users` (Benutzerverwaltung, nur Rolle `owner`, siehe [identity.md](identity.md#8-benutzerverwaltung-e02-08)) sowie die Stammdaten `/api/v1/company`, `/partners`, `/articles` und `GET /api/v1/tenant` (siehe [Stammdaten](#stammdaten-e04)). Inkompatible Änderungen brauchen `/api/v2`.
 - **Fehlerformat:** RFC 9457 Problem Details (`application/problem+json`) für alle Fehler, auch 404, 405, 408, 413, 422,
   500 und 503. Felder: `type` (`urn:fedifinance:problem:<slug>`), `title`, `status`, `detail`, optional `errors`
   (je Feld `field` und `message`). Interne Fehler (500) enthalten nie die Ursache; sie steht nur im Log.
@@ -122,6 +122,37 @@ Grundlage für die Revisionssicherheit ([compliance.md](compliance.md)); Tabelle
 - Der Anwendungs-DB-Benutzer sollte später nur `INSERT` und `SELECT` auf `audit_log` erhalten (E12); ein externer
   Zeitstempel (RFC 3161) bleibt offene Frage Nr. 7 in [decisions.md](decisions.md).
 
+## Stammdaten (E04)
+
+Unternehmen, Geschäftspartner und Artikel ([E04](epics/E04-stammdaten-partner.md)) liegen in **einer** Tabelle
+`masterdata_versions` (Migration `0003`); `fedifinance_infra::masterdata::MasterData` speichert undurchsichtiges JSON
+(`data`) plus Titel, Suchtext und Archiv-Flag, die typisierten DTOs samt Validierung leben in `api`
+(`company.rs`, `partners.rs`, `articles.rs`, gemeinsame Helfer in `masterdata.rs`).
+
+- **Versionierung (E04-05):** Jede Änderung legt eine neue Version an (`version` lückenlos je Entität, `valid_from`,
+  `valid_to`, `changed_by`); höchstens eine Version je Entität ist aktuell (`valid_to IS NULL`). Datenbank-Trigger
+  verbieten `DELETE`, `TRUNCATE` und jede Änderung außer dem Schließen einer Version (`valid_to` setzen). Unveränderte
+  Daten erzeugen keine neue Version. Schreibvorgänge je Entität serialisiert ein Advisory-Lock; der Zeitstempel kommt aus
+  `clock_timestamp()` nach dem Lock, damit Gültigkeitszeiträume nahtlos aneinander anschließen.
+- **Zeitbezug:** Lese-Endpunkte nehmen `?as_of=<RFC 3339>` (URL-kodiert, `+` als `%2B`) und liefern den damals gültigen
+  Stand (`valid_from <= as_of < valid_to`); `…/history` liefert alle Versionen, neueste zuerst. Belege nutzen so den
+  Stand zum Belegdatum. Gültigkeit beginnt immer mit dem Speichern (keine zukünftig gültigen Versionen);
+  gleichzeitige Änderungen überschreiben sich nach dem Prinzip „letzter Schreiber gewinnt“ (kein `expected_version`).
+- **Audit-Log:** `company|partner|article` `.created`, `.updated`, `.archived`, `.restored` mit der Versionsnummer als
+  einzigem Payload – keine Stammdaten im Log (Datensparsamkeit), die Inhalte stehen in den Versionen.
+- **Löschen:** Es gibt kein `DELETE`; Partner und Artikel werden über `archived` ausgeblendet (Liste ohne
+  `include_archived=true`), bleiben aber lesbar und referenzierbar. Löschung/Anonymisierung nach DSGVO ist noch nicht umgesetzt (Aufbewahrungsfristen, [compliance.md](compliance.md)).
+
+| Endpunkt | Berechtigung | Inhalt |
+| --- | --- | --- |
+| `GET`/`PUT /api/v1/company`, `GET …/history` | lesen `masterdata.read`, ändern `settings.manage` (Rolle `owner`) | Name, Rechtsform, Anschrift, Kontakt, USt-IdNr., Steuernummer, Register, Geschäftsführung, Bankkonten (IBAN mit Prüfziffer, BIC), Geschäftsjahr, Währung, Erscheinungsbild (Akzentfarbe, Schrift, Texte); Logo folgt mit dem Dateispeicher |
+| `GET /api/v1/tenant` | jede angemeldete Rolle | nur `display_name` für die Shell (E04-13) |
+| `GET`/`POST /api/v1/partners`, `GET`/`PUT …/{id}`, `GET …/{id}/history` | lesen `masterdata.read`, schreiben `masterdata.write` | Kunde/Lieferant, Anschrift, E-Mail, USt-IdNr., Käuferreferenz, E-Rechnungsprofil, Zahlungsziel, Ansprechpartner, Notizen; Liste mit `search`, `kind=customer\|supplier`, `include_archived` |
+| `GET`/`POST /api/v1/articles`, `GET`/`PUT …/{id}`, `GET …/{id}/history` | wie Partner | Bezeichnung, Artikelnummer, Einheit, Nettopreis, Steuersatz, Erlöskonto; Beträge als Dezimal-Strings |
+
+Ungültige Eingaben ergeben 422 mit allen Feldfehlern (z. B. `bank_accounts[0].iban`); Texte werden getrimmt, leere
+optionale Texte entfallen, IBAN/BIC/Land/Währung werden normalisiert.
+
 ## Hintergrundjobs
 
 Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`), keine zusätzliche Infrastruktur.
@@ -146,6 +177,7 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
   `tests/realm.rs` prüft das Keycloak-Realm-Template gegen die Domain-Rollen.
 - Unit-Tests (Domain, Konfiguration, Fehlerformat, Pagination) laufen ohne Docker-Zugriff; die HTTP-Tests nutzen den Router
   direkt (`tower::ServiceExt::oneshot`).
+- Stammdaten: `infra/tests/masterdata.rs` (Versionierung, `as_of`, unveränderte Daten, Unveränderlichkeits-Trigger, Suche/Filter/Paging, gleichzeitige Schreiber) und `api/tests/masterdata.rs` (Rollenmatrix, Normalisierung und Validierung, Suche, Archivierung, Historie, Audit ohne Personendaten, Mandantenname).
 - Der Manipulationstest des Audit-Logs verändert Zeilen mit `session_replication_role = replica` (nur Superuser, also nur
   im Testcontainer) und erwartet, dass `verify` anschlägt.
 
