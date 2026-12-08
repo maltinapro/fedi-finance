@@ -72,6 +72,16 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     } else {
         tracing::info!("FEDIFINANCE_VIES_URL is not set: VAT ids are checked without VIES");
     }
+    if let Some(storage) = &config.storage {
+        state = state.with_data_store(Arc::new(crate::storage::DataStore::new(
+            http.clone(),
+            storage,
+        )));
+    } else {
+        tracing::info!(
+            "FEDIFINANCE_S3_ENDPOINT is not set: logo and signature uploads are disabled"
+        );
+    }
     if let Some(client) = &auth.admin_client {
         let tokens = TokenProvider::new(http.clone(), auth.token_url.clone(), client.clone());
         state = state.with_admin(Arc::new(KeycloakAdmin::new(

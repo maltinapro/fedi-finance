@@ -32,6 +32,7 @@ use crate::{
     AppState,
     articles::{self, ArticleData},
     auth::Authenticated,
+    branding,
     company::{self, Appearance, BankAccount, CompanyData, LegalForm},
     error::{ApiError, FieldError, Problem},
     extract::ApiJson,
@@ -655,7 +656,8 @@ pub async fn export_partners_csv(
 struct Backup {
     backup_version: Option<u32>,
     config: BackupConfig,
-    documents: Vec<Value>,
+    /// A list in early backups; PDFCraft 0.34 writes `{schemaVersion, documents: {<type>: <draft>}}`.
+    documents: Value,
     archive: BackupArchive,
     master_data: Option<BackupMasterData>,
 }
@@ -683,6 +685,31 @@ struct BackupSettings {
     intro: Option<String>,
     closing: Option<String>,
     bank: BackupBank,
+    logo: Option<BackupImage>,
+    signature: Option<BackupImage>,
+}
+
+/// An image embedded in the backup (PDFCraft `Logo`: base64 without a data-URL prefix).
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct BackupImage {
+    base64: Option<String>,
+}
+
+impl BackupImage {
+    fn is_present(&self) -> bool {
+        self.base64.as_deref().is_some_and(|b| !b.trim().is_empty())
+    }
+
+    /// The decoded image if it is a PNG or JPEG FediFinance accepts (SVG and PDF are not taken over).
+    fn decode(&self) -> Option<Vec<u8>> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let text = self.base64.as_deref()?.trim();
+        let text = text.split_once("base64,").map_or(text, |(_, data)| data);
+        let bytes = STANDARD.decode(text).ok()?;
+        (bytes.len() <= branding::IMAGE_BODY_LIMIT && company::ImageType::sniff(&bytes).is_some())
+            .then_some(bytes)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -911,6 +938,8 @@ fn company_from_settings(settings: &BackupSettings) -> Result<CompanyData, Vec<F
         intro_text: blank(&settings.intro),
         closing_text: blank(&settings.closing),
         footer_text: blank(&settings.footer),
+        logo: None,
+        signature: None,
     };
     let data = CompanyData {
         name: sender.name.clone().unwrap_or_default(),
@@ -970,7 +999,8 @@ pub struct NotImported {
     pub documents: u32,
     /// Archive entries (issued invoices and their PDFs).
     pub archive_entries: u32,
-    /// Logo and signature image (they need the file storage).
+    /// The backup contains a logo or signature image that is (or would be) not taken over: the company is not
+    /// imported, the file storage is not configured, or the image is not PNG/JPEG (SVG, PDF).
     pub images: bool,
 }
 
@@ -1140,7 +1170,49 @@ pub async fn import_pdfcraft(
         },
     };
 
+    // Logo and signature follow the company: they are taken over when the company is, the file storage is configured
+    // and they are PNG or JPEG.
+    let images: Vec<(branding::Kind, &BackupImage)> = backup
+        .config
+        .settings
+        .iter()
+        .flat_map(|settings| {
+            [
+                (branding::Kind::Logo, settings.logo.as_ref()),
+                (branding::Kind::Signature, settings.signature.as_ref()),
+            ]
+        })
+        .filter_map(|(kind, image)| image.filter(|image| image.is_present()).map(|i| (kind, i)))
+        .collect();
+    let decoded: Vec<(branding::Kind, Vec<u8>)> = match (&new_company, &state.data_store) {
+        (Some(_), Some(_)) => images
+            .iter()
+            .filter_map(|(kind, image)| image.decode().map(|bytes| (*kind, bytes)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let images_skipped = decoded.len() < images.len();
+
     if !request.dry_run {
+        let mut new_company = new_company;
+        if let Some(data) = &mut new_company {
+            // Overwriting keeps the current images unless the backup brings new ones.
+            if let Some(existing) = &existing_company {
+                let existing: CompanyData = restore(existing)?;
+                data.appearance.logo = existing.appearance.logo;
+                data.appearance.signature = existing.appearance.signature;
+            }
+            if let Some(store) = state.data_store.as_deref() {
+                for (kind, bytes) in decoded {
+                    let image =
+                        branding::store_image(store, kind, "backup.config.settings", bytes).await?;
+                    match kind {
+                        branding::Kind::Logo => data.appearance.logo = Some(image),
+                        branding::Kind::Signature => data.appearance.signature = Some(image),
+                    }
+                }
+            }
+        }
         if let Some(data) = &new_company {
             master
                 .save(
@@ -1184,11 +1256,27 @@ pub async fn import_pdfcraft(
         partners: partner_report,
         articles: article_report,
         not_imported: NotImported {
-            documents: backup.documents.len() as u32,
+            documents: document_count(&backup.documents),
             archive_entries: backup.archive.entries.len() as u32,
-            images: true,
+            images: images_skipped,
         },
     }))
+}
+
+/// Number of saved documents in either layout of the backup.
+fn document_count(documents: &Value) -> u32 {
+    let count = match documents {
+        Value::Array(list) => list.len(),
+        Value::Object(object) => match object.get("documents") {
+            Some(Value::Array(list)) => list.len(),
+            Some(Value::Object(by_type)) => {
+                by_type.values().filter(|draft| !draft.is_null()).count()
+            }
+            _ => 0,
+        },
+        _ => 0,
+    };
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// The routes of this module with their raised body limits.

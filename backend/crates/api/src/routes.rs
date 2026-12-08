@@ -73,6 +73,7 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(crate::notifications::mark_notification_read),
         )
         .merge(crate::import::routes())
+        .merge(crate::branding::routes())
         .route("/openapi.json", get(openapi_json));
     Router::new()
         .route("/health", get(health))

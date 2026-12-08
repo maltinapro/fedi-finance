@@ -15,6 +15,7 @@ import { Home } from './pages/Home.tsx'
 import { More } from './pages/More.tsx'
 import { Partners } from './pages/Partners.tsx'
 import { Placeholder } from './pages/Placeholder.tsx'
+import { Setup } from './pages/Setup.tsx'
 import { NotFound, SignedOut } from './pages/Status.tsx'
 
 // Only referenced in development, so the production build drops the catalog.
@@ -62,6 +63,7 @@ export function AppRoutes() {
         />
         <Route path="more" element={<More />} />
         <Route path="more/company" element={<Company />} />
+        <Route path="setup" element={<Setup />} />
         {Catalog && (
           <Route
             path="dev/catalog"

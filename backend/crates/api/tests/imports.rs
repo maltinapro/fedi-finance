@@ -694,3 +694,59 @@ async fn notifications_are_read_per_user_and_filtered_by_role() {
         .await;
     assert_eq!(for_owner["unread"], 0);
 }
+
+/// A backup written by PDFCraft 0.34.0 itself ("Sicherung herunterladen"); see `tests/fixtures/`.
+fn real_backup() -> Value {
+    serde_json::from_str(include_str!("fixtures/pdfcraft-backup-v2.json")).unwrap()
+}
+
+#[tokio::test]
+async fn real_pdfcraft_backup_is_imported() {
+    let h = harness().await;
+    let owner = h.owner();
+    let (status, preview) = import_backup(&h, &owner, real_backup(), true, false).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["backup_version"], 2);
+    assert_eq!(preview["company"]["outcome"], "created", "{preview}");
+    assert_eq!(preview["partners"]["created"], 2, "{preview}");
+    assert_eq!(preview["articles"]["created"], 2, "{preview}");
+    // five drafts (credit note, offer, order, delivery note, letter), no archive entries
+    assert_eq!(preview["not_imported"]["documents"], 5);
+    assert_eq!(preview["not_imported"]["archive_entries"], 0);
+    // the logo needs the file storage, which this harness does not configure
+    assert_eq!(preview["not_imported"]["images"], true);
+
+    let (_, done) = import_backup(&h, &owner, real_backup(), false, false).await;
+    assert_eq!(done["company"]["outcome"], "created", "{done}");
+    let (_, company) = h.call("GET", "/api/v1/company", Some(&owner), None).await;
+    assert_eq!(company["name"], "Muster Software GmbH");
+    assert_eq!(company["legal_form"], "gmbh");
+    assert_eq!(company["vat_id"], "DE123456789");
+    assert_eq!(company["address"]["postal_code"], "80331");
+    assert_eq!(company["appearance"]["accent_color"], "#0f766e");
+    assert_eq!(company["appearance"]["logo"], Value::Null);
+    assert_eq!(
+        company["bank_accounts"][0]["bank_name"], "Commerzbank",
+        "{company}"
+    );
+    let (_, partners) = h
+        .call(
+            "GET",
+            "/api/v1/partners?search=Beispiel",
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(partners["items"][0]["vat_id"], "DE987654321", "{partners}");
+    assert_eq!(partners["items"][0]["buyer_reference"], "04011000-12345-67");
+    let (_, articles) = h
+        .call(
+            "GET",
+            "/api/v1/articles?search=Fachbuch",
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(articles["items"][0]["unit_price"], "39.90", "{articles}");
+    assert_eq!(articles["items"][0]["tax_rate"], "7");
+}

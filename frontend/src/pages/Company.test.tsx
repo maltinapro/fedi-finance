@@ -179,12 +179,23 @@ describe('Company page', () => {
     })
     renderPage(<Company />)
     expect(await screen.findByText('Einrichtung')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Einrichtung starten' }).getAttribute('href')).toBe(
+      '/setup',
+    )
   })
 
   it('guides the setup when the company does not exist', async () => {
     state.client = fakeClient({ 'GET /api/v1/company': problem(404) })
     renderPage(<Company />)
     expect(await screen.findByText('Einrichtung')).toBeTruthy()
+  })
+
+  it('does not offer the wizard without settings.manage', async () => {
+    state.permissions = ['masterdata.read']
+    state.client = fakeClient({ 'GET /api/v1/company': problem(404) })
+    renderPage(<Company />)
+    expect(await screen.findByText('Einrichtung')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Einrichtung starten' })).toBeNull()
   })
 
   describe('PDFCraft backup import', () => {

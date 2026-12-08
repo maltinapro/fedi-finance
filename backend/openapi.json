@@ -605,6 +605,400 @@
         ]
       }
     },
+    "/api/v1/company/logo": {
+      "put": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Uploads the logo (PNG or JPEG, at most 1 MiB, raw bytes as the request body) and creates a new company version.",
+        "operationId": "upload_logo",
+        "requestBody": {
+          "description": "The image (PNG or JPEG; the type is recognised from the content)",
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The current version of the company",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission settings.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The company is not configured yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The image is larger than 1 MiB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a PNG or JPEG image",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file storage is not configured or not reachable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Removes the logo from the company (new version); the file stays for older versions.",
+        "operationId": "delete_logo",
+        "responses": {
+          "200": {
+            "description": "The current version of the company",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission settings.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The company is not configured yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/company/signature": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "The current signature image. Answers `304` for a matching `If-None-Match` (the ETag is the SHA-256).",
+        "operationId": "get_signature",
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The cached image is current"
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no signature image",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file storage is not configured or not reachable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Uploads the signature image (PNG or JPEG, at most 1 MiB) and creates a new company version.",
+        "operationId": "upload_signature",
+        "requestBody": {
+          "description": "The image (PNG or JPEG; the type is recognised from the content)",
+          "content": {
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The current version of the company",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission settings.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The company is not configured yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The image is larger than 1 MiB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a PNG or JPEG image",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file storage is not configured or not reachable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "company"
+        ],
+        "summary": "Removes the signature image from the company (new version); the file stays for older versions.",
+        "operationId": "delete_signature",
+        "responses": {
+          "200": {
+            "description": "The current version of the company",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Company"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission settings.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The company is not configured yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/import/pdfcraft": {
       "post": {
         "tags": [
@@ -1423,7 +1817,7 @@
         "tags": [
           "company"
         ],
-        "summary": "The tenant's display name for the shell. Every signed-in user may read it; no other company data is exposed.",
+        "summary": "The tenant's display name and logo for the shell. Every signed-in user may read it; no other company data is\nexposed.",
         "operationId": "tenant",
         "responses": {
           "200": {
@@ -1438,6 +1832,91 @@
           },
           "401": {
             "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tenant/logo": {
+      "get": {
+        "tags": [
+          "company"
+        ],
+        "summary": "The current logo of the tenant, for every signed-in user. `v` (from `logo_url`) only busts caches. Answers `304`\nfor a matching `If-None-Match` (the ETag is the SHA-256).",
+        "operationId": "get_tenant_logo",
+        "parameters": [
+          {
+            "name": "v",
+            "in": "query",
+            "description": "Version from `logo_url`, ignored",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The cached image is current"
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no logo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file storage is not configured or not reachable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2111,7 +2590,7 @@
       },
       "Appearance": {
         "type": "object",
-        "description": "Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03). The logo and the signature image\nfollow with the file storage.",
+        "description": "Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03).",
         "properties": {
           "accent_color": {
             "type": [
@@ -2151,6 +2630,28 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoredImage",
+                "description": "Logo (`PUT /api/v1/company/logo`); ignored in `PUT /api/v1/company`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signature": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoredImage",
+                "description": "Signature image (`PUT /api/v1/company/signature`); ignored in `PUT /api/v1/company`."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -2664,6 +3165,14 @@
           }
         }
       },
+      "ImageType": {
+        "type": "string",
+        "description": "Media type of an uploaded image. Only raster formats: SVG could carry scripts.",
+        "enum": [
+          "image/png",
+          "image/jpeg"
+        ]
+      },
       "ImportReport": {
         "type": "object",
         "description": "Result of an import or its preview.",
@@ -2815,7 +3324,7 @@
           },
           "images": {
             "type": "boolean",
-            "description": "Logo and signature image (they need the file storage)."
+            "description": "The backup contains a logo or signature image that is (or would be) not taken over: the company is not\nimported, the file storage is not configured, or the image is not PNG/JPEG (SVG, PDF)."
           }
         }
       },
@@ -3253,6 +3762,30 @@
           }
         }
       },
+      "StoredImage": {
+        "type": "object",
+        "description": "An image in the file storage (bucket `data`), addressed by its SHA-256. Set only through the upload endpoints;\n`PUT /api/v1/company` keeps the current value.",
+        "required": [
+          "sha256",
+          "media_type",
+          "size"
+        ],
+        "properties": {
+          "media_type": {
+            "$ref": "#/components/schemas/ImageType"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "SHA-256 of the content (lower-case hex)."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Size in bytes.",
+            "minimum": 0
+          }
+        }
+      },
       "TaxMode": {
         "type": "string",
         "description": "How the company is taxed for VAT (§ 19 UStG).",
@@ -3297,7 +3830,7 @@
       },
       "Tenant": {
         "type": "object",
-        "description": "What the shell needs about the tenant (E04-13): only the display name, readable by every signed-in user.",
+        "description": "What the shell needs about the tenant (E04-13): only the display name and the logo, readable by every signed-in\nuser.",
         "properties": {
           "display_name": {
             "type": [
@@ -3305,6 +3838,14 @@
               "null"
             ],
             "description": "Name of the company; empty until the company is configured (the UI then shows the product name)."
+          },
+          "logo_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the logo is downloaded (with the bearer token); empty without logo (the UI then shows the product logo).",
+            "example": "/api/v1/tenant/logo?v=9f86d081884c7d65"
           }
         }
       },

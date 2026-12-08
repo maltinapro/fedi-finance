@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useApi } from '../api/ApiProvider.tsx'
 import { companyHistory, fetchCompany } from '../api/masterdata.ts'
 import { RequirePermission, useAccess } from '../auth/Access.tsx'
@@ -8,6 +9,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { CompanyForm } from './masterdata/CompanyForm.tsx'
 import { PdfcraftImportCard } from './masterdata/PdfcraftImportCard.tsx'
 import { VersionHistory } from './masterdata/VersionHistory.tsx'
+import { SetupCompletedSnackbar } from './setup/SetupCompletedSnackbar.tsx'
 
 /** More → Company & appearance (E04-13): company master data with version history. */
 export function Company() {
@@ -55,12 +57,16 @@ function CompanyPage() {
           {readOnly && <Banner>{t('company.readOnly')}</Banner>}
           {(company.data === null || !company.data.tax?.onboarding_completed) && (
             <Card heading={t('company.setup.title')}>
-              <p>{t('company.setup.intro')}</p>
-              <ol>
-                {(['step1', 'step2', 'step3', 'step4'] as const).map((step) => (
-                  <li key={step}>{t(`company.setup.${step}`)}</li>
-                ))}
-              </ol>
+              {readOnly ? (
+                <p>{t('company.setup.readOnly')}</p>
+              ) : (
+                <>
+                  <p>{t('company.setup.text')}</p>
+                  <Link className="ui-button ui-button-filled" to="/setup">
+                    {t('setup.start')}
+                  </Link>
+                </>
+              )}
             </Card>
           )}
           <CompanyForm
@@ -90,6 +96,7 @@ function CompanyPage() {
       <Snackbar open={notice} onClose={() => setNotice(false)}>
         {t('form.saved')}
       </Snackbar>
+      <SetupCompletedSnackbar />
     </>
   )
 }

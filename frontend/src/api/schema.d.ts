@@ -98,6 +98,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/company/logo': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Uploads the logo (PNG or JPEG, at most 1 MiB, raw bytes as the request body) and creates a new company version. */
+    put: operations['upload_logo']
+    post?: never
+    /** Removes the logo from the company (new version); the file stays for older versions. */
+    delete: operations['delete_logo']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/company/signature': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The current signature image. Answers `304` for a matching `If-None-Match` (the ETag is the SHA-256). */
+    get: operations['get_signature']
+    /** Uploads the signature image (PNG or JPEG, at most 1 MiB) and creates a new company version. */
+    put: operations['upload_signature']
+    post?: never
+    /** Removes the signature image from the company (new version); the file stays for older versions. */
+    delete: operations['delete_signature']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/import/pdfcraft': {
     parameters: {
       query?: never
@@ -304,8 +341,31 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** The tenant's display name for the shell. Every signed-in user may read it; no other company data is exposed. */
+    /**
+     * The tenant's display name and logo for the shell. Every signed-in user may read it; no other company data is
+     *     exposed.
+     */
     get: operations['tenant']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tenant/logo': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The current logo of the tenant, for every signed-in user. `v` (from `logo_url`) only busts caches. Answers `304`
+     *     for a matching `If-None-Match` (the ETag is the SHA-256).
+     */
+    get: operations['get_tenant_logo']
     put?: never
     post?: never
     delete?: never
@@ -441,10 +501,7 @@ export interface components {
       postal_code?: string | null
       street?: string | null
     }
-    /**
-     * @description Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03). The logo and the signature image
-     *     follow with the file storage.
-     */
+    /** @description Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03). */
     Appearance: {
       /**
        * @description Accent colour as `#rrggbb`.
@@ -458,6 +515,8 @@ export interface components {
       font?: string | null
       footer_text?: string | null
       intro_text?: string | null
+      logo?: components['schemas']['StoredImage'] | null
+      signature?: components['schemas']['StoredImage'] | null
     }
     /** @description A version of an article. */
     Article: components['schemas']['VersionMeta'] &
@@ -671,6 +730,11 @@ export interface components {
       vat_id?: components['schemas']['Visibility']
       website?: components['schemas']['Visibility']
     }
+    /**
+     * @description Media type of an uploaded image. Only raster formats: SVG could carry scripts.
+     * @enum {string}
+     */
+    ImageType: 'image/png' | 'image/jpeg'
     /** @description Result of an import or its preview. */
     ImportReport: {
       /** Format: int32 */
@@ -730,7 +794,10 @@ export interface components {
        * @description Saved documents of the backup (the document module follows with E06/E07).
        */
       documents: number
-      /** @description Logo and signature image (they need the file storage). */
+      /**
+       * @description The backup contains a logo or signature image that is (or would be) not taken over: the company is not
+       *     imported, the file storage is not configured, or the image is not PNG/JPEG (SVG, PDF).
+       */
       images: boolean
     }
     Notification: {
@@ -899,6 +966,20 @@ export interface components {
       status: string
     }
     /**
+     * @description An image in the file storage (bucket `data`), addressed by its SHA-256. Set only through the upload endpoints;
+     *     `PUT /api/v1/company` keeps the current value.
+     */
+    StoredImage: {
+      media_type: components['schemas']['ImageType']
+      /** @description SHA-256 of the content (lower-case hex). */
+      sha256: string
+      /**
+       * Format: int32
+       * @description Size in bytes.
+       */
+      size: number
+    }
+    /**
      * @description How the company is taxed for VAT (§ 19 UStG).
      * @enum {string}
      */
@@ -914,10 +995,18 @@ export interface components {
       tax_mode?: components['schemas']['TaxMode']
       vat_period?: components['schemas']['VatPeriod'] | null
     }
-    /** @description What the shell needs about the tenant (E04-13): only the display name, readable by every signed-in user. */
+    /**
+     * @description What the shell needs about the tenant (E04-13): only the display name and the logo, readable by every signed-in
+     *     user.
+     */
     Tenant: {
       /** @description Name of the company; empty until the company is configured (the UI then shows the product name). */
       display_name?: string | null
+      /**
+       * @description Where the logo is downloaded (with the bearer token); empty without logo (the UI then shows the product logo).
+       * @example /api/v1/tenant/logo?v=9f86d081884c7d65
+       */
+      logo_url?: string | null
     }
     UpdateUser: {
       /** @description Deactivate (`false`) or reactivate (`true`) the account. */
@@ -1464,6 +1553,322 @@ export interface operations {
       }
       /** @description The permission masterdata.read is missing */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  upload_logo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** @description The image (PNG or JPEG; the type is recognised from the content) */
+    requestBody: {
+      content: {
+        'image/png': number[]
+      }
+    }
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The image is larger than 1 MiB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Not a PNG or JPEG image */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  delete_logo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_signature: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The image */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'image/png': number[]
+          'image/jpeg': number[]
+        }
+      }
+      /** @description The cached image is current */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no signature image */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  upload_signature: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** @description The image (PNG or JPEG; the type is recognised from the content) */
+    requestBody: {
+      content: {
+        'image/png': number[]
+      }
+    }
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The image is larger than 1 MiB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Not a PNG or JPEG image */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  delete_signature: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
         headers: {
           [name: string]: unknown
         }
@@ -2086,6 +2491,64 @@ export interface operations {
       }
       /** @description The access token is missing, invalid or expired */
       401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_tenant_logo: {
+    parameters: {
+      query?: {
+        /** @description Version from `logo_url`, ignored */
+        v?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The image */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'image/png': number[]
+          'image/jpeg': number[]
+        }
+      }
+      /** @description The cached image is current */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no logo */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
         headers: {
           [name: string]: unknown
         }

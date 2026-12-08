@@ -31,7 +31,8 @@ gemeinsamen Paket mit.
 | `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, Stammdaten-Aufrufe und Mandantenname (`masterdata.ts`), Importe/CSV-Export (`imports.ts`), USt-IdNr.-Prüfung (`vat.ts`), Benachrichtigungen (`notifications.ts`), generierte Typen |
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
-| `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `ArticleForm`, `CompanyForm`, `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
+| `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
+| `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
 
@@ -73,6 +74,7 @@ gemountete Datei (z. B. aus einer ConfigMap) ersetzt. Fehlt sie im Entwicklungsm
 | Partner (Stammdaten: Kunden, Lieferanten, Artikel) | `masterdata.read` |
 | Buchhaltung | `bookings.read` oder `reports.read` |
 | Mehr | immer; Einträge Benutzer & Rollen (`users.manage`), Unternehmen & Erscheinungsbild (`masterdata.read`, Route `/more/company`), Export (`exports.create`) |
+| Einrichtung (`/setup`, kein Navigationsziel) | `settings.manage`; erreichbar über die Weiterleitung nach dem Login sowie die Karten auf der Start- und der Unternehmensseite |
 
 Eine Seite ohne Recht zeigt „Kein Zugriff". Neue Ziele: in `src/nav.ts` eintragen, Route in `src/App.tsx`, Texte in
 beiden Sprachen in `src/i18n/messages.ts`.
@@ -121,7 +123,7 @@ mit `settings.manage`. Weitere Bereiche:
   (nur bei Regelbesteuerung; bei Kleinunternehmern wird `vat_period` als `null` gesendet) und „Einrichtung abgeschlossen".
   Darunter stehen die vom Server abgeleiteten `features` (Buchführungsart, USt-Ausweis, Kleinunternehmerhinweis,
   Registerangaben) schreibgeschützt. Solange das Unternehmen fehlt oder `onboarding_completed` falsch ist, zeigt die
-  Seite eine Karte „Einrichtung" mit den vier Schritten.
+  Seite eine Karte „Einrichtung" mit einem Link zum Einrichtungsassistenten (nur mit `settings.manage`).
 - **Sichtbarkeit für Partner (E04-06):** je Feld von `FieldVisibility` (Anschrift, E-Mail, Telefon, Website, USt-IdNr.,
   Steuernummer, Register, Geschäftsführung, Bankverbindungen) eine Auswahl privat/Partner/öffentlich. Der Entwurf
   (`companyDraft.ts`) übernimmt `tax` und `visibility` verlustfrei, sodass Speichern sie nicht zurücksetzt.
@@ -142,6 +144,40 @@ Zahl ungelesener Einträge aus `GET /api/v1/notifications` (Abfrage alle 60 s un
 i18n-Katalog (`notification.kind.<kind>`), unbekannte Arten fallen auf den englischen `title` zurück. Ein Klick markiert
 den Eintrag als gelesen (`POST /api/v1/notifications/{id}/read`) und führt bei `entity_type` `partner` zu
 `/partners?partner=<id>`; *Alle als gelesen markieren* ruft `POST /api/v1/notifications/read-all` auf.
+
+## Einrichtungsassistent (E04-02)
+
+**`/setup`** (`src/pages/Setup.tsx`, Teile in `src/pages/setup/`) führt durch die Einrichtung des Unternehmens. Nur mit
+`settings.manage`; ohne dieses Recht erklärt eine Karte, dass die Inhaberin oder der Inhaber einrichtet (kein Formular,
+kein API-Aufruf). Schritte:
+
+1. **Firma & Rechtsform:** Name, Rechtsform, Anschrift, Kontakt; Registergericht/-nummer und Geschäftsführung nur bei
+   Rechtsformen mit Handelsregister (OHG, KG, UG, GmbH – wie `features.register_details` im Backend).
+2. **Steuerprofil:** Besteuerung, Kontenrahmen (Pflicht), Voranmeldungszeitraum (Pflicht, nur bei Regelbesteuerung),
+   USt-IdNr. und Steuernummer. Darunter die `features` aus der letzten Server-Antwort; *Speichern und Vorschau
+   aktualisieren* speichert, ohne weiterzugehen.
+3. **Bankverbindung** (optional): *Überspringen* geht ohne Speichern weiter.
+4. **PDFCraft-Import** (optional): `PdfcraftImportCard`, nur mit `masterdata.write`.
+5. **Zusammenfassung:** Angaben je Abschnitt mit *Bearbeiten* (springt zum Schritt) und *Einrichtung abschließen*: speichert
+   mit `tax.onboarding_completed = true` und führt zu `/more/company` (ohne `masterdata.read` zur Startseite); dort meldet
+   eine Snackbar „Einrichtung abgeschlossen." (Navigationszustand `notice: 'setupCompleted'`).
+
+**Speichern:** Jeder Schritt bearbeitet einen Entwurf des ganzen Unternehmens (`companyDraft.ts`) und sendet mit *Weiter*
+den vollständigen Stand per `PUT /api/v1/company` (versionierte Stammdaten), sodass Felder anderer Schritte
+(Sichtbarkeit, Erscheinungsbild, Bankverbindungen, Steuerprofil …) erhalten bleiben. Ein unveränderter Schritt wird nicht
+erneut gespeichert (keine leeren Versionen). Pflichtfelder prüft der Schritt vorab; `422`-Feldfehler erscheinen am Feld
+und in der Fehlerzusammenfassung, der Schritt bleibt offen. *Zurück* verwirft ungespeicherte Eingaben des Schritts.
+
+**Fortschritt:** Stepper nach MD3 (Nummer, Haken für erledigte Schritte, `aria-current="step"`, „Schritt n von 5"); unter
+600 px nur die Markierungen. Bereits erreichte Schritte lassen sich anklicken; spätere Pflichtschritte öffnen sich erst,
+wenn die vorherigen gespeichert sind. Beim erneuten Öffnen beginnt der Assistent beim ersten unvollständigen
+Pflichtschritt (kein Unternehmen → 1, Steuerprofil unvollständig → 2, sonst Zusammenfassung).
+
+**Weiterleitung:** Hat ein Nutzer mit `settings.manage` noch kein Unternehmen oder ist `onboarding_completed` nicht
+`true`, leitet die Startseite einmal pro App-Start (also nach dem Login) auf `/setup` weiter; danach zeigt sie eine Karte
+„Unternehmen einrichten". *Später einrichten* im Assistenten führt zur Startseite und setzt
+`sessionStorage['fedifinance.setup.deferred']`, sodass für den Rest der Browser-Sitzung keine Weiterleitung mehr erfolgt.
+E2E-Tests, die die Startseite erwarten, setzen dieses Flag mit `deferSetup(page)` aus `e2e/login.ts`.
 
 ## Entwicklung
 

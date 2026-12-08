@@ -301,12 +301,59 @@ const de = {
   'visibility.field.managing_directors': 'Geschäftsführung',
   'visibility.field.bank_accounts': 'Bankverbindungen',
   'company.setup.title': 'Einrichtung',
-  'company.setup.intro': 'So richtest du das Unternehmen ein:',
-  'company.setup.step1': 'Unternehmensdaten und Anschrift eintragen.',
-  'company.setup.step2': 'Steuerprofil wählen: Besteuerung, Kontenrahmen und Voranmeldung.',
-  'company.setup.step3':
-    'Optional: Sichtbarkeit für Partner festlegen oder ein PDFCraft-Backup importieren.',
-  'company.setup.step4': 'Speichern und „Einrichtung abgeschlossen“ ankreuzen.',
+  'company.setup.text':
+    'Das Unternehmen ist noch nicht vollständig eingerichtet. Der Einrichtungsassistent führt Schritt für Schritt durch Firma, Steuerprofil und Bankverbindung.',
+  'company.setup.readOnly':
+    'Das Unternehmen ist noch nicht vollständig eingerichtet. Die Einrichtung übernimmt die Inhaberin oder der Inhaber.',
+  'setup.title': 'Einrichtung',
+  'setup.intro':
+    'In wenigen Schritten richtest du dein Unternehmen ein. Jeder Schritt wird sofort gespeichert; du kannst jederzeit unterbrechen und später weitermachen.',
+  'setup.progress': 'Fortschritt der Einrichtung',
+  'setup.stepOf': 'Schritt {n} von {total}',
+  'setup.step.company': 'Firma & Rechtsform',
+  'setup.step.tax': 'Steuerprofil',
+  'setup.step.bank': 'Bankverbindung',
+  'setup.step.import': 'PDFCraft-Import',
+  'setup.step.summary': 'Zusammenfassung',
+  'setup.optional': 'optional',
+  'setup.stepDone': 'erledigt',
+  'setup.company.text':
+    'Name, Rechtsform, Anschrift und Kontaktdaten erscheinen auf Rechnungen und Geschäftsbriefen.',
+  'setup.registerTitle': 'Handelsregister und Geschäftsführung',
+  'setup.registerHint':
+    'Für diese Rechtsform gehören Registergericht, Registernummer und Geschäftsführung auf Geschäftsbriefe und Rechnungen.',
+  'setup.taxIds': 'Steuernummern',
+  'setup.tax.text':
+    'Das Steuerprofil legt fest, wie gebucht und abgerechnet wird. Die abgeleiteten Funktionen werden nach dem Speichern angezeigt.',
+  'setup.refreshPreview': 'Speichern und Vorschau aktualisieren',
+  'setup.bank.text':
+    'Bankverbindungen erscheinen auf Rechnungen. Du kannst diesen Schritt überspringen und sie später ergänzen.',
+  'setup.bank.none': 'Noch keine Bankverbindung erfasst.',
+  'setup.import.text':
+    'Wenn du bisher PDFCraft genutzt hast, kannst du Firmendaten, Partner und Artikel aus einem Backup übernehmen. Dieser Schritt ist optional.',
+  'setup.import.noPermission':
+    'Für den Import fehlt dir die Berechtigung zum Bearbeiten der Stammdaten. Du kannst diesen Schritt überspringen.',
+  'setup.summary.text':
+    'Prüfe die Angaben. Mit „Einrichtung abschließen“ wird das Unternehmen als eingerichtet markiert.',
+  'setup.summary.notSet': 'nicht angegeben',
+  'setup.summary.banksNone': 'keine',
+  'setup.editStep': '{step} bearbeiten',
+  'setup.back': 'Zurück',
+  'setup.next': 'Weiter',
+  'setup.skip': 'Überspringen',
+  'setup.finish': 'Einrichtung abschließen',
+  'setup.finishing': 'Wird abgeschlossen …',
+  'setup.later': 'Später einrichten',
+  'setup.completed': 'Einrichtung abgeschlossen.',
+  'setup.alreadyCompleted':
+    'Die Einrichtung ist bereits abgeschlossen. Änderungen werden als neue Version gespeichert.',
+  'setup.forbiddenTitle': 'Einrichtung durch die Inhaberin oder den Inhaber',
+  'setup.forbiddenText':
+    'Die Einrichtung des Unternehmens braucht die Berechtigung, Einstellungen zu verwalten. Bitte wende dich an die Inhaberin oder den Inhaber deines Unternehmens.',
+  'setup.home.title': 'Unternehmen einrichten',
+  'setup.home.text':
+    'Firma, Steuerprofil und Bankverbindung fehlen noch. Der Assistent führt dich in wenigen Schritten durch die Einrichtung.',
+  'setup.start': 'Einrichtung starten',
   'import.file': 'Datei',
   'import.preview': 'Vorschau anzeigen',
   'import.previewing': 'Vorschau wird erstellt …',
@@ -698,12 +745,55 @@ const en: Record<MessageKey, string> = {
   'visibility.field.managing_directors': 'Management',
   'visibility.field.bank_accounts': 'Bank accounts',
   'company.setup.title': 'Setup',
-  'company.setup.intro': 'How to set up the company:',
-  'company.setup.step1': 'Enter the company details and address.',
-  'company.setup.step2':
-    'Choose the tax profile: taxation, chart of accounts and VAT return period.',
-  'company.setup.step3': 'Optional: set the visibility for partners or import a PDFCraft backup.',
-  'company.setup.step4': 'Save and tick “Setup completed”.',
+  'company.setup.text':
+    'The company is not fully set up yet. The setup assistant guides you step by step through company, tax profile and bank account.',
+  'company.setup.readOnly': 'The company is not fully set up yet. The setup is done by the owner.',
+  'setup.title': 'Setup',
+  'setup.intro':
+    'Set up your company in a few steps. Each step is saved right away; you can pause at any time and continue later.',
+  'setup.progress': 'Setup progress',
+  'setup.stepOf': 'Step {n} of {total}',
+  'setup.step.company': 'Company & legal form',
+  'setup.step.tax': 'Tax profile',
+  'setup.step.bank': 'Bank account',
+  'setup.step.import': 'PDFCraft import',
+  'setup.step.summary': 'Summary',
+  'setup.optional': 'optional',
+  'setup.stepDone': 'done',
+  'setup.company.text':
+    'Name, legal form, address and contact details appear on invoices and business letters.',
+  'setup.registerTitle': 'Commercial register and management',
+  'setup.registerHint':
+    'For this legal form, the register court, register number and management belong on business letters and invoices.',
+  'setup.taxIds': 'Tax numbers',
+  'setup.tax.text':
+    'The tax profile defines how bookings and returns work. The derived features are shown after saving.',
+  'setup.refreshPreview': 'Save and refresh preview',
+  'setup.bank.text': 'Bank accounts appear on invoices. You can skip this step and add them later.',
+  'setup.bank.none': 'No bank account added yet.',
+  'setup.import.text':
+    'If you used PDFCraft before, you can take over company data, partners and articles from a backup. This step is optional.',
+  'setup.import.noPermission':
+    'You lack the permission to edit master data, so you cannot import. You can skip this step.',
+  'setup.summary.text': 'Check the details. “Complete setup” marks the company as set up.',
+  'setup.summary.notSet': 'not set',
+  'setup.summary.banksNone': 'none',
+  'setup.editStep': 'Edit {step}',
+  'setup.back': 'Back',
+  'setup.next': 'Next',
+  'setup.skip': 'Skip',
+  'setup.finish': 'Complete setup',
+  'setup.finishing': 'Completing …',
+  'setup.later': 'Set up later',
+  'setup.completed': 'Setup completed.',
+  'setup.alreadyCompleted': 'The setup is already completed. Changes are saved as a new version.',
+  'setup.forbiddenTitle': 'Setup by the owner',
+  'setup.forbiddenText':
+    'Setting up the company requires the permission to manage settings. Please contact the owner of your company.',
+  'setup.home.title': 'Set up your company',
+  'setup.home.text':
+    'Company, tax profile and bank account are still missing. The assistant guides you through the setup in a few steps.',
+  'setup.start': 'Start setup',
   'import.file': 'File',
   'import.preview': 'Show preview',
   'import.previewing': 'Creating preview …',

@@ -33,4 +33,5 @@ uuid = { version = "1.29.3", features = ["v4", "serde"] }
 [dev-dependencies]
 fedifinance-infra = { version = "0.1.0", path = "../infra", features = ["test-support"] }
 http-body-util = "0.1.5"
+testcontainers-modules = "0.15.0"
 tower = { version = "0.5.3", features = ["util"] }

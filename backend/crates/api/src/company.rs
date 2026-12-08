@@ -51,8 +51,47 @@ pub struct BankAccount {
     pub bic: Option<String>,
 }
 
-/// Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03). The logo and the signature image
-/// follow with the file storage.
+/// Media type of an uploaded image. Only raster formats: SVG could carry scripts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub enum ImageType {
+    #[serde(rename = "image/png")]
+    Png,
+    #[serde(rename = "image/jpeg")]
+    Jpeg,
+}
+
+impl ImageType {
+    /// Recognises PNG and JPEG by their signature; the declared content type is not trusted.
+    pub fn sniff(bytes: &[u8]) -> Option<Self> {
+        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            Some(Self::Png)
+        } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+            Some(Self::Jpeg)
+        } else {
+            None
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Png => "image/png",
+            Self::Jpeg => "image/jpeg",
+        }
+    }
+}
+
+/// An image in the file storage (bucket `data`), addressed by its SHA-256. Set only through the upload endpoints;
+/// `PUT /api/v1/company` keeps the current value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct StoredImage {
+    /// SHA-256 of the content (lower-case hex).
+    pub sha256: String,
+    pub media_type: ImageType,
+    /// Size in bytes.
+    pub size: u32,
+}
+
+/// Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Appearance {
     /// Name of the document design.
@@ -65,6 +104,12 @@ pub struct Appearance {
     pub intro_text: Option<String>,
     pub closing_text: Option<String>,
     pub footer_text: Option<String>,
+    /// Logo (`PUT /api/v1/company/logo`); ignored in `PUT /api/v1/company`.
+    #[serde(default)]
+    pub logo: Option<StoredImage>,
+    /// Signature image (`PUT /api/v1/company/signature`); ignored in `PUT /api/v1/company`.
+    #[serde(default)]
+    pub signature: Option<StoredImage>,
 }
 
 /// How the company is taxed for VAT (§ 19 UStG).
@@ -147,6 +192,54 @@ pub struct FieldVisibility {
     pub bank_accounts: Visibility,
 }
 
+/// Who receives company data through the federation (E05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    /// Anyone who discovers the company (actor profile, WebFinger).
+    Public,
+    /// A linked business partner.
+    Partner,
+}
+
+impl Visibility {
+    /// Whether a field with this visibility may be sent to `audience`.
+    pub fn allows(self, audience: Audience) -> bool {
+        match self {
+            Self::Private => false,
+            Self::Partner => audience == Audience::Partner,
+            Self::Public => true,
+        }
+    }
+}
+
+/// The part of the company data released to an [`Audience`] (E04-06). The federation (E05) publishes only this, never
+/// [`CompanyData`] itself; tax profile, appearance and internal settings are never shared.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SharedCompany {
+    pub name: String,
+    pub legal_form: LegalForm,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<Address>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub website: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vat_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tax_number: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub register_court: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub register_number: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub managing_directors: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bank_accounts: Vec<BankAccount>,
+}
+
 /// Kind of bookkeeping the legal form requires or allows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -171,6 +264,41 @@ pub struct Features {
 }
 
 impl CompanyData {
+    /// The data released to `audience` according to [`FieldVisibility`]: name and legal form always, everything else
+    /// only if its visibility allows it (private by default).
+    pub fn shared_with(&self, audience: Audience) -> SharedCompany {
+        let visibility = &self.visibility;
+        let pick = |level: Visibility, value: &Option<String>| {
+            level.allows(audience).then(|| value.clone()).flatten()
+        };
+        let register = visibility.register.allows(audience);
+        SharedCompany {
+            name: self.name.clone(),
+            legal_form: self.legal_form,
+            address: visibility
+                .address
+                .allows(audience)
+                .then(|| self.address.clone()),
+            email: pick(visibility.email, &self.email),
+            phone: pick(visibility.phone, &self.phone),
+            website: pick(visibility.website, &self.website),
+            vat_id: pick(visibility.vat_id, &self.vat_id),
+            tax_number: pick(visibility.tax_number, &self.tax_number),
+            register_court: register.then(|| self.register_court.clone()).flatten(),
+            register_number: register.then(|| self.register_number.clone()).flatten(),
+            managing_directors: if visibility.managing_directors.allows(audience) {
+                self.managing_directors.clone()
+            } else {
+                Vec::new()
+            },
+            bank_accounts: if visibility.bank_accounts.allows(audience) {
+                self.bank_accounts.clone()
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
     pub fn features(&self) -> Features {
         let register_details = !matches!(
             self.legal_form,
@@ -269,11 +397,15 @@ impl TryFrom<&Version> for Company {
     }
 }
 
-/// What the shell needs about the tenant (E04-13): only the display name, readable by every signed-in user.
+/// What the shell needs about the tenant (E04-13): only the display name and the logo, readable by every signed-in
+/// user.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Tenant {
     /// Name of the company; empty until the company is configured (the UI then shows the product name).
     pub display_name: Option<String>,
+    /// Where the logo is downloaded (with the bearer token); empty without logo (the UI then shows the product logo).
+    #[schema(example = "/api/v1/tenant/logo?v=9f86d081884c7d65")]
+    pub logo_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -356,6 +488,20 @@ pub(crate) fn validate(mut data: CompanyData) -> Result<CompanyData, ApiError> {
         2000,
     );
     check.optional("appearance.footer_text", &mut appearance.footer_text, 1000);
+    for (field, image) in [
+        ("appearance.logo", &appearance.logo),
+        ("appearance.signature", &appearance.signature),
+    ] {
+        if image
+            .as_ref()
+            .is_some_and(|image| !is_sha256_hex(&image.sha256))
+        {
+            check.error(
+                format!("{field}.sha256"),
+                "must be a SHA-256 in lower-case hex",
+            );
+        }
+    }
     if data.tax.tax_mode == TaxMode::SmallBusiness && data.tax.vat_period.is_some() {
         check.error(
             "tax.vat_period",
@@ -364,6 +510,13 @@ pub(crate) fn validate(mut data: CompanyData) -> Result<CompanyData, ApiError> {
     }
     check.finish()?;
     Ok(data)
+}
+
+pub(crate) fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 pub(crate) fn snapshot(data: &CompanyData) -> Result<Snapshot, ApiError> {
@@ -432,8 +585,14 @@ pub async fn put_company(
     ApiJson(request): ApiJson<CompanyData>,
 ) -> Result<Json<Company>, ApiError> {
     identity.require(Permission::SettingsManage)?;
-    let data = validate(request)?;
-    let saved = MasterData::new(state.db)
+    let mut data = validate(request)?;
+    let master = MasterData::new(state.db);
+    // Images are managed by their own endpoints; a form that does not know them must not remove them.
+    let current = master.get(EntityType::Company, COMPANY_ID, None).await?;
+    let current = current.as_ref().map(restore::<CompanyData>).transpose()?;
+    data.appearance.logo = current.as_ref().and_then(|c| c.appearance.logo.clone());
+    data.appearance.signature = current.and_then(|c| c.appearance.signature);
+    let saved = master
         .save(
             EntityType::Company,
             COMPANY_ID,
@@ -476,7 +635,8 @@ pub async fn company_history(
     ))
 }
 
-/// The tenant's display name for the shell. Every signed-in user may read it; no other company data is exposed.
+/// The tenant's display name and logo for the shell. Every signed-in user may read it; no other company data is
+/// exposed.
 #[utoipa::path(
     get,
     path = "/api/v1/tenant",
@@ -495,8 +655,13 @@ pub async fn tenant(
     let version = MasterData::new(state.db)
         .get(EntityType::Company, COMPANY_ID, None)
         .await?;
+    let logo = match &version {
+        Some(version) => restore::<CompanyData>(version)?.appearance.logo,
+        None => None,
+    };
     Ok(Json(Tenant {
         display_name: version.map(|version| version.title),
+        logo_url: logo.map(|logo| format!("/api/v1/tenant/logo?v={}", &logo.sha256[..16])),
     }))
 }
 
@@ -539,6 +704,47 @@ mod tests {
         assert_eq!(account.iban, "DE89370400440532013000");
         assert_eq!(account.bic.as_deref(), Some("COBADEFFXXX"));
         assert_eq!(account.bank_name, None);
+    }
+
+    #[test]
+    fn private_fields_are_never_shared() {
+        let data = data(json!({
+            "email": "info@acme.example",
+            "phone": "+49 89 1",
+            "vat_id": "DE123456789",
+            "tax_number": "143/123/45678",
+            "register_court": "Amtsgericht München",
+            "register_number": "HRB 1",
+            "managing_directors": ["Erika Muster"],
+            "bank_accounts": [{"iban": "DE89370400440532013000"}],
+            "visibility": {"email": "public", "vat_id": "partner", "register": "partner",
+                "address": "public"},
+        }))
+        .unwrap();
+
+        let public = data.shared_with(Audience::Public);
+        assert_eq!(public.name, "Acme GmbH");
+        assert_eq!(public.email.as_deref(), Some("info@acme.example"));
+        assert!(public.address.is_some());
+        assert_eq!(
+            (&public.vat_id, &public.register_number, &public.phone),
+            (&None, &None, &None)
+        );
+
+        let partner = data.shared_with(Audience::Partner);
+        assert_eq!(partner.vat_id.as_deref(), Some("DE123456789"));
+        assert_eq!(
+            partner.register_court.as_deref(),
+            Some("Amtsgericht München")
+        );
+        assert_eq!((&partner.tax_number, &partner.phone), (&None, &None));
+        assert!(partner.managing_directors.is_empty() && partner.bank_accounts.is_empty());
+
+        // Default: nothing but name and legal form leaves the instance.
+        let mut hidden = data.clone();
+        hidden.visibility = FieldVisibility::default();
+        let json = serde_json::to_value(hidden.shared_with(Audience::Partner)).unwrap();
+        assert_eq!(json, json!({"name": "Acme GmbH", "legal_form": "gmbh"}));
     }
 
     #[test]

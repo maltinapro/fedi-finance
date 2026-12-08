@@ -2,6 +2,7 @@
 
 pub mod articles;
 pub mod auth;
+pub mod branding;
 pub mod company;
 pub mod error;
 pub mod extract;
@@ -14,6 +15,7 @@ pub mod pagination;
 pub mod partners;
 pub mod routes;
 pub mod server;
+pub mod storage;
 pub mod telemetry;
 pub mod users;
 pub mod vat;
@@ -43,6 +45,8 @@ pub struct AppState {
     pub outbound: Arc<auth::service::Outbound>,
     /// VIES lookup for VAT id checks (E04-07); `None` if `FEDIFINANCE_VIES_URL` is not set.
     pub vies: Option<Arc<vat::Vies>>,
+    /// Bucket `data` for logo and signature (E04-01); `None` if `FEDIFINANCE_S3_ENDPOINT` is not set.
+    pub data_store: Option<Arc<storage::DataStore>>,
 }
 
 impl AppState {
@@ -54,6 +58,7 @@ impl AppState {
             admin: None,
             outbound: Arc::default(),
             vies: None,
+            data_store: None,
         }
     }
 
@@ -69,6 +74,11 @@ impl AppState {
 
     pub fn with_vies(mut self, vies: Arc<vat::Vies>) -> Self {
         self.vies = Some(vies);
+        self
+    }
+
+    pub fn with_data_store(mut self, store: Arc<storage::DataStore>) -> Self {
+        self.data_store = Some(store);
         self
     }
 

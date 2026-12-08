@@ -23,3 +23,11 @@ export async function setPreferences(
     [lang, theme],
   )
 }
+
+/**
+ * Suppresses the redirect of the owner to the setup wizard (E04-02) as "Später einrichten" does, so tests that
+ * expect the start page do not depend on whether the dev company is set up already.
+ */
+export async function deferSetup(page: Page): Promise<void> {
+  await page.addInitScript(() => sessionStorage.setItem('fedifinance.setup.deferred', '1'))
+}
