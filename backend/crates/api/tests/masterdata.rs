@@ -395,7 +395,7 @@ async fn the_tenant_name_is_visible_to_every_signed_in_user() {
     h.call("PUT", "/api/v1/company", Some(&owner), Some(company()))
         .await;
     let (_, body) = h.call("GET", "/api/v1/tenant", Some(&auditor), None).await;
-    assert_eq!(body, json!({"display_name": "Acme GmbH"}));
+    assert_eq!(body, json!({"display_name": "Acme GmbH", "logo_url": null}));
 }
 
 #[tokio::test]

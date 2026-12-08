@@ -65,6 +65,9 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_AI_GATEWAY_URL` | – | Basis-URL des AI-Gateways (E14); braucht `FEDIFINANCE_AUTH_ISSUER` |
 | `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |
 | `FEDIFINANCE_VIES_URL` | – (Abfrage aus) | VIES-REST-Endpunkt `…/rest-api/check-vat-number` für die USt-IdNr.-Prüfung (E04-07), z. B. `https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number` |
+| `FEDIFINANCE_S3_ENDPOINT` | – (keine Dateiablage) | S3-Endpunkt des Buckets `data` (Logo, Unterschrift; [storage.md](storage.md#2-s3-vertrag-der-anwendung)); ohne Angabe antworten die Uploads mit 503 |
+| `FEDIFINANCE_S3_REGION` / `FEDIFINANCE_S3_FORCE_PATH_STYLE` | `us-east-1` / `true` | Region der Signatur, Path-Style-Adressierung (SeaweedFS) |
+| `FEDIFINANCE_S3_DATA_BUCKET`, `FEDIFINANCE_S3_DATA_ACCESS_KEY_ID`, `FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY` (`…_FILE`) | – | Pflicht, wenn der Endpoint gesetzt ist |
 | `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
 | `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |
@@ -146,8 +149,9 @@ Unternehmen, Geschäftspartner und Artikel ([E04](epics/E04-stammdaten-partner.m
 
 | Endpunkt | Berechtigung | Inhalt |
 | --- | --- | --- |
-| `GET`/`PUT /api/v1/company`, `GET …/history` | lesen `masterdata.read`, ändern `settings.manage` (Rolle `owner`) | Name, Rechtsform, Anschrift, Kontakt, USt-IdNr., Steuernummer, Register, Geschäftsführung, Bankkonten (IBAN mit Prüfziffer, BIC), Geschäftsjahr, Währung, Erscheinungsbild (Akzentfarbe, Schrift, Texte); Logo folgt mit dem Dateispeicher |
-| `GET /api/v1/tenant` | jede angemeldete Rolle | nur `display_name` für die Shell (E04-13) |
+| `GET`/`PUT /api/v1/company`, `GET …/history` | lesen `masterdata.read`, ändern `settings.manage` (Rolle `owner`) | Name, Rechtsform, Anschrift, Kontakt, USt-IdNr., Steuernummer, Register, Geschäftsführung, Bankkonten (IBAN mit Prüfziffer, BIC), Geschäftsjahr, Währung, Erscheinungsbild (Akzentfarbe, Schrift, Texte, Verweis auf Logo/Unterschrift) |
+| `PUT`/`DELETE /api/v1/company/logo`, `…/signature`; `GET …/signature` | ändern `settings.manage`, Unterschrift lesen `masterdata.read` | Logo und Unterschriftsbild hochladen (roher Body, PNG/JPEG, höchstens 1 MiB) oder entfernen; jede Änderung ist eine neue Unternehmensversion |
+| `GET /api/v1/tenant`, `GET /api/v1/tenant/logo` | jede angemeldete Rolle | nur `display_name` und `logo_url` für die Shell (E04-13) bzw. das aktuelle Logo |
 | `GET`/`POST /api/v1/partners`, `GET`/`PUT …/{id}`, `GET …/{id}/history` | lesen `masterdata.read`, schreiben `masterdata.write` | Kunde/Lieferant, Anschrift, E-Mail, USt-IdNr., Käuferreferenz, E-Rechnungsprofil, Zahlungsziel, Ansprechpartner, Notizen; Liste mit `search`, `kind=customer\|supplier`, `include_archived` |
 | `GET`/`POST /api/v1/articles`, `GET`/`PUT …/{id}`, `GET …/{id}/history` | wie Partner | Bezeichnung, Artikelnummer, Einheit, Nettopreis, Steuersatz, Erlöskonto; Beträge als Dezimal-Strings |
 
@@ -156,7 +160,9 @@ optionale Texte entfallen, IBAN/BIC/Land/Währung werden normalisiert.
 
 **Steuerprofil und Sichtbarkeit (E04-02, E04-06):** Das Unternehmen trägt `tax` (`tax_mode` `regular`/`small_business`,
 `chart_of_accounts` `skr03`/`skr04`, `vat_period` nur für Regelbesteuerer, `onboarding_completed`) und `visibility`
-(je Feld `private`/`partner`/`public`, Standard überall `private`; die Föderation, E05, liest und erzwingt das). Die
+(je Feld `private`/`partner`/`public`, Standard überall `private`). `CompanyData::shared_with(Audience)` liefert genau
+die freigegebenen Felder (Name und Rechtsform immer) für das öffentliche Profil bzw. verknüpfte Partner; die
+Föderation (E05) gibt nur diese Sicht heraus. Die
 Antwort enthält zusätzlich `features` (abgeleitet aus Rechtsform und Steuerprofil, nur lesend): `bookkeeping`
 (`double_entry` für OHG/KG/UG/GmbH, sonst `cash_basis` mit optionaler doppelter Buchführung), `charges_vat`,
 `small_business_note`, `register_details`. Die Regeln sind nach bestem Wissen umgesetzt und von einer Steuerberatung zu
@@ -168,7 +174,7 @@ prüfen.
 | --- | --- | --- |
 | `POST /api/v1/partners/import` `{csv, dry_run}` | `masterdata.write` | CSV-Import von Partnern; Trennzeichen (`;`, `,`, Tab) wird erkannt, deutsche und englische Spaltennamen; Antwort = Bericht je Zeile (`created`/`duplicate`/`error`, Zeile, Feldfehler, Grund des Duplikats). `dry_run` schreibt nichts. Duplikate: gleiche USt-IdNr., gleiche Nummer oder gleicher Name + PLZ + Ort – gegen Bestand und frühere Zeilen derselben Datei. Zeilen mit Fehlern werden übersprungen, die übrigen importiert. Limit 4 MiB, 5000 Zeilen; Format siehe [CSV-Format für den Partner-Import](#csv-format-für-den-partner-import) |
 | `GET /api/v1/partners/export` | `masterdata.read` | aktuelle (nicht archivierte) Partner als CSV (UTF-8 mit BOM, `;`), wieder importierbar; Zellen, die mit `=`, `+`, `-`, `@` beginnen, werden gegen Formel-Injektion mit `'` entschärft (beim Import rückgängig gemacht) |
-| `POST /api/v1/import/pdfcraft` `{backup, dry_run, overwrite_company}` | `masterdata.write` (Unternehmen zusätzlich `settings.manage`) | PDFCraft-Sicherung (`backupVersion` 1 und 2, [pdfcraft.md](pdfcraft.md#5-datenmodell-abgleich)): Absender → Unternehmen, Kunden → Partner, Artikel → Artikelstamm. Vorschau mit Duplikaterkennung (`dry_run`); ein vorhandenes Unternehmen wird nur mit `overwrite_company` ersetzt; Belege, Archiv und Bilder werden gezählt, aber nicht übernommen (`not_imported`). Limit 32 MiB |
+| `POST /api/v1/import/pdfcraft` `{backup, dry_run, overwrite_company}` | `masterdata.write` (Unternehmen zusätzlich `settings.manage`) | PDFCraft-Sicherung (`backupVersion` 1 und 2, [pdfcraft.md](pdfcraft.md#5-datenmodell-abgleich)): Absender → Unternehmen, Kunden → Partner, Artikel → Artikelstamm. Vorschau mit Duplikaterkennung (`dry_run`); ein vorhandenes Unternehmen wird nur mit `overwrite_company` ersetzt (Logo und Unterschrift bleiben, wenn die Sicherung keine mitbringt); Logo und Unterschrift (PNG/JPEG) werden mit dem Unternehmen übernommen, wenn die Dateiablage konfiguriert ist; Belege, Archiv und nicht übernommene Bilder (SVG, PDF, ohne Dateiablage) werden gemeldet (`not_imported`). Limit 32 MiB. Getestet gegen eine echte Sicherung von PDFCraft 0.34.0 (`api/tests/fixtures/pdfcraft-backup-v2.json`) |
 
 Die größeren Body-Limits gelten nur für diese Routen (`DefaultBodyLimit` je Route), die globale Grenze bleibt klein.
 Das Audit-Log erhält `import.partners_csv`/`import.pdfcraft` nur mit Zählern.

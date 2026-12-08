@@ -11,7 +11,12 @@ const identity = vi.hoisted(() => ({
   current: null as null | { roles: string[]; permissions: string[] },
 }))
 const logout = vi.hoisted(() => vi.fn())
-const tenant = vi.hoisted(() => ({ displayName: 'Acme GmbH' as string | null }))
+const tenant = vi.hoisted(() => ({
+  displayName: 'Acme GmbH' as string | null,
+  logoUrl: null as string | null,
+  logo: { status: 200 } as { status: number },
+  logoCalls: [] as unknown[],
+}))
 const inbox = vi.hoisted(() => ({
   items: [] as Record<string, unknown>[],
   post: vi.fn(),
@@ -19,8 +24,17 @@ const inbox = vi.hoisted(() => ({
 
 vi.mock('../api/ApiProvider.tsx', () => ({
   useApi: () => ({
-    GET: (path: string) =>
-      Promise.resolve({
+    GET: (path: string, options?: unknown) => {
+      if (path === '/api/v1/tenant/logo') {
+        tenant.logoCalls.push(options)
+        const response = new Response(null, { status: tenant.logo.status })
+        return Promise.resolve(
+          response.ok
+            ? { data: new Blob(['png'], { type: 'image/png' }), response }
+            : { error: undefined, response },
+        )
+      }
+      return Promise.resolve({
         data:
           path === '/api/v1/notifications'
             ? {
@@ -30,9 +44,10 @@ vi.mock('../api/ApiProvider.tsx', () => ({
                 total: inbox.items.length,
                 unread: inbox.items.filter((item) => !item.read).length,
               }
-            : { display_name: tenant.displayName },
+            : { display_name: tenant.displayName, logo_url: tenant.logoUrl },
         response: new Response(),
-      }),
+      })
+    },
     POST: (path: string, options?: unknown) => {
       inbox.post(path, options)
       return Promise.resolve({ data: undefined, response: new Response(null, { status: 204 }) })
@@ -80,6 +95,9 @@ function renderShell(roles: string[], permissions: string[]) {
 
 beforeEach(() => {
   tenant.displayName = 'Acme GmbH'
+  tenant.logoUrl = null
+  tenant.logo = { status: 200 }
+  tenant.logoCalls = []
   inbox.items = []
   inbox.post.mockClear()
   localStorage.clear()
@@ -154,6 +172,58 @@ describe('Shell', () => {
     renderShell([], [])
     const caption = screen.getByText('Mandant')
     expect(caption.parentElement?.textContent).toContain('FediFinance')
+  })
+
+  describe('tenant logo', () => {
+    const create = vi.fn(() => 'blob:tenant-logo')
+    const revoke = vi.fn()
+    beforeEach(() => {
+      create.mockClear()
+      revoke.mockClear()
+      vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }))
+    })
+    const productLogo = () => document.querySelector('.shell-brand img')?.getAttribute('src')
+
+    it('shows the product logo without a tenant logo', async () => {
+      renderShell([], [])
+      await screen.findByText('Acme GmbH')
+      expect(productLogo()).toBe('/logo.svg')
+      expect(screen.getByRole('link', { name: 'FediFinance' })).toBeTruthy()
+      expect(tenant.logoCalls).toHaveLength(0)
+    })
+
+    it('fetches the tenant logo with the API client and shows it as an object URL', async () => {
+      tenant.logoUrl = '/api/v1/tenant/logo?v=abc123'
+      const { unmount } = renderShell([], [])
+      const brand = await screen.findByRole('link', { name: 'Acme GmbH' })
+      await waitFor(() => expect(productLogo()).toBe('blob:tenant-logo'))
+      expect(brand.querySelector('.shell-tenant-logo')).toBeTruthy()
+      expect(tenant.logoCalls[0]).toMatchObject({
+        params: { query: { v: 'abc123' } },
+        parseAs: 'blob',
+      })
+      unmount()
+      expect(revoke).toHaveBeenCalledWith('blob:tenant-logo')
+    })
+
+    it('falls back to the product logo when the logo cannot be loaded', async () => {
+      tenant.logoUrl = '/api/v1/tenant/logo?v=abc123'
+      tenant.logo = { status: 503 }
+      renderShell([], [])
+      await waitFor(() => expect(tenant.logoCalls).toHaveLength(1))
+      await screen.findByText('Acme GmbH')
+      expect(productLogo()).toBe('/logo.svg')
+      expect(create).not.toHaveBeenCalled()
+    })
+
+    it('falls back to the product logo when the image does not render', async () => {
+      tenant.logoUrl = '/api/v1/tenant/logo?v=abc123'
+      renderShell([], [])
+      await waitFor(() => expect(productLogo()).toBe('blob:tenant-logo'))
+      fireEvent.error(document.querySelector('.shell-tenant-logo')!)
+      expect(productLogo()).toBe('/logo.svg')
+      expect(screen.getByRole('link', { name: 'FediFinance' })).toBeTruthy()
+    })
   })
 
   describe('notification bell', () => {

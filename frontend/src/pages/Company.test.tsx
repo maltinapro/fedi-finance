@@ -285,3 +285,128 @@ describe('Company page', () => {
     })
   })
 })
+
+describe('Logo & signature', () => {
+  const stored = { sha256: 'abc123', media_type: 'image/png', size: 2048 }
+  const withImages = { ...company, appearance: { ...company.appearance, logo: stored } }
+  const png = (size = 10) => new File([new Uint8Array(size)], 'logo.png', { type: 'image/png' })
+  const choose = (label: string, file: File) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } })
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, {
+        createObjectURL: vi.fn(() => 'blob:preview'),
+        revokeObjectURL: vi.fn(),
+      }),
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('previews the stored logo and uploads a new one without resetting the form', async () => {
+    state.client = fakeClient({
+      'GET /api/v1/company': { body: withImages },
+      'GET /api/v1/company/history': { body: [withImages] },
+      'GET /api/v1/tenant/logo': { body: new Blob(['png'], { type: 'image/png' }) },
+      'PUT /api/v1/company/logo': { body: { ...withImages, version: 3 } },
+    })
+    renderPage(<Company />)
+    expect(await screen.findByRole('heading', { name: 'Logo & Unterschrift' })).toBeTruthy()
+    const preview = await screen.findByRole('img', { name: 'Vorschau des Logos' })
+    expect(preview.getAttribute('src')).toBe('blob:preview')
+    expect(client().GET).toHaveBeenCalledWith(
+      '/api/v1/tenant/logo',
+      expect.objectContaining({ params: { query: { v: 'abc123' } }, parseAs: 'blob' }),
+    )
+    expect(screen.getByText('PNG, 2 KB')).toBeTruthy()
+    expect(screen.getByText('Keine Unterschrift hinterlegt.')).toBeTruthy()
+    expect(
+      (screen.getByRole('button', { name: 'Unterschrift entfernen' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Ungespeichert GmbH' } })
+    const file = png()
+    choose('Logo hochladen', file)
+    expect(await screen.findByText('Logo gespeichert.')).toBeTruthy()
+    expect(client().PUT).toHaveBeenCalledWith('/api/v1/company/logo', expect.anything())
+    expect(client().PUT.mock.calls[0]?.[1]?.body).toBe(file)
+    expect(await screen.findByText(/Version 3/)).toBeTruthy()
+    expect((screen.getByLabelText(/^Name/) as HTMLInputElement).value).toBe('Ungespeichert GmbH')
+  })
+
+  it('checks type and size before uploading', async () => {
+    state.client = fakeClient({
+      'GET /api/v1/company': { body: company },
+      'GET /api/v1/company/history': { body: [company] },
+    })
+    renderPage(<Company />)
+    await screen.findByRole('heading', { name: 'Logo & Unterschrift' })
+
+    choose('Logo hochladen', new File(['gif'], 'logo.gif', { type: 'image/gif' }))
+    expect(await screen.findByText('Nur PNG- oder JPEG-Bilder sind möglich.')).toBeTruthy()
+    choose('Unterschrift hochladen', png(1024 * 1024 + 1))
+    expect(await screen.findByText('Die Datei ist größer als 1 MiB.')).toBeTruthy()
+    expect(client().PUT).not.toHaveBeenCalled()
+  })
+
+  it('explains a missing file storage (503) and other upload errors', async () => {
+    state.client = fakeClient({
+      'GET /api/v1/company': { body: company },
+      'GET /api/v1/company/history': { body: [company] },
+      'PUT /api/v1/company/logo': problem(503),
+      'PUT /api/v1/company/signature': problem(413),
+    })
+    renderPage(<Company />)
+    await screen.findByRole('heading', { name: 'Logo & Unterschrift' })
+
+    choose('Logo hochladen', png())
+    expect(await screen.findByText(/Dateiablage nicht konfiguriert/)).toBeTruthy()
+    choose('Unterschrift hochladen', png())
+    expect(await screen.findByText('Die Datei ist größer als 1 MiB.')).toBeTruthy()
+  })
+
+  it('removes the signature', async () => {
+    const signed = {
+      ...company,
+      appearance: { signature: { ...stored, media_type: 'image/jpeg' } },
+    }
+    state.client = fakeClient({
+      'GET /api/v1/company': { body: signed },
+      'GET /api/v1/company/history': { body: [signed] },
+      'GET /api/v1/company/signature': { body: new Blob(['jpg'], { type: 'image/jpeg' }) },
+      'DELETE /api/v1/company/signature': { body: { ...company, version: 3 } },
+    })
+    renderPage(<Company />)
+    expect(await screen.findByRole('img', { name: 'Vorschau der Unterschrift' })).toBeTruthy()
+    expect(screen.getByText('JPEG, 2 KB')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unterschrift entfernen' }))
+    expect(await screen.findByText('Unterschrift entfernt.')).toBeTruthy()
+    expect(client().DELETE).toHaveBeenCalledWith('/api/v1/company/signature')
+    expect(await screen.findByText('Keine Unterschrift hinterlegt.')).toBeTruthy()
+  })
+
+  it('offers no changes without settings.manage or before the company exists', async () => {
+    state.permissions = ['masterdata.read']
+    state.client = fakeClient({
+      'GET /api/v1/company': { body: withImages },
+      'GET /api/v1/company/history': { body: [withImages] },
+      'GET /api/v1/tenant/logo': { body: new Blob(['png'], { type: 'image/png' }) },
+    })
+    renderPage(<Company />)
+    expect(await screen.findByRole('img', { name: 'Vorschau des Logos' })).toBeTruthy()
+    expect((screen.getByLabelText('Logo hochladen') as HTMLInputElement).disabled).toBe(true)
+    expect(
+      (screen.getByRole('button', { name: 'Logo entfernen' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    cleanup()
+
+    state.permissions = ['masterdata.read', 'settings.manage']
+    state.client = fakeClient({ 'GET /api/v1/company': problem(404) })
+    renderPage(<Company />)
+    expect(await screen.findByText(/zuerst die Unternehmensdaten speichern/)).toBeTruthy()
+    expect((screen.getByLabelText('Logo hochladen') as HTMLInputElement).disabled).toBe(true)
+  })
+})

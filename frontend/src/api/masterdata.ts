@@ -103,14 +103,14 @@ export async function fetchTenant(client: ApiClient, signal?: AbortSignal) {
   return unwrap(await client.GET('/api/v1/tenant', { signal }))
 }
 
-/** Display name of the tenant (the company name); `null` until the company is configured or if it cannot be read. */
-export function useTenantName(): string | null {
+/** What the shell shows about the tenant; `undefined` while loading or if it cannot be read. */
+export function useTenant(): Tenant | undefined {
   const api = useApi()
   const query = useQuery({
     queryKey: ['tenant'],
     queryFn: ({ signal }) => fetchTenant(api, signal),
   })
-  return query.data?.display_name?.trim() || null
+  return query.data
 }
 
 const VERSION_KEYS = ['id', 'version', 'valid_from', 'valid_to', 'changed_by'] as const

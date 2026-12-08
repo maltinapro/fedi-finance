@@ -6,7 +6,9 @@ import { companyHistory, fetchCompany } from '../api/masterdata.ts'
 import { RequirePermission, useAccess } from '../auth/Access.tsx'
 import { Banner, Button, Card, EmptyState, Snackbar } from '../design'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { Company as CompanyVersion } from '../api/masterdata.ts'
 import { CompanyForm } from './masterdata/CompanyForm.tsx'
+import { CompanyImagesCard } from './masterdata/CompanyImagesCard.tsx'
 import { PdfcraftImportCard } from './masterdata/PdfcraftImportCard.tsx'
 import { VersionHistory } from './masterdata/VersionHistory.tsx'
 import { SetupCompletedSnackbar } from './setup/SetupCompletedSnackbar.tsx'
@@ -31,6 +33,16 @@ function CompanyPage() {
     queryFn: ({ signal }) => fetchCompany(api, signal),
   })
   const readOnly = !can('settings.manage')
+  // Image uploads create company versions too, but must not reset unsaved input in the form (keyed by version).
+  const [imageVersion, setImageVersion] = useState<{ version: number; key: number } | null>(null)
+  const currentVersion = company.data?.version ?? 0
+  const formKey = imageVersion?.version === currentVersion ? imageVersion.key : currentVersion
+  const imageChanged = (saved: CompanyVersion) => {
+    setImageVersion({ version: saved.version, key: formKey })
+    queryClient.setQueryData(['company'], saved)
+    void queryClient.invalidateQueries({ queryKey: ['tenant'] })
+    void queryClient.invalidateQueries({ queryKey: ['company', 'history'] })
+  }
 
   return (
     <>
@@ -70,7 +82,7 @@ function CompanyPage() {
             </Card>
           )}
           <CompanyForm
-            key={company.data?.version ?? 0}
+            key={formKey}
             company={company.data}
             readOnly={readOnly}
             onSaved={() => {
@@ -79,6 +91,7 @@ function CompanyPage() {
               setNotice(true)
             }}
           />
+          <CompanyImagesCard company={company.data} onChanged={imageChanged} />
           {can('masterdata.write') && <PdfcraftImportCard />}
           {company.data !== null && (
             <section>

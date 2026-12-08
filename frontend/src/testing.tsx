@@ -27,7 +27,7 @@ export function fakeClient(handlers: Record<string, Handler | Reply>) {
         status < 400 ? { data: reply.body, response } : { error: reply.body, response },
       )
     })
-  return { GET: call('GET'), POST: call('POST'), PUT: call('PUT') }
+  return { GET: call('GET'), POST: call('POST'), PUT: call('PUT'), DELETE: call('DELETE') }
 }
 
 export function problem(status: number, fields: Record<string, string> = {}): Reply {

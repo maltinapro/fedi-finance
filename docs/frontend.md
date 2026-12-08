@@ -25,14 +25,14 @@ gemeinsamen Paket mit.
 | Pfad | Inhalt |
 | --- | --- |
 | `src/design/` | Design-System, Kopie aus PDFCraft (Herkunft: `src/design/UPSTREAM.md`); von Prettier ausgenommen |
-| `src/components/` | Shell (obere Leiste, Navigation, Benachrichtigungsglocke, Überlaufmenü mit Mandantenname), Theme-Provider, FediFinance-Icons |
+| `src/components/` | Shell (obere Leiste mit Mandantenlogo, Navigation, Benachrichtigungsglocke, Überlaufmenü mit Mandantenname), Theme-Provider, FediFinance-Icons |
 | `src/ui/` | Formular- und Tabellenbausteine: `TextField`, `TextAreaField`, `SelectField`, `CheckboxField`, `FileField`, `MoneyField`, `ErrorSummary`, `DataTable`, `Pagination`, `Tabs`, `StatusChip` |
 | `src/auth/` | OIDC-Client, `AuthProvider`, Callback, Guards, Rechte (`permissions.ts` spiegelt `fedifinance_domain::auth`) |
-| `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, Stammdaten-Aufrufe und Mandantenname (`masterdata.ts`), Importe/CSV-Export (`imports.ts`), USt-IdNr.-Prüfung (`vat.ts`), Benachrichtigungen (`notifications.ts`), generierte Typen |
+| `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, Stammdaten-Aufrufe und Mandant (`masterdata.ts`), Logo/Unterschrift und `useObjectUrl` (`images.ts`), Importe/CSV-Export (`imports.ts`), USt-IdNr.-Prüfung (`vat.ts`), Benachrichtigungen (`notifications.ts`), generierte Typen |
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
 | `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
-| `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
+| `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `CompanyImagesCard` (Logo & Unterschrift), `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
 
@@ -133,10 +133,25 @@ mit `settings.manage`. Weitere Bereiche:
   gezählt) und die nicht importierten Teile (Belege, Archiv, Bilder). Mit dem Kontrollkästchen „Unternehmen
   überschreiben" (`overwrite_company`) und *Import durchführen* wird mit `dry_run=false` wiederholt; danach werden
   Unternehmen, Mandant, Partner und Artikel neu geladen.
+- **Logo & Unterschrift (E04-13, `CompanyImagesCard`):** je Bild eine Vorschau, Dateiwahl (`image/png,image/jpeg`) und
+  *Entfernen*; nur mit `settings.manage` und erst, wenn das Unternehmen gespeichert ist. Der Browser prüft Typ und Größe
+  (≤ 1 MiB) vor dem Hochladen; `PUT /api/v1/company/logo|signature` sendet die Datei roh mit ihrem `Content-Type`,
+  `DELETE` entfernt sie. Beide antworten mit der neuen Unternehmensversion, die direkt in den Cache geht; ungespeicherte
+  Eingaben im Formular bleiben dabei erhalten. Fehler: `503` → Hinweis „Dateiablage nicht konfiguriert", `413` zu groß,
+  `422` kein PNG/JPEG, `404` Unternehmen fehlt. `PUT /api/v1/company` ignoriert `appearance.logo`/`signature`
+  (serverseitig verwaltet), der Entwurf sendet sie deshalb nicht.
 
-**Mandantenname:** Die Shell liest `GET /api/v1/tenant` und zeigt `display_name` im Überlaufmenü (Beschriftung
-„Mandant"); ohne Namen (Unternehmen noch nicht eingerichtet) steht dort der Produktname *FediFinance*. Nach dem
-Speichern des Unternehmens wird die Abfrage neu geladen.
+**Bilder mit Token:** Ein `<img>` kann kein Bearer-Token senden. Logo und Unterschrift werden deshalb mit dem API-Client
+als Blob geladen (`parseAs: 'blob'`) und über eine Object-URL angezeigt (`useObjectUrl`, gibt die URL bei Wechsel und
+Unmount wieder frei). Das Logo kommt von `GET /api/v1/tenant/logo?v=<sha256>`, die Unterschrift von
+`GET /api/v1/company/signature`.
+
+**Mandantenname und -logo:** Die Shell liest `GET /api/v1/tenant` und zeigt `display_name` im Überlaufmenü (Beschriftung
+„Mandant"); ohne Namen (Unternehmen noch nicht eingerichtet) steht dort der Produktname *FediFinance*. Ist `logo_url`
+gesetzt, ersetzt das Mandantenlogo (höchstens 40 px hoch, 160 px bzw. unter 600 px 112 px breit) Produktlogo und
+Schriftzug in der oberen Leiste; der Link heißt dann wie der Mandant. Ohne Logo oder wenn es nicht lädt bzw. nicht
+dargestellt werden kann, bleibt das FediFinance-Logo. Nach dem Speichern des Unternehmens oder eines Bildes wird die
+Abfrage neu geladen.
 
 **Benachrichtigungen (E04-14):** Die Glocke in der oberen Leiste (`NotificationBell`, vor dem Überlaufmenü) zeigt die
 Zahl ungelesener Einträge aus `GET /api/v1/notifications` (Abfrage alle 60 s und beim Fokus des Fensters). Das Panel
@@ -160,7 +175,8 @@ kein API-Aufruf). Schritte:
 4. **PDFCraft-Import** (optional): `PdfcraftImportCard`, nur mit `masterdata.write`.
 5. **Zusammenfassung:** Angaben je Abschnitt mit *Bearbeiten* (springt zum Schritt) und *Einrichtung abschließen*: speichert
    mit `tax.onboarding_completed = true` und führt zu `/more/company` (ohne `masterdata.read` zur Startseite); dort meldet
-   eine Snackbar „Einrichtung abgeschlossen." (Navigationszustand `notice: 'setupCompleted'`).
+   eine Snackbar „Einrichtung abgeschlossen." (Navigationszustand `notice: 'setupCompleted'`). Optional lässt sich hier
+   das Logo hochladen (`CompanyImagesCard` nur mit dem Logo); der Schritt bleibt dabei offen.
 
 **Speichern:** Jeder Schritt bearbeitet einen Entwurf des ganzen Unternehmens (`companyDraft.ts`) und sendet mit *Weiter*
 den vollständigen Stand per `PUT /api/v1/company` (versionierte Stammdaten), sodass Felder anderer Schritte
@@ -228,9 +244,6 @@ Helm-Chart folgt mit E12.
 
 ## Offen
 
-- Mandantenlogo in der oberen Leiste: braucht den S3-Dateispeicher (siehe [E04](epics/E04-stammdaten-partner.md)); bis
-  dahin bleibt das Produktlogo stehen. Der Mandantenname steht schon im Überlaufmenü (siehe Stammdaten), die
-  Benachrichtigungsglocke ebenfalls.
 - Umstieg auf das Paket `@maltinapro/pdfcraft-design` statt der Kopie (E03-10), siehe unten.
 
 ### Umstieg auf `@maltinapro/pdfcraft-design`

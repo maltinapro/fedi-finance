@@ -289,6 +289,36 @@ describe('Setup wizard', () => {
     })
   })
 
+  it('offers the logo upload on the summary and stays there', async () => {
+    const logo = { sha256: 'abc123', media_type: 'image/png', size: 1024 }
+    state.client = fakeClient({
+      'GET /api/v1/company': { body: complete },
+      'PUT /api/v1/company/logo': {
+        body: { ...complete, version: 4, appearance: { ...complete.appearance, logo } },
+      },
+      'GET /api/v1/tenant/logo': { body: new Blob(['png'], { type: 'image/png' }) },
+      'PUT /api/v1/company': echo(5),
+    })
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:logo'), revokeObjectURL: vi.fn() }),
+    )
+    renderSetup()
+    await screen.findByText(/Schritt 5 von 5/)
+    expect(screen.getByText('Kein Logo hinterlegt.')).toBeTruthy()
+    expect(screen.queryByLabelText('Unterschrift hochladen')).toBeNull()
+    const file = new File([new Uint8Array(8)], 'logo.png', { type: 'image/png' })
+    fireEvent.change(screen.getByLabelText('Logo hochladen'), { target: { files: [file] } })
+    expect(await screen.findByText('Logo gespeichert.')).toBeTruthy()
+    expect(await screen.findByRole('img', { name: 'Vorschau des Logos' })).toBeTruthy()
+    expect(screen.getByText(/Schritt 5 von 5/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Einrichtung abschließen' }))
+    expect(await screen.findByText('Firmenseite')).toBeTruthy()
+    expect(client().PUT).toHaveBeenCalledWith('/api/v1/company', expect.anything())
+    vi.unstubAllGlobals()
+  })
+
   it('returns to the start page without master data access after completing', async () => {
     state.permissions = ['settings.manage']
     state.client = fakeClient({

@@ -116,7 +116,8 @@ function SetupWizard() {
     })
   }
 
-  // Remount the step after every save so its draft starts from the stored version.
+  // Remount the step after every save so its draft starts from the stored version. The summary has no inputs; it
+  // stays mounted when its logo upload stores a new version.
   const key = `${current}-${data?.version ?? 0}`
   const stepName = SETUP_STEPS[current] ?? 'company'
 
@@ -135,7 +136,14 @@ function SetupWizard() {
       )}
       {stepName === 'import' && <ImportStep onBack={back} onNext={next} />}
       {stepName === 'summary' && data !== null && (
-        <SummaryStep key={key} company={data} onSaved={finished} onBack={back} onEdit={goTo} />
+        <SummaryStep
+          key={current}
+          company={data}
+          onSaved={finished}
+          onBack={back}
+          onEdit={goTo}
+          onImageChanged={stored}
+        />
       )}
       <p className="setup-later">
         <Link to="/" onClick={deferSetup}>

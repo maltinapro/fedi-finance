@@ -16,6 +16,7 @@ import {
   TaxIdFields,
   TaxProfileFields,
 } from '../masterdata/companyFields.tsx'
+import { CompanyImagesCard } from '../masterdata/CompanyImagesCard.tsx'
 import { PdfcraftImportCard } from '../masterdata/PdfcraftImportCard.tsx'
 import { needsRegister, SETUP_STEPS, type SetupStep } from './setupState.ts'
 import { StepForm } from './StepForm.tsx'
@@ -161,9 +162,11 @@ export function ImportStep({ onBack, onNext }: { onBack: () => void; onNext: () 
 interface SummaryProps extends StepProps {
   company: Company
   onEdit: (step: number) => void
+  /** A logo upload or removal stored a new company version. */
+  onImageChanged: (company: Company) => void
 }
 
-export function SummaryStep({ company, onSaved, onBack, onEdit }: SummaryProps) {
+export function SummaryStep({ company, onSaved, onBack, onEdit, onImageChanged }: SummaryProps) {
   const { t } = useI18n()
   const notSet = t('setup.summary.notSet')
   const text = (value: string | null | undefined) => (value ? value : notSet)
@@ -257,6 +260,7 @@ export function SummaryStep({ company, onSaved, onBack, onEdit }: SummaryProps) 
                 : t('setup.summary.banksNone'),
             ],
           ])}
+          <CompanyImagesCard company={company} kinds={['logo']} onChanged={onImageChanged} />
         </>
       )}
     </StepForm>

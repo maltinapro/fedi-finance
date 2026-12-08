@@ -15,11 +15,11 @@ Instanzen finden sich über die Domain, tauschen Stammdaten aus und übermitteln
 ## Issues
 - [ ] **E05-01 Spike & Entscheidung Bibliothek** – `activitypub_federation` (Rust) vs. Eigenbau, HTTP-Signatures-Standard. AK: ADR.
 - [ ] **E05-02 Vokabular-Spezifikation** – JSON-LD-Context, `ff:Company`, `ff:Invoice`, Status-Objekte, Versionierung; früh als offene Spezifikation veröffentlichen (Domain: decisions.md Nr. 9), damit Dritte (ERP-Hersteller, andere Open-Source-Buchhaltungen) andocken können ([market.md](../market.md#6-positionierungsvorschlag)). AK: Spezifikation in `docs/` + JSON-Schema, öffentlich abrufbar unter der Context-URL.
-- [ ] **E05-03 Discovery** – WebFinger, NodeInfo, Actor-Dokument, Caching. AK: Interop-Test zwischen zwei Instanzen.
+- [ ] **E05-03 Discovery** – WebFinger, NodeInfo, Actor-Dokument (Unternehmensdaten nur in der öffentlichen Sicht `CompanyData::shared_with`, E04-06), Caching. AK: Interop-Test zwischen zwei Instanzen.
 - [ ] **E05-04 Schlüsselverwaltung** – Schlüsselpaar je Instanz, Rotation, sichere Ablage. AK: Rotation getestet.
 - [ ] **E05-05 Inbox/Outbox & Signaturen** – Signieren, Verifizieren, Replay-Schutz, Digest-Header. AK: Negativtests.
 - [ ] **E05-06 Partner-Handshake** – Anfrage/Annahme/Ablehnung/Entfernen, Benachrichtigung im UI über E04-14. AK: Zustandsautomat getestet.
-- [ ] **E05-07 Stammdaten-Synchronisation** – Initialer Abruf, Updates per Activity (`Update`), Konfliktregeln. AK: Änderungen kommen an.
+- [ ] **E05-07 Stammdaten-Synchronisation** – Initialer Abruf, Updates per Activity (`Update`), Konfliktregeln; an verknüpfte Partner geht nur die Partner-Sicht (`CompanyData::shared_with`, E04-06). AK: Änderungen kommen an.
 - [ ] **E05-08 Belegzustellung** – `ff:Invoice` senden/empfangen inkl. PDF/XML-Anhang, Prüfsummen, Statusrückmeldungen. AK: Eingangsrechnung entsteht als Entwurf beim Empfänger. Implementierung hinter einer Transport-Schnittstelle (`DocumentTransport`, siehe E18-02), damit weitere Kanäle (Peppol) ergänzt werden können.
 - [ ] **E05-09 Zustellqueue & Zuverlässigkeit** – Retry/Backoff, Idempotenz, Dead-Letter, Monitoring. AK: Ausfalltest.
 - [ ] **E05-10 Sicherheit** – SSRF-Schutz, Rate-Limits, Blocklist, Größenlimits, Domain-Verifikation. AK: Security-Tests.

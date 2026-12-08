@@ -36,6 +36,14 @@ Konfiguration des Backends (Umgebungsvariablen, vom Helm-Chart gesetzt; Werte un
 | Zugangsdaten `data` / `archive` | je Bucket ein eigenes Secret mit `AWS_ACCESS_KEY_ID` und `AWS_SECRET_ACCESS_KEY`; als Env oder Datei gemountet, nie im Image oder im Repo |
 | `S3_ARCHIVE_OBJECT_LOCK_MODE` | `COMPLIANCE` (Produktion) oder `GOVERNANCE` (Dev/Test) |
 
+Umgesetzt (E04-01) ist bisher nur der Bucket `data` für Logo und Unterschrift: `FEDIFINANCE_S3_ENDPOINT`,
+`FEDIFINANCE_S3_REGION` (Standard `us-east-1`), `FEDIFINANCE_S3_FORCE_PATH_STYLE` (Standard `true`),
+`FEDIFINANCE_S3_DATA_BUCKET`, `FEDIFINANCE_S3_DATA_ACCESS_KEY_ID`, `FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY` (oder `…_FILE`);
+das Chart bildet die Secret-Schlüssel `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` darauf ab. Ohne Endpoint startet das
+Backend ohne Dateiablage (Uploads antworten 503). Die Signatur (AWS SigV4) ist im Backend selbst mit `ring` umgesetzt
+(`api/src/storage.rs`), ohne weiteren S3-Client ([decisions.md](decisions.md)); Archiv-Bucket, Startup-Prüfung und
+`ArchiveStore` folgen mit E08-01.
+
 Chart-Werte (E12-04): `s3.endpoint`, `s3.region`, `s3.forcePathStyle`, `s3.data.{bucket,existingSecret}`,
 `s3.archive.{bucket,existingSecret,objectLockMode}`. Das Chart verwendet immer `existingSecret`/ConfigMap-Verweise; wie diese
 entstehen (Operator, External Secrets, Handarbeit in Dev), ist dem Chart egal.
@@ -55,12 +63,13 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
 | `previews/` | PDF-Vorschauen und Entwürfe aus PDFCraft (nicht GoBD-relevant, [pdfcraft.md](pdfcraft.md)) | 7 Tage |
 | `exports/` | Kundenexporte (E13-04), Download per zeitlich begrenztem Link | 7 Tage |
 | `tmp/` | Zwischenergebnisse (z. B. OCR, Import) | 1 Tag |
+| `branding/` | Logo und Unterschriftsbild des Unternehmens (`branding/logo/<sha256>`, `branding/signature/<sha256>`, E04-01); jede Stammdatenversion verweist per SHA-256 auf ihr Bild | unbegrenzt; alte Bilder bleiben für ältere Versionen erhalten |
 | `ai/` | Quelldokumente/Anhänge für die KI-Indexierung, wenn nicht aus dem Archiv gelesen, sowie Mandanten-Adapter (E14, E16) | solange nötig, mandantenbezogen löschbar |
 
-- Alles hier ist **ersetzbar oder reproduzierbar** und unterliegt nicht der Aufbewahrungspflicht; Löschwünsche (DSGVO) lassen sich sofort umsetzen.
+- Alles hier außer `branding/` ist **ersetzbar oder reproduzierbar** und unterliegt nicht der Aufbewahrungspflicht; Löschwünsche (DSGVO) lassen sich sofort umsetzen.
 - **Übergang zum Archiv:** Ein hochgeladener Beleg wird nach bestandener Prüfung unverändert (gleicher SHA-256) in den Archiv-Bucket geschrieben, anschließend wird die Quarantäne-Kopie gelöscht. Eingangsbelege müssen zeitnah archiviert werden (GoBD): Bis dahin gilt der `uploads/`-Stand als nicht archiviert; Fristen und Alarm bei zu langer Verweildauer in E08-02.
 - Lifecycle-Regeln und Lösch-Rechte (kein Object Lock) sind der Grund für die Trennung: Im Archiv-Bucket lassen sich keine temporären Daten ablegen, ohne sie unlöschbar zu machen.
-- Backup: nur `uploads/` (noch nicht archivierte Originale) wird offsite gesichert, der Rest ist flüchtig ([Abschnitt 8](#8-offsite-backup-und-archiv-replikat)).
+- Backup: nur `uploads/` (noch nicht archivierte Originale) und `branding/` (Stammdaten) werden offsite gesichert, der Rest ist flüchtig ([Abschnitt 8](#8-offsite-backup-und-archiv-replikat)).
 
 ## 4. Bucket `archive` (Object Lock)
 
@@ -186,7 +195,7 @@ Details (Velero, Barman, Rhythmen, Aufbewahrung, RPO/RTO) stehen in [operations.
 - **Wer sichert was:** Jeder Dienst sichert seine Daten selbst offsite: PostgreSQL per Barman (WAL + Basis-Backup), das Archiv per Archiv-Replikator. **Velero** sichert nur Kubernetes-Objekte (Manifeste, CRs, Secrets). Es gibt keine CSI-Snapshots, und das Velero-Dateibackup unterstützt nach unserem Kenntnisstand hostPath-artige lokale Volumes nicht; die verbleibenden PVCs (Valkey, Modell-Cache) sind reproduzierbar und werden nicht gesichert. Der Cluster-Zustand (etcd) wird per k3s-Snapshot in den Bucket `cluster` geschrieben.
 - **Ziel (Entscheidung):** S3 mit Object Lock und Versioning. Referenz: eigener SeaweedFS-Server (OSS, Object Lock getestet, siehe oben) an einem zweiten Standort, mit eigener Redundanz (mindestens gespiegelte Platten bzw. zwei Server), damit nicht eine einzelne SSD das Backup verliert; gleichwertig ein EU-S3-Dienst eines anderen Anbieters mit nachgewiesenem Object Lock. Garage unterstützt nach unserem Kenntnisstand kein Object Lock und scheidet aus; MinIO scheidet aus (AGPL, keine Community-Images mehr).
 - **Archiv-Replikat:** Der Archiv-Replikator (CronJob des Backends) kopiert jedes Archivobjekt in den Offsite-Bucket des Mandanten, übernimmt Retention-Modus und -Datum, prüft den SHA-256 und meldet Rückstand als Metrik. Die SeaweedFS-eigene Cluster-Replikation (`filer.sync`/`filer.backup`) wird bewusst nicht verwendet: Sie repliziert auch Fehler und Löschmarker, und die Retention-Semantik wäre nicht geprüft. Der Replikator-User darf nur schreiben.
-- **Bucket `data`:** Der Replikator sichert nur das Präfix `uploads/` (noch nicht archivierte Originale) in einen nicht gesperrten, versionierten Offsite-Bucket; `previews/`, `exports/`, `tmp/` sind reproduzierbar und werden nicht gesichert.
+- **Bucket `data`:** Der Replikator sichert nur die Präfixe `uploads/` (noch nicht archivierte Originale) und `branding/` (Logo, Unterschrift) in einen nicht gesperrten, versionierten Offsite-Bucket; `previews/`, `exports/`, `tmp/` sind reproduzierbar und werden nicht gesichert.
 - **Wiederherstellung des Archivs** erfolgt aus dem Offsite-Bucket in einen neuen Archiv-Bucket mit Object Lock; Retention-Daten werden beim Zurückspielen erneut gesetzt (E13-06).
 - Restore-Tests laufen regelmäßig automatisiert (E13-07), einschließlich Hash-Prüfung der Archivobjekte.
 
