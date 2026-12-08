@@ -132,13 +132,14 @@ Helm-Chart folgt mit E12.
 
 ### Umstieg auf `@maltinapro/pdfcraft-design`
 
-GitHub Packages verlangt auch zum Lesen einen Token. Voraussetzungen (einmalig, außerhalb des Codes):
+Die Pakete sind öffentlich sichtbar, aber die npm-Registry von GitHub (`npm.pkg.github.com`) verlangt auch für
+öffentliche Pakete zum Installieren einen Token (ohne Token: HTTP 401, `authentication token not provided`). Der Token
+braucht für öffentliche Pakete keine Freigabe pro Repository. Voraussetzungen (einmalig, außerhalb des Codes):
 
 1. Personal Access Token (classic) mit nur `read:packages`, möglichst für ein Dienstkonto (fine-grained Tokens
    unterstützen GitHub Packages nicht).
-2. CI: In PDFCraft unter *Package settings → Manage Actions access* dem Repository `fedi-finance` Leserecht geben;
-   dann genügt `GITHUB_TOKEN` mit `permissions: packages: read`. Alternativ den Token als Repository-Secret
-   (z. B. `NPM_READ_PACKAGES_TOKEN`) hinterlegen.
+2. CI: Da die Pakete öffentlich sind, genügt der eingebaute `GITHUB_TOKEN` mit `permissions: packages: read`; eine
+   Freigabe unter *Package settings → Manage Actions access* ist nur bei privaten Paketen nötig.
 3. Renovate: Token als Secret mit `hostRules` (`matchHost: npm.pkg.github.com`, `hostType: npm`) hinterlegen, nie im
    Repository.
 
