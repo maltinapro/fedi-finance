@@ -26,9 +26,9 @@ gemeinsamen Paket mit.
 | --- | --- |
 | `src/design/` | Design-System, Kopie aus PDFCraft (Herkunft: `src/design/UPSTREAM.md`); von Prettier ausgenommen |
 | `src/components/` | Shell (obere Leiste mit Mandantenlogo, Navigation, Benachrichtigungsglocke, Überlaufmenü mit Mandantenname), Theme-Provider, FediFinance-Icons |
-| `src/ui/` | Formular- und Tabellenbausteine: `TextField`, `TextAreaField`, `SelectField`, `CheckboxField`, `FileField`, `MoneyField`, `ErrorSummary`, `DataTable`, `Pagination`, `Tabs`, `StatusChip` |
+| `src/ui/` | Formular- und Tabellenbausteine: `TextField`, `TextAreaField`, `SelectField`, `CheckboxField`, `FileField`, `MoneyField`, `BlobImage`, `ErrorSummary`, `DataTable`, `Pagination`, `Tabs`, `StatusChip` |
 | `src/auth/` | OIDC-Client, `AuthProvider`, Callback, Guards, Rechte (`permissions.ts` spiegelt `fedifinance_domain::auth`) |
-| `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, Stammdaten-Aufrufe und Mandant (`masterdata.ts`), Logo/Unterschrift und `useObjectUrl` (`images.ts`), Importe/CSV-Export (`imports.ts`), USt-IdNr.-Prüfung (`vat.ts`), Benachrichtigungen (`notifications.ts`), generierte Typen |
+| `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, Stammdaten-Aufrufe und Mandant (`masterdata.ts`), Logo/Unterschrift (`images.ts`), Importe/CSV-Export (`imports.ts`), USt-IdNr.-Prüfung (`vat.ts`), Benachrichtigungen (`notifications.ts`), generierte Typen |
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
 | `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
@@ -142,7 +142,7 @@ mit `settings.manage`. Weitere Bereiche:
   (serverseitig verwaltet), der Entwurf sendet sie deshalb nicht.
 
 **Bilder mit Token:** Ein `<img>` kann kein Bearer-Token senden. Logo und Unterschrift werden deshalb mit dem API-Client
-als Blob geladen (`parseAs: 'blob'`) und über eine Object-URL angezeigt (`useObjectUrl`, gibt die URL bei Wechsel und
+als Blob geladen (`parseAs: 'blob'`) und über eine Object-URL angezeigt (`src/ui/BlobImage.tsx`, gibt die URL bei Wechsel und
 Unmount wieder frei). Das Logo kommt von `GET /api/v1/tenant/logo?v=<sha256>`, die Unterschrift von
 `GET /api/v1/company/signature`.
 

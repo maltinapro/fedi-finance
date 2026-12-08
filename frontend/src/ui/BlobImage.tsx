@@ -6,8 +6,9 @@ import { useEffect, useRef, type ImgHTMLAttributes } from 'react'
  */
 export function BlobImage({
   blob,
+  alt,
   ...props
-}: { blob: Blob } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'>) {
+}: { blob: Blob; alt: string } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt'>) {
   const ref = useRef<HTMLImageElement>(null)
   useEffect(() => {
     const img = ref.current
@@ -18,5 +19,5 @@ export function BlobImage({
       URL.revokeObjectURL(url)
     }
   }, [blob])
-  return <img ref={ref} {...props} />
+  return <img ref={ref} alt={alt} {...props} />
 }

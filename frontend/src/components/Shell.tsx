@@ -44,7 +44,12 @@ function Brand({ logoUrl, tenantName }: { logoUrl: string | null; tenantName: st
   if (blob && blob !== broken)
     return (
       <NavLink to="/" className="shell-brand" aria-label={tenantName ?? t('app.name')}>
-        <BlobImage className="shell-tenant-logo" blob={blob} alt="" onError={() => setBroken(blob)} />
+        <BlobImage
+          className="shell-tenant-logo"
+          blob={blob}
+          alt=""
+          onError={() => setBroken(blob)}
+        />
       </NavLink>
     )
   return (
