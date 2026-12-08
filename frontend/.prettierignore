@@ -1,3 +1,5 @@
 dist
 node_modules
 package-lock.json
+# Copy of the PDFCraft design system, kept byte-comparable with upstream (see UPSTREAM.md)
+src/design
