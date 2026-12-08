@@ -34,12 +34,19 @@ export interface MoreEntry {
   key: string
   label: MessageKey
   permissions: Permission[]
+  /** Route of the page; entries without one are announced as "coming soon". */
+  path?: string
 }
 
-/** Entries of the "More" page; they link to modules that follow in later epics. */
+/** Entries of the "More" page; entries without a `path` belong to modules that follow in later epics. */
 export const MORE_ENTRIES: readonly MoreEntry[] = [
   { key: 'users', label: 'more.users', permissions: ['users.manage'] },
-  { key: 'company', label: 'more.company', permissions: ['settings.manage'] },
+  {
+    key: 'company',
+    label: 'more.company',
+    permissions: ['masterdata.read'],
+    path: '/more/company',
+  },
   { key: 'export', label: 'more.export', permissions: ['exports.create'] },
 ]
 

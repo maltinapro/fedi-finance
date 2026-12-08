@@ -10,8 +10,10 @@ import { Shell } from './components/Shell.tsx'
 import { ThemeProvider } from './components/ThemeProvider.tsx'
 import type { AppConfig } from './config.ts'
 import { I18nProvider } from './i18n/I18nProvider.tsx'
+import { Company } from './pages/Company.tsx'
 import { Home } from './pages/Home.tsx'
 import { More } from './pages/More.tsx'
+import { Partners } from './pages/Partners.tsx'
 import { Placeholder } from './pages/Placeholder.tsx'
 import { NotFound, SignedOut } from './pages/Status.tsx'
 
@@ -45,18 +47,7 @@ export function AppRoutes() {
             />
           }
         />
-        <Route
-          path="partners"
-          element={
-            <Placeholder
-              permissions={['masterdata.read']}
-              icon="customers"
-              title="partners.title"
-              emptyTitle="partners.empty"
-              emptyText="partners.emptyText"
-            />
-          }
-        />
+        <Route path="partners" element={<Partners />} />
         <Route
           path="accounting"
           element={
@@ -70,6 +61,7 @@ export function AppRoutes() {
           }
         />
         <Route path="more" element={<More />} />
+        <Route path="more/company" element={<Company />} />
         {Catalog && (
           <Route
             path="dev/catalog"

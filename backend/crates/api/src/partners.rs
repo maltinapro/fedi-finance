@@ -141,7 +141,7 @@ pub struct AsOfParams {
     pub as_of: Option<String>,
 }
 
-fn validate(mut data: PartnerData) -> Result<PartnerData, ApiError> {
+pub(crate) fn validate(mut data: PartnerData) -> Result<PartnerData, ApiError> {
     let mut check = Check::default();
     if !data.customer && !data.supplier {
         check.error(
@@ -189,7 +189,7 @@ fn validate(mut data: PartnerData) -> Result<PartnerData, ApiError> {
     Ok(data)
 }
 
-fn snapshot(data: &PartnerData) -> Result<Snapshot, ApiError> {
+pub(crate) fn snapshot(data: &PartnerData) -> Result<Snapshot, ApiError> {
     let contacts = data.contacts.iter().map(|contact| contact.name.as_str());
     let parts = [
         Some(data.name.as_str()),

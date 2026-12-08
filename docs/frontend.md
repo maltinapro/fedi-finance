@@ -25,12 +25,13 @@ gemeinsamen Paket mit.
 | Pfad | Inhalt |
 | --- | --- |
 | `src/design/` | Design-System, Kopie aus PDFCraft (Herkunft: `src/design/UPSTREAM.md`); von Prettier ausgenommen |
-| `src/components/` | Shell (obere Leiste, Navigation, Überlaufmenü), Theme-Provider, FediFinance-Icons |
-| `src/ui/` | Formular- und Tabellenbausteine: `TextField`, `MoneyField`, `ErrorSummary`, `DataTable`, `StatusChip` |
+| `src/components/` | Shell (obere Leiste, Navigation, Benachrichtigungsglocke, Überlaufmenü mit Mandantenname), Theme-Provider, FediFinance-Icons |
+| `src/ui/` | Formular- und Tabellenbausteine: `TextField`, `TextAreaField`, `SelectField`, `CheckboxField`, `FileField`, `MoneyField`, `ErrorSummary`, `DataTable`, `Pagination`, `Tabs`, `StatusChip` |
 | `src/auth/` | OIDC-Client, `AuthProvider`, Callback, Guards, Rechte (`permissions.ts` spiegelt `fedifinance_domain::auth`) |
-| `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, generierte Typen |
+| `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, Stammdaten-Aufrufe und Mandantenname (`masterdata.ts`), Importe/CSV-Export (`imports.ts`), USt-IdNr.-Prüfung (`vat.ts`), Benachrichtigungen (`notifications.ts`), generierte Typen |
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
-| `src/pages/` | Seiten; `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
+| `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
+| `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `ArticleForm`, `CompanyForm`, `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
 
@@ -69,12 +70,76 @@ gemountete Datei (z. B. aus einer ConfigMap) ersetzt. Fehlt sie im Entwicklungsm
 | --- | --- |
 | Start | immer |
 | Belege | `documents.read` |
-| Partner | `masterdata.read` |
+| Partner (Stammdaten: Kunden, Lieferanten, Artikel) | `masterdata.read` |
 | Buchhaltung | `bookings.read` oder `reports.read` |
-| Mehr | immer; Einträge Benutzer & Rollen (`users.manage`), Unternehmen (`settings.manage`), Export (`exports.create`) |
+| Mehr | immer; Einträge Benutzer & Rollen (`users.manage`), Unternehmen & Erscheinungsbild (`masterdata.read`, Route `/more/company`), Export (`exports.create`) |
 
 Eine Seite ohne Recht zeigt „Kein Zugriff". Neue Ziele: in `src/nav.ts` eintragen, Route in `src/App.tsx`, Texte in
 beiden Sprachen in `src/i18n/messages.ts`.
+
+## Stammdaten (E04-12, E04-13)
+
+**`/partners`** zeigt die Tabs *Kunden*, *Lieferanten* und *Artikel* (`src/ui/Tabs.tsx`, WAI-ARIA-Tabs; der Tab steht im
+Query-Parameter `?tab=customers|suppliers|articles`). Jeder Tab ist eine `MasterdataTab`-Liste:
+
+- Suche, Seitenwahl und „Archivierte anzeigen" laufen serverseitig (`search`, `page`, `per_page` = 25, `kind`,
+  `include_archived`); die Suche wird 300 ms entprellt.
+- Aktionen je Zeile: *Bearbeiten* bzw. *Ansehen*, *Verlauf* (`GET …/{id}/history`: Versionen mit `valid_from`/`valid_to`
+  und `changed_by`, neueste zuerst) und *Archivieren*/*Wiederherstellen* (`PUT` mit den vollständigen Daten und
+  `archived` true/false). Formular und Verlauf ersetzen die Liste in der Seite (kein Dialog).
+- Schreiben (Anlegen, Bearbeiten, Archivieren) nur mit `masterdata.write`; ohne dieses Recht sind die Formulare
+  schreibgeschützt (`<fieldset disabled>` plus Hinweis).
+- Feldfehler des Servers (`422`, `errors[].field`, z. B. `contacts[0].email`) erscheinen am Feld und in der
+  Fehlerzusammenfassung; die Eingabefelder tragen den API-Feldpfad als `name`. Pfade werden in `formSupport.ts` in
+  Beschriftungen übersetzt („Ansprechpartner 1: E-Mail").
+- Beträge (Nettopreis, Steuersatz) bleiben Dezimal-Strings; Nachkommastellen aus der API gehen beim Bearbeiten nicht
+  verloren (`MoneyField` mit `fractionDigits`).
+- **CSV-Import/-Export (E04-08)**, nur in den Tabs Kunden/Lieferanten: *CSV importieren* (mit `masterdata.write`) ersetzt
+  die Liste durch eine Karte mit Dateiwahl; `POST /api/v1/partners/import` läuft zuerst mit `dry_run=true`. Die Vorschau
+  zeigt Zähler, ignorierte Spalten und je Zeile Status (angelegt/Duplikat/Fehler), Feldfehler und Duplikatsgrund
+  (inkl. Verweis auf die erste Zeile); *Import durchführen* wiederholt den Aufruf mit `dry_run=false` und ist
+  deaktiviert, wenn nichts angelegt würde. Die Vorschau verfällt bei neuer Dateiwahl. *CSV exportieren* lädt
+  `GET /api/v1/partners/export` mit dem Bearer-Token über den API-Client (`parseAs: 'blob'`) und speichert die Datei
+  per Object-URL (`saveBlob`); für alle mit `masterdata.read`.
+- **USt-IdNr. prüfen (E04-07)** im Partnerformular (Karte „USt-IdNr. prüfen"): Mit `masterdata.write` sendet *Prüfen*
+  `POST /api/v1/vat-checks` mit der getippten Nummer und, bei gespeichertem Partner, dessen `partner_id`. Das Ergebnis
+  (gültig/ungültig/nicht bestätigt) zeigt Format, Prüfziffer und VIES-Status; bei gespeichertem Partner listet die Karte
+  die früheren Prüfungen (`GET /api/v1/vat-checks?partner_id=`, auch für reine Leser). Eine ungültige Prüfung erzeugt
+  serverseitig eine Benachrichtigung (die Abfrage der Glocke wird neu geladen).
+- **Einzelner Partner:** `/partners?partner=<id>` öffnet den Partner (`GET /api/v1/partners/{id}`) statt der Tabs, z. B.
+  aus einer Benachrichtigung; Speichern/Abbrechen kehrt zu den Tabs zurück.
+
+**`/more/company`** („Mehr → Unternehmen & Erscheinungsbild") bearbeitet `GET/PUT /api/v1/company`: Stammdaten,
+Anschrift, Kontakt, Steuer und Register, Geschäftsführung, Bankverbindungen, Geschäftsjahr/Währung und das
+Erscheinungsbild der Belege, dazu der Änderungsverlauf. Solange das Unternehmen nicht eingerichtet ist (API: `404`),
+zeigt die Seite ein leeres Formular mit Vorgaben (Land `DE`, Währung `EUR`). Lesen mit `masterdata.read`, Speichern nur
+mit `settings.manage`. Weitere Bereiche:
+
+- **Steuerprofil (E04-02):** Besteuerung (Regelbesteuerung/Kleinunternehmer), Kontenrahmen (SKR03/SKR04), Voranmeldungszeitraum
+  (nur bei Regelbesteuerung; bei Kleinunternehmern wird `vat_period` als `null` gesendet) und „Einrichtung abgeschlossen".
+  Darunter stehen die vom Server abgeleiteten `features` (Buchführungsart, USt-Ausweis, Kleinunternehmerhinweis,
+  Registerangaben) schreibgeschützt. Solange das Unternehmen fehlt oder `onboarding_completed` falsch ist, zeigt die
+  Seite eine Karte „Einrichtung" mit den vier Schritten.
+- **Sichtbarkeit für Partner (E04-06):** je Feld von `FieldVisibility` (Anschrift, E-Mail, Telefon, Website, USt-IdNr.,
+  Steuernummer, Register, Geschäftsführung, Bankverbindungen) eine Auswahl privat/Partner/öffentlich. Der Entwurf
+  (`companyDraft.ts`) übernimmt `tax` und `visibility` verlustfrei, sodass Speichern sie nicht zurücksetzt.
+- **PDFCraft-Backup importieren (E04-11, nur mit `masterdata.write`):** Dateiwahl (`.json`), das JSON wird im Browser
+  gelesen und als `backup` an `POST /api/v1/import/pdfcraft` gesendet – zuerst mit `dry_run=true`. Der Bericht zeigt das
+  Ergebnis für das Unternehmen, je Partner/Artikel Zähler sowie Duplikate und Fehler (angelegte Zeilen werden nur
+  gezählt) und die nicht importierten Teile (Belege, Archiv, Bilder). Mit dem Kontrollkästchen „Unternehmen
+  überschreiben" (`overwrite_company`) und *Import durchführen* wird mit `dry_run=false` wiederholt; danach werden
+  Unternehmen, Mandant, Partner und Artikel neu geladen.
+
+**Mandantenname:** Die Shell liest `GET /api/v1/tenant` und zeigt `display_name` im Überlaufmenü (Beschriftung
+„Mandant"); ohne Namen (Unternehmen noch nicht eingerichtet) steht dort der Produktname *FediFinance*. Nach dem
+Speichern des Unternehmens wird die Abfrage neu geladen.
+
+**Benachrichtigungen (E04-14):** Die Glocke in der oberen Leiste (`NotificationBell`, vor dem Überlaufmenü) zeigt die
+Zahl ungelesener Einträge aus `GET /api/v1/notifications` (Abfrage alle 60 s und beim Fokus des Fensters). Das Panel
+(Escape oder Klick außerhalb schließt es) listet die neuesten 20 Einträge; der Text kommt je `kind` aus dem
+i18n-Katalog (`notification.kind.<kind>`), unbekannte Arten fallen auf den englischen `title` zurück. Ein Klick markiert
+den Eintrag als gelesen (`POST /api/v1/notifications/{id}/read`) und führt bei `entity_type` `partner` zu
+`/partners?partner=<id>`; *Alle als gelesen markieren* ruft `POST /api/v1/notifications/read-all` auf.
 
 ## Entwicklung
 
@@ -94,7 +159,7 @@ Playwright (Chromium) testet gegen die echte Dev-Umgebung. Voraussetzung: `make 
 laufen (Keycloak :8081, API :8080); der Vite-Dev-Server wird bei Bedarf von Playwright gestartet. Dann in `frontend/`:
 
 - `npx playwright install chromium` (einmalig), `npm run e2e` – Login-Smoke-Test (`e2e/smoke.e2e.ts`) und Layout-Test
-  (`e2e/layout.e2e.ts`: kein Überlauf und keine umbrechende Kopfzeile bei 320–1440 px). Das Setup meldet `owner` einmal
+  (`e2e/layout.e2e.ts`: kein Überlauf und keine umbrechende Kopfzeile bei 320–1440 px) und die Stammdaten-Seiten (`e2e/masterdata.e2e.ts`). Das Setup meldet `owner` einmal
   an (`e2e/global-setup.ts`, Zustand in `.auth/`) und prüft vorab, ob Keycloak und API erreichbar sind.
 - `npm run screenshots` – Matrix 320/390/768/1440 px × DE/EN × Hell/Dunkel × alle Seiten nach
   `screenshots/<sprache>-<theme>-<breite>/<seite>.png` (nicht eingecheckt). Bei UI-Änderungen ansehen.
@@ -125,9 +190,9 @@ Helm-Chart folgt mit E12.
 
 ## Offen
 
-- Mandantenname/-logo und Benachrichtigungs-Badge in der oberen Leiste: es gibt noch keine Datenquelle. Der Mandantenkontext
-  (E04-13) und die Benachrichtigungen (E04-14) sind in [E04](epics/E04-stammdaten-partner.md) eingeplant; bis dahin
-  bleibt das Produktlogo stehen.
+- Mandantenlogo in der oberen Leiste: braucht den S3-Dateispeicher (siehe [E04](epics/E04-stammdaten-partner.md)); bis
+  dahin bleibt das Produktlogo stehen. Der Mandantenname steht schon im Überlaufmenü (siehe Stammdaten), die
+  Benachrichtigungsglocke ebenfalls.
 - Umstieg auf das Paket `@maltinapro/pdfcraft-design` statt der Kopie (E03-10), siehe unten.
 
 ### Umstieg auf `@maltinapro/pdfcraft-design`

@@ -64,6 +64,7 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_AUTH_ADMIN_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend` (Client Credentials) für die Benutzerverwaltung; ohne Angabe antworten `/api/v1/users` mit 503 |
 | `FEDIFINANCE_AI_GATEWAY_URL` | – | Basis-URL des AI-Gateways (E14); braucht `FEDIFINANCE_AUTH_ISSUER` |
 | `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |
+| `FEDIFINANCE_VIES_URL` | – (Abfrage aus) | VIES-REST-Endpunkt `…/rest-api/check-vat-number` für die USt-IdNr.-Prüfung (E04-07), z. B. `https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number` |
 | `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
 | `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |
@@ -153,6 +154,39 @@ Unternehmen, Geschäftspartner und Artikel ([E04](epics/E04-stammdaten-partner.m
 Ungültige Eingaben ergeben 422 mit allen Feldfehlern (z. B. `bank_accounts[0].iban`); Texte werden getrimmt, leere
 optionale Texte entfallen, IBAN/BIC/Land/Währung werden normalisiert.
 
+**Steuerprofil und Sichtbarkeit (E04-02, E04-06):** Das Unternehmen trägt `tax` (`tax_mode` `regular`/`small_business`,
+`chart_of_accounts` `skr03`/`skr04`, `vat_period` nur für Regelbesteuerer, `onboarding_completed`) und `visibility`
+(je Feld `private`/`partner`/`public`, Standard überall `private`; die Föderation, E05, liest und erzwingt das). Die
+Antwort enthält zusätzlich `features` (abgeleitet aus Rechtsform und Steuerprofil, nur lesend): `bookkeeping`
+(`double_entry` für OHG/KG/UG/GmbH, sonst `cash_basis` mit optionaler doppelter Buchführung), `charges_vat`,
+`small_business_note`, `register_details`. Die Regeln sind nach bestem Wissen umgesetzt und von einer Steuerberatung zu
+prüfen.
+
+**Import/Export (E04-08, E04-11):**
+
+| Endpunkt | Berechtigung | Inhalt |
+| --- | --- | --- |
+| `POST /api/v1/partners/import` `{csv, dry_run}` | `masterdata.write` | CSV-Import von Partnern; Trennzeichen (`;`, `,`, Tab) wird erkannt, deutsche und englische Spaltennamen; Antwort = Bericht je Zeile (`created`/`duplicate`/`error`, Zeile, Feldfehler, Grund des Duplikats). `dry_run` schreibt nichts. Duplikate: gleiche USt-IdNr., gleiche Nummer oder gleicher Name + PLZ + Ort – gegen Bestand und frühere Zeilen derselben Datei. Zeilen mit Fehlern werden übersprungen, die übrigen importiert. Limit 4 MiB, 5000 Zeilen |
+| `GET /api/v1/partners/export` | `masterdata.read` | aktuelle (nicht archivierte) Partner als CSV (UTF-8 mit BOM, `;`), wieder importierbar; Zellen, die mit `=`, `+`, `-`, `@` beginnen, werden gegen Formel-Injektion mit `'` entschärft (beim Import rückgängig gemacht) |
+| `POST /api/v1/import/pdfcraft` `{backup, dry_run, overwrite_company}` | `masterdata.write` (Unternehmen zusätzlich `settings.manage`) | PDFCraft-Sicherung (`backupVersion` 1 und 2, [pdfcraft.md](pdfcraft.md#5-datenmodell-abgleich)): Absender → Unternehmen, Kunden → Partner, Artikel → Artikelstamm. Vorschau mit Duplikaterkennung (`dry_run`); ein vorhandenes Unternehmen wird nur mit `overwrite_company` ersetzt; Belege, Archiv und Bilder werden gezählt, aber nicht übernommen (`not_imported`). Limit 32 MiB |
+
+Die größeren Body-Limits gelten nur für diese Routen (`DefaultBodyLimit` je Route), die globale Grenze bleibt klein.
+Das Audit-Log erhält `import.partners_csv`/`import.pdfcraft` nur mit Zählern.
+
+**USt-IdNr.-Prüfung (E04-07):** `POST /api/v1/vat-checks` (`masterdata.write`) prüft Format, bei deutschen Nummern die
+Prüfziffer (ISO 7064, MOD 11,10) und – wenn `FEDIFINANCE_VIES_URL` gesetzt ist und `use_vies` nicht `false` – VIES.
+Ergebnis `valid` (VIES bestätigt), `invalid` (Format, Prüfziffer oder VIES widerlegen) oder `unconfirmed` (plausibel,
+aber nicht bestätigt, z. B. VIES nicht erreichbar). Jede Prüfung steht in `vat_checks` (Nummer, Partner, Zeitpunkt,
+Prüfer, Ergebnis); `GET /api/v1/vat-checks?vat_id=…|partner_id=…` (`masterdata.read`) liefert das Protokoll. Ein
+ungültiges Ergebnis zu einem Partner erzeugt eine Benachrichtigung.
+
+**Benachrichtigungen (E04-14):** Tabellen `notifications` und `notification_reads` (Lesestatus je Benutzer).
+`GET /api/v1/notifications` (Seite + `unread`), `POST …/{id}/read`, `POST …/read-all` – jede angemeldete Rolle, sie
+sieht, was für alle oder für eine ihrer Rollen bestimmt ist. Andere Module erzeugen Einträge über
+`fedifinance_infra::notifications::Notifications::create` (kein HTTP); beim Anlegen werden Einträge älter als 180 Tage
+gelöscht (Datensparsamkeit). Erster Auslöser: ungültige USt-IdNr.; Partner-Handshake (E05-06), Export (E13-05) und
+Freigaben (E08) folgen.
+
 ## Hintergrundjobs
 
 Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`), keine zusätzliche Infrastruktur.
@@ -177,7 +211,7 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
   `tests/realm.rs` prüft das Keycloak-Realm-Template gegen die Domain-Rollen.
 - Unit-Tests (Domain, Konfiguration, Fehlerformat, Pagination) laufen ohne Docker-Zugriff; die HTTP-Tests nutzen den Router
   direkt (`tower::ServiceExt::oneshot`).
-- Stammdaten: `infra/tests/masterdata.rs` (Versionierung, `as_of`, unveränderte Daten, Unveränderlichkeits-Trigger, Suche/Filter/Paging, gleichzeitige Schreiber) und `api/tests/masterdata.rs` (Rollenmatrix, Normalisierung und Validierung, Suche, Archivierung, Historie, Audit ohne Personendaten, Mandantenname).
+- Stammdaten: `infra/tests/masterdata.rs` (Versionierung, `as_of`, unveränderte Daten, Unveränderlichkeits-Trigger, Suche/Filter/Paging, gleichzeitige Schreiber) und `api/tests/masterdata.rs` (Rollenmatrix, Normalisierung und Validierung, Suche, Archivierung, Historie, Audit ohne Personendaten, Mandantenname); `infra/tests/{vat_checks,notifications}.rs` und `api/tests/imports.rs` (CSV-/PDFCraft-Import mit Vorschau, Duplikaten und Rechten, Export-Rundlauf, Steuerprofil, USt-IdNr.-Prüfung mit VIES-Stub, Benachrichtigungen).
 - Der Manipulationstest des Audit-Logs verändert Zeilen mit `session_replication_role = replica` (nur Superuser, also nur
   im Testcontainer) und erwartet, dass `verify` anschlägt.
 

@@ -230,6 +230,19 @@ impl MasterData {
         Ok(versions)
     }
 
+    /// All current versions of a type, archived ones included, ordered by title (for duplicate detection).
+    pub async fn list_all(&self, entity_type: EntityType) -> Result<Vec<Version>, InfraError> {
+        let items = sqlx::query_as(
+            "SELECT entity_id, version, valid_from, valid_to, changed_by, title, archived, data \
+             FROM masterdata_versions WHERE entity_type = $1 AND valid_to IS NULL \
+             ORDER BY lower(title), entity_id",
+        )
+        .bind(entity_type.as_str())
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(items)
+    }
+
     /// One page of the current versions ordered by title, and the total number of matches.
     pub async fn list(
         &self,

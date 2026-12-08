@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useAccess } from '../auth/Access.tsx'
 import { Card, Chip } from '../design'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -19,8 +20,14 @@ export function More() {
         <ul className="more-list">
           {entries.map((entry) => (
             <li key={entry.key}>
-              <span>{t(entry.label)}</span>
-              <Chip>{t('more.soon')}</Chip>
+              {entry.path ? (
+                <Link to={entry.path}>{t(entry.label)}</Link>
+              ) : (
+                <>
+                  <span>{t(entry.label)}</span>
+                  <Chip>{t('more.soon')}</Chip>
+                </>
+              )}
             </li>
           ))}
         </ul>

@@ -29,7 +29,7 @@ speichert Belege und PDFs und übernimmt Gestaltung und Editor. Details: [pdfcra
 | [E01](epics/E01-backend-grundgeruest.md) | Rust-Backend-Grundgerüst | 0 | E00 | fertig |
 | [E02](epics/E02-identity-rollen.md) | Identity, Login, SSO, Rollen & Rechte | 0 | E01 | fertig (Test mit echtem Drittanbieter offen) |
 | [E03](epics/E03-frontend.md) | Frontend-Grundgerüst (Material Design 3 aus PDFCraft) | 0 | E00, E02 | fertig (offen: Umstieg auf das Design-Paket, Mandantenlogo/Badge) |
-| [E04](epics/E04-stammdaten-partner.md) | Stammdaten & Geschäftspartner | 1 | E01, E02, E03 | teilweise (Backend: Unternehmen, Partner, Artikel, Versionierung; offen: UI, Onboarding, Föderation, Import) |
+| [E04](epics/E04-stammdaten-partner.md) | Stammdaten & Geschäftspartner | 1 | E01, E02, E03 | weitgehend umgesetzt (Backend + UI: Unternehmen, Partner, Artikel, Versionierung, Import/Export, USt-IdNr.-Prüfung, Benachrichtigungen; offen: E04-04 Föderation, Logo-Upload) |
 | [E05](epics/E05-foederation-activitypub.md) | Föderation mit ActivityPub | 1 | E04 | offen |
 | [E06](epics/E06-buchhaltungskern.md) | Buchhaltungskern & Rechnungen | 1 | E04 | offen |
 | [E07](epics/E07-pdf-e-rechnung.md) | Belege & PDF-Erzeugung mit PDFCraft, E-Rechnung | 1 | E01, E03 (Anbindung); E04, E06 (übrige) | offen |

@@ -53,6 +53,29 @@ pub fn is_valid_bic(value: &str) -> bool {
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
 }
 
+/// Check digit of a German USt-IdNr. (`DE` plus nine digits, ISO 7064 MOD 11,10). The format check alone accepts
+/// any nine digits; this one catches typos. `None` for numbers of other countries.
+pub fn german_vat_checksum_valid(value: &str) -> Option<bool> {
+    let digits = value.strip_prefix("DE")?;
+    if digits.len() != 9 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(false);
+    }
+    let digits: Vec<u32> = digits.bytes().map(|b| u32::from(b - b'0')).collect();
+    let mut product = 10;
+    for digit in &digits[..8] {
+        let mut sum = (digit + product) % 10;
+        if sum == 0 {
+            sum = 10;
+        }
+        product = (2 * sum) % 11;
+    }
+    let check = match 11 - product {
+        10 => 0,
+        n => n,
+    };
+    Some(check == digits[8])
+}
+
 /// Format of a VAT identification number (USt-IdNr.): ISO country prefix plus 2 to 12 alphanumerics, for `DE`
 /// exactly nine digits. Whether the number exists is checked separately (E04-07).
 pub fn is_valid_vat_id(value: &str) -> bool {
@@ -129,6 +152,15 @@ impl Decimal {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn german_vat_ids_have_a_check_digit() {
+        use super::german_vat_checksum_valid as check;
+        assert_eq!(check("DE136695976"), Some(true));
+        assert_eq!(check("DE136695977"), Some(false));
+        assert_eq!(check("DE12345"), Some(false));
+        assert_eq!(check("ATU12345678"), None);
+    }
+
     use super::*;
 
     #[test]

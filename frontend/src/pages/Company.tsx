@@ -1,0 +1,95 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useApi } from '../api/ApiProvider.tsx'
+import { companyHistory, fetchCompany } from '../api/masterdata.ts'
+import { RequirePermission, useAccess } from '../auth/Access.tsx'
+import { Banner, Button, Card, EmptyState, Snackbar } from '../design'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import { CompanyForm } from './masterdata/CompanyForm.tsx'
+import { PdfcraftImportCard } from './masterdata/PdfcraftImportCard.tsx'
+import { VersionHistory } from './masterdata/VersionHistory.tsx'
+
+/** More → Company & appearance (E04-13): company master data with version history. */
+export function Company() {
+  return (
+    <RequirePermission permissions={['masterdata.read']}>
+      <CompanyPage />
+    </RequirePermission>
+  )
+}
+
+function CompanyPage() {
+  const { t, formatDateTime } = useI18n()
+  const api = useApi()
+  const { can } = useAccess()
+  const queryClient = useQueryClient()
+  const [notice, setNotice] = useState(false)
+  const company = useQuery({
+    queryKey: ['company'],
+    queryFn: ({ signal }) => fetchCompany(api, signal),
+  })
+  const readOnly = !can('settings.manage')
+
+  return (
+    <>
+      <h1>{t('more.company')}</h1>
+      {company.isPending ? (
+        <EmptyState tone="loading" title={t('list.loading')} />
+      ) : company.isError ? (
+        <EmptyState tone="error" title={t('company.failedTitle')} text={t('list.failedText')}>
+          <Button onClick={() => void company.refetch()}>{t('list.retry')}</Button>
+        </EmptyState>
+      ) : (
+        <>
+          {company.data === null ? (
+            <Banner>{t('company.notConfigured')}</Banner>
+          ) : (
+            <p className="form-meta">
+              {t('company.version', {
+                version: company.data.version,
+                since: formatDateTime(company.data.valid_from),
+                by: company.data.changed_by,
+              })}
+            </p>
+          )}
+          {readOnly && <Banner>{t('company.readOnly')}</Banner>}
+          {(company.data === null || !company.data.tax?.onboarding_completed) && (
+            <Card heading={t('company.setup.title')}>
+              <p>{t('company.setup.intro')}</p>
+              <ol>
+                {(['step1', 'step2', 'step3', 'step4'] as const).map((step) => (
+                  <li key={step}>{t(`company.setup.${step}`)}</li>
+                ))}
+              </ol>
+            </Card>
+          )}
+          <CompanyForm
+            key={company.data?.version ?? 0}
+            company={company.data}
+            readOnly={readOnly}
+            onSaved={() => {
+              void queryClient.invalidateQueries({ queryKey: ['company'] })
+              void queryClient.invalidateQueries({ queryKey: ['tenant'] })
+              setNotice(true)
+            }}
+          />
+          {can('masterdata.write') && <PdfcraftImportCard />}
+          {company.data !== null && (
+            <section>
+              <h2>{t('company.history')}</h2>
+              <VersionHistory
+                queryKey={['company', 'history', company.data.version]}
+                fetchHistory={(signal) => companyHistory(api, signal)}
+                caption={t('company.history')}
+                summary={{ header: t('history.name'), cell: (version) => version.name }}
+              />
+            </section>
+          )}
+        </>
+      )}
+      <Snackbar open={notice} onClose={() => setNotice(false)}>
+        {t('form.saved')}
+      </Snackbar>
+    </>
+  )
+}

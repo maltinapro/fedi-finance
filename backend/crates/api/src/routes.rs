@@ -56,6 +56,23 @@ pub fn router(state: AppState) -> Router {
             "/articles/{id}/history",
             get(crate::articles::article_history),
         )
+        .route(
+            "/vat-checks",
+            get(crate::vat::vat_check_history).post(crate::vat::check_vat_id),
+        )
+        .route(
+            "/notifications",
+            get(crate::notifications::list_notifications),
+        )
+        .route(
+            "/notifications/read-all",
+            axum::routing::post(crate::notifications::mark_all_notifications_read),
+        )
+        .route(
+            "/notifications/{id}/read",
+            axum::routing::post(crate::notifications::mark_notification_read),
+        )
+        .merge(crate::import::routes())
         .route("/openapi.json", get(openapi_json));
     Router::new()
         .route("/health", get(health))

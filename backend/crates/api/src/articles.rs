@@ -110,7 +110,7 @@ pub struct AsOfParams {
     pub as_of: Option<String>,
 }
 
-fn validate(mut data: ArticleData) -> Result<ArticleData, ApiError> {
+pub(crate) fn validate(mut data: ArticleData) -> Result<ArticleData, ApiError> {
     let mut check = Check::default();
     check.required("name", &mut data.name, 200);
     check.optional("sku", &mut data.sku, 50);
@@ -143,7 +143,7 @@ fn validate(mut data: ArticleData) -> Result<ArticleData, ApiError> {
     Ok(data)
 }
 
-fn snapshot(data: &ArticleData) -> Result<Snapshot, ApiError> {
+pub(crate) fn snapshot(data: &ArticleData) -> Result<Snapshot, ApiError> {
     Ok(Snapshot {
         title: data.name.clone(),
         search: search_text([

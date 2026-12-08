@@ -503,6 +503,7 @@ async fn outbound_access_is_built_from_the_configuration() {
                 url: "http://pdfcraft:3000".into(),
                 token: Secret::new("pdf-token"),
             }),
+            vies_url: None,
         },
     );
     let gateway = outbound.ai_gateway.unwrap();

@@ -12,6 +12,7 @@ const PAGES = {
   partners: '/partners',
   accounting: '/accounting',
   more: '/more',
+  company: '/more/company',
   catalog: '/dev/catalog',
   'not-found': '/does-not-exist',
 }

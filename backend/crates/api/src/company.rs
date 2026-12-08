@@ -67,6 +67,133 @@ pub struct Appearance {
     pub footer_text: Option<String>,
 }
 
+/// How the company is taxed for VAT (§ 19 UStG).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TaxMode {
+    /// Regelbesteuerung: VAT is charged and reported.
+    #[default]
+    Regular,
+    /// Kleinunternehmer: no VAT is charged, invoices carry the note of § 19 UStG.
+    SmallBusiness,
+}
+
+/// Chart of accounts (Kontenrahmen) of the bookkeeping, used from E06 on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartOfAccounts {
+    Skr03,
+    Skr04,
+}
+
+/// How often VAT returns are filed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VatPeriod {
+    Monthly,
+    Quarterly,
+    Yearly,
+}
+
+/// Result of the onboarding assistant (E04-02): the tax profile of the company. It steers the follow-up features,
+/// see [`Features`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct TaxProfile {
+    #[serde(default)]
+    pub tax_mode: TaxMode,
+    pub chart_of_accounts: Option<ChartOfAccounts>,
+    /// Filing period of the VAT returns; irrelevant for small businesses.
+    pub vat_period: Option<VatPeriod>,
+    /// The onboarding assistant was completed.
+    #[serde(default)]
+    pub onboarding_completed: bool,
+}
+
+/// Who may see a field of the company data once the federation exists (E05).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Visibility {
+    /// Only the company itself (default: data minimisation).
+    #[default]
+    Private,
+    /// Linked business partners.
+    Partner,
+    /// Everyone who discovers the company.
+    Public,
+}
+
+/// Visibility per group of fields (E04-06). The name and the legal form are always visible to partners, otherwise
+/// no partner could be recognised. Everything else is private unless released.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct FieldVisibility {
+    #[serde(default)]
+    pub address: Visibility,
+    #[serde(default)]
+    pub email: Visibility,
+    #[serde(default)]
+    pub phone: Visibility,
+    #[serde(default)]
+    pub website: Visibility,
+    #[serde(default)]
+    pub vat_id: Visibility,
+    #[serde(default)]
+    pub tax_number: Visibility,
+    /// Registergericht and Registernummer.
+    #[serde(default)]
+    pub register: Visibility,
+    #[serde(default)]
+    pub managing_directors: Visibility,
+    #[serde(default)]
+    pub bank_accounts: Visibility,
+}
+
+/// Kind of bookkeeping the legal form requires or allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Bookkeeping {
+    /// Doppelte Buchführung with balance sheet (HGB).
+    DoubleEntry,
+    /// Einnahmenüberschussrechnung is possible (§ 4 Abs. 3 EStG); double entry stays optional.
+    CashBasis,
+}
+
+/// Features derived from the legal form and the tax profile. Read-only; the legal rules are implemented to the best
+/// knowledge and need a review by a tax advisor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Features {
+    pub bookkeeping: Bookkeeping,
+    /// VAT is charged on invoices and reported (false for small businesses).
+    pub charges_vat: bool,
+    /// Invoices need the note on the small business exemption.
+    pub small_business_note: bool,
+    /// Registration data (court, number) belongs on business letters.
+    pub register_details: bool,
+}
+
+impl CompanyData {
+    pub fn features(&self) -> Features {
+        let register_details = !matches!(
+            self.legal_form,
+            LegalForm::SoleProprietor | LegalForm::Freelancer | LegalForm::Gbr | LegalForm::Ev
+        );
+        let bookkeeping = match self.legal_form {
+            LegalForm::Ohg | LegalForm::Kg | LegalForm::Ug | LegalForm::Gmbh => {
+                Bookkeeping::DoubleEntry
+            }
+            LegalForm::SoleProprietor | LegalForm::Freelancer | LegalForm::Gbr | LegalForm::Ev => {
+                Bookkeeping::CashBasis
+            }
+        };
+        let small = self.tax.tax_mode == TaxMode::SmallBusiness;
+        Features {
+            bookkeeping,
+            charges_vat: !small,
+            small_business_note: small,
+            register_details,
+        }
+    }
+}
+
 /// The data of the company. Required on business letters: name, legal form, address, registration and managing
 /// directors, as far as they apply to the legal form.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -102,6 +229,12 @@ pub struct CompanyData {
     pub currency: String,
     #[serde(default)]
     pub appearance: Appearance,
+    /// Tax profile from the onboarding assistant (E04-02).
+    #[serde(default)]
+    pub tax: TaxProfile,
+    /// Which data is released for the federation (E04-06); everything is private by default.
+    #[serde(default)]
+    pub visibility: FieldVisibility,
 }
 
 fn default_fiscal_year_start() -> u8 {
@@ -119,15 +252,19 @@ pub struct Company {
     pub meta: VersionMeta,
     #[serde(flatten)]
     pub data: CompanyData,
+    /// Derived from the legal form and the tax profile.
+    pub features: Features,
 }
 
 impl TryFrom<&Version> for Company {
     type Error = ApiError;
 
     fn try_from(version: &Version) -> Result<Self, ApiError> {
+        let data: CompanyData = restore(version)?;
         Ok(Self {
             meta: version.into(),
-            data: restore(version)?,
+            features: data.features(),
+            data,
         })
     }
 }
@@ -146,7 +283,7 @@ pub struct AsOfParams {
     pub as_of: Option<String>,
 }
 
-fn validate(mut data: CompanyData) -> Result<CompanyData, ApiError> {
+pub(crate) fn validate(mut data: CompanyData) -> Result<CompanyData, ApiError> {
     let mut check = Check::default();
     check.required("name", &mut data.name, 200);
     check.address("address", &mut data.address, true);
@@ -219,11 +356,17 @@ fn validate(mut data: CompanyData) -> Result<CompanyData, ApiError> {
         2000,
     );
     check.optional("appearance.footer_text", &mut appearance.footer_text, 1000);
+    if data.tax.tax_mode == TaxMode::SmallBusiness && data.tax.vat_period.is_some() {
+        check.error(
+            "tax.vat_period",
+            "must be empty for small businesses, they file no VAT returns",
+        );
+    }
     check.finish()?;
     Ok(data)
 }
 
-fn snapshot(data: &CompanyData) -> Result<Snapshot, ApiError> {
+pub(crate) fn snapshot(data: &CompanyData) -> Result<Snapshot, ApiError> {
     Ok(Snapshot {
         title: data.name.clone(),
         search: search_text([Some(data.name.as_str())]),

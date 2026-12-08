@@ -130,6 +130,8 @@ pub struct OutboundConfig {
     pub ai_gateway: Option<AiGatewayConfig>,
     /// PDFCraft instance and its per-tenant token.
     pub pdfcraft: Option<PdfCraftConfig>,
+    /// VIES REST endpoint (`…/rest-api/check-vat-number`) for VAT id checks (E04-07); the lookup is off if unset.
+    pub vies_url: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -448,9 +450,13 @@ impl Loader<'_> {
                 None
             }
         };
+        let vies_url = self.string("VIES_URL").inspect(|url| {
+            self.http_url("VIES_URL", url);
+        });
         OutboundConfig {
             ai_gateway,
             pdfcraft,
+            vies_url,
         }
     }
 
@@ -736,6 +742,16 @@ mod tests {
         let outbound = Config::load(&source).unwrap().outbound;
         assert_eq!(outbound.ai_gateway.unwrap().url, "http://ai-gateway:8000");
         assert_eq!(outbound.pdfcraft.unwrap().token.expose(), "token");
+        assert!(outbound.vies_url.is_none());
+
+        let source = with_issuer().with("VIES_URL", "https://vies.example/check");
+        let outbound = Config::load(&source).unwrap().outbound;
+        assert_eq!(
+            outbound.vies_url.as_deref(),
+            Some("https://vies.example/check")
+        );
+        let err = Config::load(&with_issuer().with("VIES_URL", "ftp://x")).unwrap_err();
+        assert!(err.to_string().contains("VIES_URL"), "{err}");
 
         let err = Config::load(
             &TestSource::default()

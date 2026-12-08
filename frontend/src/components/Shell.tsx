@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { useTenantName } from '../api/masterdata.ts'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { useAccess } from '../auth/Access.tsx'
 import { isRole } from '../auth/permissions.ts'
@@ -6,6 +7,7 @@ import { AppIcon, Menu, MenuItem, SegmentedButton, type Theme } from '../design'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { LOCALES } from '../i18n/messages.ts'
 import { NAV_ITEMS, visible } from '../nav.ts'
+import { NotificationBell } from './NotificationBell.tsx'
 import { ShellIcon, type ShellIconName } from './icons.tsx'
 import { useTheme } from './ThemeProvider.tsx'
 
@@ -25,6 +27,7 @@ export function Shell() {
   const { theme, setTheme } = useTheme()
   const { me, can } = useAccess()
   const { logout } = useAuth()
+  const tenantName = useTenantName()
   const items = visible(NAV_ITEMS, can)
   const displayName = me.name ?? me.username ?? me.email ?? me.subject
   const roles = me.roles.filter(isRole)
@@ -49,7 +52,12 @@ export function Shell() {
             </NavLink>
           ))}
         </nav>
+        <NotificationBell />
         <Menu label={t('menu.options')}>
+          <div className="menu-identity">
+            <span className="menu-caption">{t('menu.tenant')}</span>
+            <strong>{tenantName ?? t('app.name')}</strong>
+          </div>
           <div className="menu-identity">
             <span className="menu-caption">{t('menu.signedInAs')}</span>
             <strong>{displayName}</strong>

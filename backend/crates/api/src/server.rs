@@ -67,6 +67,11 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             &auth.token_url,
             &config.outbound,
         )));
+    if let Some(url) = &config.outbound.vies_url {
+        state = state.with_vies(Arc::new(crate::vat::Vies::new(http.clone(), url.clone())));
+    } else {
+        tracing::info!("FEDIFINANCE_VIES_URL is not set: VAT ids are checked without VIES");
+    }
     if let Some(client) = &auth.admin_client {
         let tokens = TokenProvider::new(http.clone(), auth.token_url.clone(), client.clone());
         state = state.with_admin(Arc::new(KeycloakAdmin::new(

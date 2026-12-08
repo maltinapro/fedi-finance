@@ -3,7 +3,15 @@ import { setPreferences } from './login.ts'
 import { OWNER_STATE } from './users.ts'
 
 const WIDTHS = [320, 390, 768, 839, 840, 1024, 1440]
-const PATHS = ['/', '/documents', '/partners', '/accounting', '/more', '/dev/catalog']
+const PATHS = [
+  '/',
+  '/documents',
+  '/partners',
+  '/accounting',
+  '/more',
+  '/more/company',
+  '/dev/catalog',
+]
 
 test.use({ storageState: OWNER_STATE })
 

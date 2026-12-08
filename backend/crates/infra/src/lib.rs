@@ -5,6 +5,8 @@ pub mod db;
 pub mod error;
 pub mod jobs;
 pub mod masterdata;
+pub mod notifications;
+pub mod vat_checks;
 
 #[cfg(feature = "test-support")]
 pub mod testing;

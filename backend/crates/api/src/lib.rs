@@ -5,8 +5,10 @@ pub mod auth;
 pub mod company;
 pub mod error;
 pub mod extract;
+pub mod import;
 pub mod masterdata;
 pub mod middleware;
+pub mod notifications;
 pub mod openapi;
 pub mod pagination;
 pub mod partners;
@@ -14,6 +16,7 @@ pub mod routes;
 pub mod server;
 pub mod telemetry;
 pub mod users;
+pub mod vat;
 
 use std::sync::Arc;
 
@@ -38,6 +41,8 @@ pub struct AppState {
     pub admin: Option<Arc<auth::admin::KeycloakAdmin>>,
     /// Credentials for outbound calls to the AI gateway and PDFCraft (E02-09).
     pub outbound: Arc<auth::service::Outbound>,
+    /// VIES lookup for VAT id checks (E04-07); `None` if `FEDIFINANCE_VIES_URL` is not set.
+    pub vies: Option<Arc<vat::Vies>>,
 }
 
 impl AppState {
@@ -48,6 +53,7 @@ impl AppState {
             auth: None,
             admin: None,
             outbound: Arc::default(),
+            vies: None,
         }
     }
 
@@ -58,6 +64,11 @@ impl AppState {
 
     pub fn with_admin(mut self, admin: Arc<auth::admin::KeycloakAdmin>) -> Self {
         self.admin = Some(admin);
+        self
+    }
+
+    pub fn with_vies(mut self, vies: Arc<vat::Vies>) -> Self {
+        self.vies = Some(vies);
         self
     }
 

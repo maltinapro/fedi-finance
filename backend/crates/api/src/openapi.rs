@@ -38,7 +38,15 @@ use crate::{articles, company, error, partners, routes, users};
         articles::create_article,
         articles::get_article,
         articles::update_article,
-        articles::article_history
+        articles::article_history,
+        crate::import::import_partners_csv,
+        crate::import::export_partners_csv,
+        crate::import::import_pdfcraft,
+        crate::vat::check_vat_id,
+        crate::vat::vat_check_history,
+        crate::notifications::list_notifications,
+        crate::notifications::mark_notification_read,
+        crate::notifications::mark_all_notifications_read
     ),
     components(schemas(
         error::Problem,
@@ -66,7 +74,13 @@ use crate::{articles, company, error, partners, routes, users};
         partners::EInvoiceProfile,
         articles::Article,
         articles::ArticleData,
-        articles::ArticlePage
+        articles::ArticlePage,
+        crate::vat::VatCheckRequest,
+        crate::vat::VatCheckResult,
+        crate::vat::Outcome,
+        crate::notifications::Notification,
+        crate::notifications::NotificationPage,
+        crate::notifications::MarkedRead
     )),
     modifiers(&BearerAuth),
     tags(
@@ -76,7 +90,10 @@ use crate::{articles, company, error, partners, routes, users};
         (name = "users", description = "User management (requires the permission users.manage)"),
         (name = "company", description = "The company's own master data, versioned (reading: masterdata.read, writing: settings.manage)"),
         (name = "partners", description = "Business partners, versioned (reading: masterdata.read, writing: masterdata.write)"),
-        (name = "articles", description = "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)")
+        (name = "articles", description = "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)"),
+        (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
+        (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
+        (name = "notifications", description = "Notifications of the signed-in user")
     )
 )]
 pub struct ApiDoc;
