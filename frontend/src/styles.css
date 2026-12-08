@@ -263,9 +263,9 @@ h1 {
   font-weight: 600;
 }
 
-.feature-list {
+.feature-list dl {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-1) var(--space-4);
   margin: 0;
 }
@@ -389,6 +389,7 @@ h1 {
 @media (max-width: 839.98px) {
   .shell-header {
     height: 56px;
+    gap: var(--space-2);
   }
 
   .shell-logo {
@@ -429,6 +430,7 @@ h1 {
 .field {
   display: grid;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .field label {
@@ -444,6 +446,8 @@ h1 {
 .field input,
 .field select,
 .field textarea {
+  min-width: 0;
+  max-width: 100%;
   min-height: 48px;
   padding: 0 var(--space-4);
   border: 1px solid var(--input-border);
@@ -689,6 +693,7 @@ h1 {
   padding: 0;
   border: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
