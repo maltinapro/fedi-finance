@@ -4,7 +4,7 @@
 # Runtime configuration (OIDC issuer, client id, API URL) is the file /usr/share/nginx/html/config.json: mount your own
 # (e.g. from a ConfigMap) instead of baking tenant settings into the image; see docs/frontend.md.
 
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
