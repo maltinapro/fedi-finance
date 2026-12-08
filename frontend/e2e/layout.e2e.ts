@@ -21,9 +21,18 @@ for (const width of WIDTHS) {
           scrollWidth: document.documentElement.scrollWidth,
           clientWidth: document.documentElement.clientWidth,
           headerHeight: header.height,
+          // The fixed bottom bar does not widen the document, so check that every tab is inside the viewport.
+          navRight: Math.max(
+            ...[...document.querySelectorAll('.shell-nav a')].map(
+              (a) => a.getBoundingClientRect().right,
+            ),
+          ),
         }
       })
       expect(metrics.scrollWidth, `horizontal scroll on ${path}`).toBeLessThanOrEqual(
+        metrics.clientWidth,
+      )
+      expect(metrics.navRight, `navigation cut off on ${path}`).toBeLessThanOrEqual(
         metrics.clientWidth,
       )
       expect(metrics.headerHeight, `header wraps on ${path}`).toBeLessThanOrEqual(64)

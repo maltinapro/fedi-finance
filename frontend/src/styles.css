@@ -1,4 +1,5 @@
 @import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/fredoka/wght.css';
 
 *,
 *::before,
@@ -8,6 +9,8 @@
 
 html {
   color-scheme: light dark;
+  /* Navy of the wordmark in assets/logo.svg; on dark surfaces the text colour is used. */
+  --brand-wordmark: #1d0e69;
 }
 
 html[data-theme='light'] {
@@ -16,6 +19,7 @@ html[data-theme='light'] {
 
 html[data-theme='dark'] {
   color-scheme: dark;
+  --brand-wordmark: var(--color-wordmark);
 }
 
 body {
@@ -93,10 +97,31 @@ h1 {
   min-height: 48px;
   align-items: center;
   gap: var(--space-2);
-  color: var(--text);
-  font-size: var(--type-title-l);
-  font-weight: var(--weight-title);
+  color: var(--brand-wordmark);
+  font-family: 'Fredoka Variable', Fredoka, 'Nunito', system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
   text-decoration: none;
+}
+
+/* Shows the mascot and the network of assets/logo.svg (the wordmark below it is set as text, see above). */
+.shell-logo {
+  position: relative;
+  display: block;
+  height: 48px;
+  aspect-ratio: 620 / 475;
+  flex: none;
+  overflow: hidden;
+}
+
+.shell-logo img {
+  position: absolute;
+  top: calc(-150 / 475 * 100%);
+  left: calc(-195 / 620 * 100%);
+  width: calc(1024 / 620 * 100%);
+  max-width: none;
+  height: auto;
 }
 
 .shell-nav {
@@ -214,7 +239,7 @@ h1 {
 
 /* Five tabs, the product name and the menu do not fit side by side right above 840 px (German is the widest). */
 @media (min-width: 840px) and (max-width: 1023.98px) {
-  .shell-brand span {
+  .shell-brand-name {
     display: none;
   }
 }
@@ -224,8 +249,12 @@ h1 {
     height: 56px;
   }
 
-  .shell-brand span {
-    display: none;
+  .shell-logo {
+    height: 44px;
+  }
+
+  .shell-brand-name {
+    font-size: 22px;
   }
 
   .shell-nav {
@@ -240,11 +269,12 @@ h1 {
   }
 
   .shell-nav a {
-    min-width: 64px;
+    min-width: 0;
+    flex: 1 1 auto;
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1);
     font-size: var(--type-label-m);
   }
 

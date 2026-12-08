@@ -36,8 +36,10 @@ export function Shell() {
       </a>
       <header className="shell-header">
         <NavLink to="/" className="shell-brand" aria-label={t('app.name')}>
-          <img src="/logo.svg" alt="" width="32" height="32" />
-          <span>{t('app.name')}</span>
+          <span className="shell-logo" aria-hidden="true">
+            <img src="/logo.svg" alt="" />
+          </span>
+          <span className="shell-brand-name">{t('app.name')}</span>
         </NavLink>
         <nav className="shell-nav" aria-label={t('a11y.mainNavigation')}>
           {items.map((item) => (
