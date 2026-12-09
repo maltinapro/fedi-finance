@@ -1,0 +1,17 @@
+[
+  {
+    "name": "fedifinance-backend",
+    "secret": "generate",
+    "access": [
+      { "group": "Users", "access_rights": ["read", "create", "update"] },
+      { "group": "Roles", "access_rights": ["read"] }
+    ]
+  },
+  {
+    "name": "fedifinance-provision",
+    "secret": "generate",
+    "access": [
+      { "group": "Clients", "access_rights": ["read", "update"] }
+    ]
+  }
+]

@@ -1,0 +1,9 @@
+[
+  { "name": "owner" },
+  { "name": "accountant" },
+  { "name": "clerk" },
+  { "name": "reader" },
+  { "name": "tax-advisor" },
+  { "name": "auditor" },
+  { "name": "ai-service" }
+]
