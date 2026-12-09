@@ -4,6 +4,158 @@
  */
 
 export interface paths {
+  '/api/v1/articles': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the current articles (ordered by name). */
+    get: operations['list_articles']
+    put?: never
+    /** Creates an article. */
+    post: operations['create_article']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/articles/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One article: the current version or the one valid at `as_of`. */
+    get: operations['get_article']
+    /**
+     * Replaces the data of an article by a new version (saving unchanged data creates none). Set `archived` to hide
+     *     the article; articles are never deleted.
+     */
+    put: operations['update_article']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/articles/{id}/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** All versions of an article, newest first. */
+    get: operations['article_history']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/company': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The company, the current version or the one valid at `as_of`. */
+    get: operations['get_company']
+    /**
+     * Sets the company data. Creates the company on first use; later calls create a new version, and saving unchanged
+     *     data creates none.
+     */
+    put: operations['put_company']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/company/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** All versions of the company, newest first. */
+    get: operations['company_history']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/company/logo': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Uploads the logo (PNG or JPEG, at most 1 MiB, raw bytes as the request body) and creates a new company version. */
+    put: operations['upload_logo']
+    post?: never
+    /** Removes the logo from the company (new version); the file stays for older versions. */
+    delete: operations['delete_logo']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/company/signature': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The current signature image. Answers `304` for a matching `If-None-Match` (the ETag is the SHA-256). */
+    get: operations['get_signature']
+    /** Uploads the signature image (PNG or JPEG, at most 1 MiB) and creates a new company version. */
+    put: operations['upload_signature']
+    post?: never
+    /** Removes the signature image from the company (new version); the file stays for older versions. */
+    delete: operations['delete_signature']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/import/pdfcraft': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Imports the master data of a PDFCraft backup (sender → company, contacts → customers, articles → articles), or
+     *     previews the import (`dry_run`). Duplicates are recognised by VAT id and name with place (contacts) and by name,
+     *     unit and tax rate (articles) and skipped.
+     */
+    post: operations['import_pdfcraft']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/me': {
     parameters: {
       query?: never
@@ -21,6 +173,57 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/notifications': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the notifications of the signed-in user. */
+    get: operations['list_notifications']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/notifications/read-all': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Marks all notifications of the signed-in user as read. */
+    post: operations['mark_all_notifications_read']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/notifications/{id}/read': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Marks one notification as read. */
+    post: operations['mark_notification_read']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/openapi.json': {
     parameters: {
       query?: never
@@ -30,6 +233,139 @@ export interface paths {
     }
     /** The OpenAPI specification of this API. */
     get: operations['openapi_json']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the current partners (ordered by name). */
+    get: operations['list_partners']
+    put?: never
+    /** Creates a business partner. */
+    post: operations['create_partner']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners/export': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Exports the current business partners (without archived ones) as CSV: UTF-8 with byte order mark, delimiter `;`,
+     *     columns as the import reads them, so an export can be imported into another instance.
+     */
+    get: operations['export_partners_csv']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners/import': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Imports business partners from a CSV file, or previews the import (`dry_run`). */
+    post: operations['import_partners_csv']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One partner: the current version or the one valid at `as_of`. */
+    get: operations['get_partner']
+    /**
+     * Replaces the data of a partner by a new version (saving unchanged data creates none). Set `archived` to hide the
+     *     partner; partners are never deleted.
+     */
+    put: operations['update_partner']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/partners/{id}/history': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** All versions of a partner, newest first. */
+    get: operations['partner_history']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tenant': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The tenant's display name and logo for the shell. Every signed-in user may read it; no other company data is
+     *     exposed.
+     */
+    get: operations['tenant']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/tenant/logo': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The current logo of the tenant, for every signed-in user. `v` (from `logo_url`) only busts caches. Answers `304`
+     *     for a matching `If-None-Match` (the ETag is the SHA-256).
+     */
+    get: operations['get_tenant_logo']
     put?: never
     post?: never
     delete?: never
@@ -75,6 +411,24 @@ export interface paths {
      *     account cannot be deactivated and the own `owner` role cannot be removed.
      */
     patch: operations['update_user']
+    trace?: never
+  }
+  '/api/v1/vat-checks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The log of checks of a number or a partner, newest first (at most 50). */
+    get: operations['vat_check_history']
+    put?: never
+    /** Checks a VAT identification number and logs the result. */
+    post: operations['check_vat_id']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
     trace?: never
   }
   '/api/v1/version': {
@@ -132,6 +486,179 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /**
+     * @description A postal address. For business partners every part is optional (only collect what is needed), for the company
+     *     street, postal code and city are required.
+     */
+    Address: {
+      city?: string | null
+      /**
+       * @description ISO 3166-1 alpha-2 country code (default `DE`).
+       * @default DE
+       * @example DE
+       */
+      country: string
+      postal_code?: string | null
+      street?: string | null
+    }
+    /** @description Look of the company's documents (PDFCraft zone *Absender & Aussehen*, E07-03). */
+    Appearance: {
+      /**
+       * @description Accent colour as `#rrggbb`.
+       * @example #0b57d0
+       */
+      accent_color?: string | null
+      closing_text?: string | null
+      /** @description Name of the document design. */
+      design?: string | null
+      /** @description Name of the font. */
+      font?: string | null
+      footer_text?: string | null
+      intro_text?: string | null
+      logo?: components['schemas']['StoredImage'] | null
+      signature?: components['schemas']['StoredImage'] | null
+    }
+    /** @description A version of an article. */
+    Article: components['schemas']['VersionMeta'] &
+      components['schemas']['ArticleData'] & {
+        /** Format: uuid */
+        id: string
+      }
+    /** @description The data of an article or service. Amounts are decimal strings, never floating point numbers. */
+    ArticleData: {
+      /** @description Archived articles are hidden from lists and selections but stay referenceable. */
+      archived?: boolean
+      description?: string | null
+      /** @example Beratung */
+      name: string
+      /**
+       * @description Revenue account (Erlöskonto), digits only. Checked against the chart of accounts once that exists (E06).
+       * @example 8400
+       */
+      revenue_account?: string | null
+      /** @description Article number. */
+      sku?: string | null
+      /**
+       * @description Tax rate in percent, 0 to 100 (at most 2 decimal places).
+       * @example 19
+       */
+      tax_rate: string
+      /**
+       * @description Unit of measure, e.g. `Std.` or `Stk.`
+       * @example Std.
+       */
+      unit: string
+      /**
+       * @description Net unit price in the currency of the company (at most 4 decimal places; negative for discounts).
+       * @example 120.00
+       */
+      unit_price: string
+    }
+    /** @description One page of articles. */
+    ArticlePage: {
+      items: components['schemas']['Article'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching articles over all pages.
+       */
+      total: number
+    }
+    BankAccount: {
+      account_holder?: string | null
+      bank_name?: string | null
+      /** @example COBADEFFXXX */
+      bic?: string | null
+      /**
+       * @description Stored without spaces in upper case; the check digits are verified.
+       * @example DE89370400440532013000
+       */
+      iban: string
+    }
+    /**
+     * @description Kind of bookkeeping the legal form requires or allows.
+     * @enum {string}
+     */
+    Bookkeeping: 'double_entry' | 'cash_basis'
+    /**
+     * @description Chart of accounts (Kontenrahmen) of the bookkeeping, used from E06 on.
+     * @enum {string}
+     */
+    ChartOfAccounts: 'skr03' | 'skr04'
+    /** @description A version of the company. */
+    Company: components['schemas']['VersionMeta'] &
+      components['schemas']['CompanyData'] & {
+        /** @description Derived from the legal form and the tax profile. */
+        features: components['schemas']['Features']
+      }
+    /**
+     * @description The data of the company. Required on business letters: name, legal form, address, registration and managing
+     *     directors, as far as they apply to the legal form.
+     */
+    CompanyData: {
+      address: components['schemas']['Address']
+      appearance?: components['schemas']['Appearance']
+      bank_accounts?: components['schemas']['BankAccount'][]
+      /**
+       * @description ISO 4217 currency code (default `EUR`).
+       * @default EUR
+       */
+      currency: string
+      email?: string | null
+      /**
+       * Format: int32
+       * @description First month of the fiscal year (1 to 12, default 1).
+       * @default 1
+       */
+      fiscal_year_start_month: number
+      legal_form: components['schemas']['LegalForm']
+      /** @description Geschäftsführer, Vorstand or personally liable partners. */
+      managing_directors?: string[]
+      /** @example Acme GmbH */
+      name: string
+      phone?: string | null
+      /** @description Registergericht, e.g. `Amtsgericht München`. */
+      register_court?: string | null
+      /** @description Registernummer, e.g. `HRB 12345`. */
+      register_number?: string | null
+      /** @description Tax profile from the onboarding assistant (E04-02). */
+      tax?: components['schemas']['TaxProfile']
+      /** @description Steuernummer of the tax office. */
+      tax_number?: string | null
+      /**
+       * @description USt-IdNr., e.g. `DE123456789`.
+       * @example DE123456789
+       */
+      vat_id?: string | null
+      /** @description Which data is released for the federation (E04-06); everything is private by default. */
+      visibility?: components['schemas']['FieldVisibility']
+      website?: string | null
+    }
+    CompanyImport: {
+      errors: components['schemas']['FieldError'][]
+      outcome: components['schemas']['CompanyOutcome']
+    }
+    /**
+     * @description What happened to the company of the backup.
+     * @enum {string}
+     */
+    CompanyOutcome:
+      | 'absent'
+      | 'created'
+      | 'updated'
+      | 'skipped_existing'
+      | 'skipped_invalid'
+      | 'skipped_forbidden'
+    Contact: {
+      email?: string | null
+      name: string
+      phone?: string | null
+      /** @description Function, e.g. `Buchhaltung`. */
+      role?: string | null
+    }
     CreateUser: {
       /**
        * Format: int64
@@ -159,6 +686,24 @@ export interface components {
       invitation_sent: boolean
       user: components['schemas']['User']
     }
+    /**
+     * @description Preferred format for e-invoices to this partner (E07, E10).
+     * @enum {string}
+     */
+    EInvoiceProfile: 'xrechnung' | 'zugferd' | 'pdf'
+    /**
+     * @description Features derived from the legal form and the tax profile. Read-only; the legal rules are implemented to the best
+     *     knowledge and need a review by a tax advisor.
+     */
+    Features: {
+      bookkeeping: components['schemas']['Bookkeeping']
+      /** @description VAT is charged on invoices and reported (false for small businesses). */
+      charges_vat: boolean
+      /** @description Registration data (court, number) belongs on business letters. */
+      register_details: boolean
+      /** @description Invoices need the note on the small business exemption. */
+      small_business_note: boolean
+    }
     /** @description A single invalid field of a request. */
     FieldError: {
       /**
@@ -168,6 +713,51 @@ export interface components {
       field: string
       /** @example must be between 1 and 100 */
       message: string
+    }
+    /**
+     * @description Visibility per group of fields (E04-06). The name and the legal form are always visible to partners, otherwise
+     *     no partner could be recognised. Everything else is private unless released.
+     */
+    FieldVisibility: {
+      address?: components['schemas']['Visibility']
+      bank_accounts?: components['schemas']['Visibility']
+      email?: components['schemas']['Visibility']
+      managing_directors?: components['schemas']['Visibility']
+      phone?: components['schemas']['Visibility']
+      /** @description Registergericht and Registernummer. */
+      register?: components['schemas']['Visibility']
+      tax_number?: components['schemas']['Visibility']
+      vat_id?: components['schemas']['Visibility']
+      website?: components['schemas']['Visibility']
+    }
+    /**
+     * @description Media type of an uploaded image. Only raster formats: SVG could carry scripts.
+     * @enum {string}
+     */
+    ImageType: 'image/png' | 'image/jpeg'
+    /** @description Result of an import or its preview. */
+    ImportReport: {
+      /** Format: int32 */
+      created: number
+      /** @description Nothing was written. */
+      dry_run: boolean
+      /** Format: int32 */
+      duplicates: number
+      /** Format: int32 */
+      errors: number
+      /** @description Columns of the CSV file that are not known and were ignored. */
+      ignored_columns: string[]
+      rows: components['schemas']['RowReport'][]
+    }
+    /**
+     * @description Legal form of the company. It decides which features and processes apply (E04-02, E09).
+     * @enum {string}
+     */
+    LegalForm: 'sole_proprietor' | 'freelancer' | 'gbr' | 'ohg' | 'kg' | 'ug' | 'gmbh' | 'ev'
+    /** @description Number of notifications that were marked as read. */
+    MarkedRead: {
+      /** Format: int64 */
+      updated: number
     }
     /** @description The authenticated user or service account. */
     Me: {
@@ -192,6 +782,136 @@ export interface components {
       subject: string
       username?: string | null
     }
+    /** @description Parts of the backup that FediFinance does not take over. */
+    NotImported: {
+      /**
+       * Format: int32
+       * @description Archive entries (issued invoices and their PDFs).
+       */
+      archive_entries: number
+      /**
+       * Format: int32
+       * @description Saved documents of the backup (the document module follows with E06/E07).
+       */
+      documents: number
+      /**
+       * @description The backup contains a logo or signature image that is (or would be) not taken over: the company is not
+       *     imported, the file storage is not configured, or the image is not PNG/JPEG (SVG, PDF).
+       */
+      images: boolean
+    }
+    Notification: {
+      /** Format: date-time */
+      created_at: string
+      entity_id?: string | null
+      /** @description What the notification refers to, e.g. `partner`. */
+      entity_type?: string | null
+      /** Format: uuid */
+      id: string
+      /** @description Machine-readable type, e.g. `vat_check.invalid`; the UI chooses text and icon. */
+      kind: string
+      read: boolean
+      /** @description Fallback text (English). */
+      title: string
+    }
+    /** @description One page of notifications, newest first. */
+    NotificationPage: {
+      items: components['schemas']['Notification'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of notifications over all pages.
+       */
+      total: number
+      /**
+       * Format: int64
+       * @description Number of unread notifications (for the badge), over all pages.
+       */
+      unread: number
+    }
+    /** @enum {string} */
+    Outcome: 'valid' | 'invalid' | 'unconfirmed'
+    /** @description A version of a business partner. */
+    Partner: components['schemas']['VersionMeta'] &
+      components['schemas']['PartnerData'] & {
+        /** Format: uuid */
+        id: string
+      }
+    /** @description Request of the CSV partner import. */
+    PartnerCsvImport: {
+      /**
+       * @description The file content. The delimiter (`;`, `,` or tab) is detected; the first line names the columns:
+       *     name (required), number, type (customer/supplier/both), street, postal_code, city, country, email, phone,
+       *     vat_id, buyer_reference, payment_terms_days, notes. German column names are understood as well.
+       */
+      csv: string
+      /** @description Only report what would happen, write nothing (default `false`). */
+      dry_run?: boolean
+    }
+    /** @description The data of a business partner. Collect only what is needed (GDPR data minimisation). */
+    PartnerData: {
+      address?: components['schemas']['Address']
+      /** @description Archived partners are hidden from lists and selections but stay referenceable. */
+      archived?: boolean
+      /** @description Käuferreferenz or Leitweg-ID for e-invoices to public bodies. */
+      buyer_reference?: string | null
+      contacts?: components['schemas']['Contact'][]
+      /** @description The partner buys from the company. */
+      customer?: boolean
+      e_invoice_profile?: components['schemas']['EInvoiceProfile'] | null
+      email?: string | null
+      /** @example Kunde GmbH */
+      name: string
+      notes?: string | null
+      /** @description Customer or supplier number. */
+      number?: string | null
+      /**
+       * Format: int32
+       * @description Payment term in days (0 to 365).
+       */
+      payment_terms_days?: number | null
+      phone?: string | null
+      /** @description The partner sells to the company. */
+      supplier?: boolean
+      /** @example DE123456789 */
+      vat_id?: string | null
+    }
+    /** @description One page of partners. */
+    PartnerPage: {
+      items: components['schemas']['Partner'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching partners over all pages.
+       */
+      total: number
+    }
+    /** @description Request of the PDFCraft import. */
+    PdfcraftImport: {
+      /** @description The content of `pdfcraft-backup-<date>.json` (`backupVersion` 1 or 2). */
+      backup: Record<string, never>
+      /** @description Only report what would happen, write nothing (default `false`). */
+      dry_run?: boolean
+      /** @description Replace an already configured company by the sender data of the backup (default `false`). */
+      overwrite_company?: boolean
+    }
+    /** @description Result of the PDFCraft import or its preview. */
+    PdfcraftReport: {
+      articles: components['schemas']['ImportReport']
+      /** Format: int32 */
+      backup_version: number
+      company: components['schemas']['CompanyImport']
+      dry_run: boolean
+      not_imported: components['schemas']['NotImported']
+      /** @description Contacts of the backup become customers. */
+      partners: components['schemas']['ImportReport']
+    }
     /** @description Error response body (RFC 9457). */
     Problem: {
       /** @description Explanation specific to this occurrence. */
@@ -215,9 +935,78 @@ export interface components {
        */
       type: string
     }
+    /** @description The outcome for one row of the file. */
+    RowReport: {
+      /**
+       * Format: uuid
+       * @description Existing entry that matched (duplicates only).
+       */
+      duplicate_of?: string | null
+      /**
+       * Format: int32
+       * @description Earlier line of the same file that matched (duplicates only).
+       */
+      duplicate_of_line?: number | null
+      /** @description What matched: `vat_id`, `number`, `name_and_place` (partners) or `name_unit_tax_rate` (articles). */
+      duplicate_reason?: string | null
+      /** @description Field errors (invalid rows only). */
+      errors: components['schemas']['FieldError'][]
+      /**
+       * Format: int32
+       * @description Line in the CSV file, or 1-based position in the backup list.
+       */
+      line: number
+      name?: string | null
+      status: components['schemas']['RowStatus']
+    }
+    /** @enum {string} */
+    RowStatus: 'created' | 'duplicate' | 'error'
     Status: {
       /** @example ok */
       status: string
+    }
+    /**
+     * @description An image in the file storage (bucket `data`), addressed by its SHA-256. Set only through the upload endpoints;
+     *     `PUT /api/v1/company` keeps the current value.
+     */
+    StoredImage: {
+      media_type: components['schemas']['ImageType']
+      /** @description SHA-256 of the content (lower-case hex). */
+      sha256: string
+      /**
+       * Format: int32
+       * @description Size in bytes.
+       */
+      size: number
+    }
+    /**
+     * @description How the company is taxed for VAT (§ 19 UStG).
+     * @enum {string}
+     */
+    TaxMode: 'regular' | 'small_business'
+    /**
+     * @description Result of the onboarding assistant (E04-02): the tax profile of the company. It steers the follow-up features,
+     *     see [`Features`].
+     */
+    TaxProfile: {
+      chart_of_accounts?: components['schemas']['ChartOfAccounts'] | null
+      /** @description The onboarding assistant was completed. */
+      onboarding_completed?: boolean
+      tax_mode?: components['schemas']['TaxMode']
+      vat_period?: components['schemas']['VatPeriod'] | null
+    }
+    /**
+     * @description What the shell needs about the tenant (E04-13): only the display name and the logo, readable by every signed-in
+     *     user.
+     */
+    Tenant: {
+      /** @description Name of the company; empty until the company is configured (the UI then shows the product name). */
+      display_name?: string | null
+      /**
+       * @description Where the logo is downloaded (with the bearer token); empty without logo (the UI then shows the product logo).
+       * @example /api/v1/tenant/logo?v=9f86d081884c7d65
+       */
+      logo_url?: string | null
     }
     UpdateUser: {
       /** @description Deactivate (`false`) or reactivate (`true`) the account. */
@@ -266,12 +1055,74 @@ export interface components {
        */
       total: number
     }
+    /** @description Request of a check. */
+    VatCheckRequest: {
+      /**
+       * Format: uuid
+       * @description Partner the number belongs to; the result is linked to it.
+       */
+      partner_id?: string | null
+      /** @description Ask VIES if it is configured (default `true`). */
+      use_vies?: boolean
+      /**
+       * @description The number to check; spaces are ignored.
+       * @example DE136695976
+       */
+      vat_id: string
+    }
+    VatCheckResult: {
+      /** Format: date-time */
+      checked_at: string
+      /** @description Who checked (`user:<id>`). */
+      checked_by: string
+      /** @description Check digit of German numbers; empty for other countries. */
+      checksum_valid?: boolean | null
+      format_valid: boolean
+      /** Format: uuid */
+      id: string
+      outcome: components['schemas']['Outcome']
+      /** Format: uuid */
+      partner_id?: string | null
+      vat_id: string
+      /** @description Answer of VIES (`valid`, `invalid`, `unavailable`); empty if VIES was not asked. */
+      vies_status?: string | null
+    }
+    /**
+     * @description How often VAT returns are filed.
+     * @enum {string}
+     */
+    VatPeriod: 'monthly' | 'quarterly' | 'yearly'
     VersionInfo: {
       /** @example FediFinance */
       name: string
       /** @example 0.1.0 */
       version: string
     }
+    /** @description Which version of an entity a response shows, and when it was valid. */
+    VersionMeta: {
+      /** @description Who made the change (`user:<id>`). */
+      changed_by: string
+      /**
+       * Format: date-time
+       * @description Start of the validity of this version.
+       */
+      valid_from: string
+      /**
+       * Format: date-time
+       * @description End of the validity; empty for the current version.
+       */
+      valid_to?: string | null
+      /**
+       * Format: int32
+       * @description Number of the version, starting at 1 and increasing with every change.
+       */
+      version: number
+    }
+    /**
+     * @description Who may see a field of the company data once the federation exists (E05).
+     * @enum {string}
+     */
+    Visibility: 'private' | 'partner' | 'public'
   }
   responses: never
   parameters: never
@@ -281,6 +1132,803 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  list_articles: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Search term (name, article number, description). */
+        search?: string
+        /** @description Include archived articles (default `false`). */
+        include_archived?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of articles */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ArticlePage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_article: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ArticleData']
+      }
+    }
+    responses: {
+      /** @description The article was created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_article: {
+    parameters: {
+      query?: {
+        /** @description Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current. */
+        as_of?: string
+      }
+      header?: never
+      path: {
+        /** @description Article id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The article */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The article does not exist (or did not at `as_of`) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid `as_of` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  update_article: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Article id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ArticleData']
+      }
+    }
+    responses: {
+      /** @description The current version of the article */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The article does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  article_history: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Article id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The versions of the article */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Article'][]
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The article does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_company: {
+    parameters: {
+      query?: {
+        /** @description Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current. */
+        as_of?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet (or was not at `as_of`) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid `as_of` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  put_company: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CompanyData']
+      }
+    }
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  company_history: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The versions of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company'][]
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  upload_logo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** @description The image (PNG or JPEG; the type is recognised from the content) */
+    requestBody: {
+      content: {
+        'image/png': number[]
+      }
+    }
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The image is larger than 1 MiB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Not a PNG or JPEG image */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  delete_logo: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_signature: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The image */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'image/png': number[]
+          'image/jpeg': number[]
+        }
+      }
+      /** @description The cached image is current */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no signature image */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  upload_signature: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** @description The image (PNG or JPEG; the type is recognised from the content) */
+    requestBody: {
+      content: {
+        'image/png': number[]
+      }
+    }
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The image is larger than 1 MiB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Not a PNG or JPEG image */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  delete_signature: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The current version of the company */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Company']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  import_pdfcraft: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PdfcraftImport']
+      }
+    }
+    responses: {
+      /** @description Report of the import or the preview */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PdfcraftReport']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Not a PDFCraft backup, or a version that is not supported */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   me: {
     parameters: {
       query?: never
@@ -319,6 +1967,117 @@ export interface operations {
       }
     }
   }
+  list_notifications: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of notifications */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  mark_all_notifications_read: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description How many notifications changed */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MarkedRead']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  mark_notification_read: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Notification id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The notification is marked as read */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The notification does not exist or is not meant for the user */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   openapi_json: {
     parameters: {
       query?: never
@@ -335,6 +2094,466 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+    }
+  }
+  list_partners: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Search term (name, number, email, VAT id, city, contact names). */
+        search?: string
+        /** @description Only `customer` or only `supplier` partners. */
+        kind?: string
+        /** @description Include archived partners (default `false`). */
+        include_archived?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of partners */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_partner: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PartnerData']
+      }
+    }
+    responses: {
+      /** @description The partner was created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  export_partners_csv: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The partners as CSV */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/csv': string
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  import_partners_csv: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PartnerCsvImport']
+      }
+    }
+    responses: {
+      /** @description Report per row */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ImportReport']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file cannot be read (no header, no name column, unclosed quote, too many rows) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_partner: {
+    parameters: {
+      query?: {
+        /** @description Show the version that was valid at this time (RFC 3339, e.g. `2026-03-01T00:00:00Z`); default: current. */
+        as_of?: string
+      }
+      header?: never
+      path: {
+        /** @description Partner id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The partner */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner does not exist (or did not at `as_of`) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid `as_of` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  update_partner: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Partner id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PartnerData']
+      }
+    }
+    responses: {
+      /** @description The current version of the partner */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  partner_history: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Partner id */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The versions of the partner */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Partner'][]
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  tenant: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The tenant context */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Tenant']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_tenant_logo: {
+    parameters: {
+      query?: {
+        /** @description Version from `logo_url`, ignored */
+        v?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The image */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'image/png': number[]
+          'image/jpeg': number[]
+        }
+      }
+      /** @description The cached image is current */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no logo */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not reachable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
         }
       }
     }
@@ -629,6 +2848,118 @@ export interface operations {
       }
       /** @description User management is not configured */
       503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  vat_check_history: {
+    parameters: {
+      query?: {
+        /** @description Checks of this number. */
+        vat_id?: string
+        /** @description Checks linked to this partner. */
+        partner_id?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The logged checks */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VatCheckResult'][]
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Neither vat_id nor partner_id is given */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  check_vat_id: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VatCheckRequest']
+      }
+    }
+    responses: {
+      /** @description The result of the check; a malformed number is a result, not an error */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['VatCheckResult']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The number is empty or too long */
+      422: {
         headers: {
           [name: string]: unknown
         }

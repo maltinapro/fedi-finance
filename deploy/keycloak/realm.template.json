@@ -1,6 +1,7 @@
 {
   "realm": "@REALM@",
   "displayName": "FediFinance",
+  "loginTheme": "fedifinance",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,

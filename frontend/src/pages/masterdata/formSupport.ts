@@ -1,0 +1,152 @@
+import { useMutation } from '@tanstack/react-query'
+import { useEffect, useState, type FormEvent } from 'react'
+import { ApiError, NetworkError } from '../../api/errors.ts'
+import { useI18n } from '../../i18n/I18nProvider.tsx'
+import type { MessageKey } from '../../i18n/messages.ts'
+import { focusField, type FieldIssue } from '../../ui/ErrorSummary.tsx'
+
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string
+
+const LABELS: Record<string, MessageKey> = {
+  name: 'field.name',
+  email: 'field.email',
+  phone: 'field.phone',
+  vat_id: 'field.vatId',
+  number: 'field.number',
+  notes: 'field.notes',
+  buyer_reference: 'field.buyerReference',
+  e_invoice_profile: 'field.eInvoiceProfile',
+  payment_terms_days: 'field.paymentTermsDays',
+  customer: 'field.customer',
+  supplier: 'field.supplier',
+  contacts: 'field.contacts',
+  role: 'field.role',
+  street: 'field.street',
+  postal_code: 'field.postalCode',
+  city: 'field.city',
+  country: 'field.country',
+  sku: 'field.sku',
+  description: 'field.description',
+  unit: 'field.unit',
+  unit_price: 'field.unitPrice',
+  tax_rate: 'field.taxRate',
+  revenue_account: 'field.revenueAccount',
+  legal_form: 'field.legalForm',
+  website: 'field.website',
+  tax_number: 'field.taxNumber',
+  register_court: 'field.registerCourt',
+  register_number: 'field.registerNumber',
+  managing_directors: 'field.managingDirectors',
+  bank_accounts: 'field.bankAccounts',
+  iban: 'field.iban',
+  bic: 'field.bic',
+  account_holder: 'field.accountHolder',
+  bank_name: 'field.bankName',
+  fiscal_year_start_month: 'field.fiscalYearStartMonth',
+  currency: 'field.currency',
+  design: 'field.design',
+  accent_color: 'field.accentColor',
+  font: 'field.font',
+  intro_text: 'field.introText',
+  closing_text: 'field.closingText',
+  footer_text: 'field.footerText',
+  tax_mode: 'field.taxMode',
+  chart_of_accounts: 'field.chartOfAccounts',
+  vat_period: 'field.vatPeriod',
+  onboarding_completed: 'field.onboardingCompleted',
+  address: 'field.address',
+  register: 'field.register',
+}
+
+const ITEM_LABELS: Record<string, MessageKey> = {
+  contacts: 'field.contact',
+  managing_directors: 'field.managingDirector',
+  bank_accounts: 'field.bankAccount',
+}
+
+const PATH = /^(\w+)\[(\d+)\](?:\.(\w+))?$/
+
+/** Visible label of an API field path such as `contacts[0].email` ("Ansprechpartner 1: E-Mail"). */
+export function fieldLabel(field: string, t: Translate): string {
+  const item = PATH.exec(field)
+  if (item) {
+    const [, list = '', index = '0', leaf] = item
+    const label = ITEM_LABELS[list]
+    const prefix = label ? t(label, { n: Number(index) + 1 }) : list
+    return leaf ? `${prefix}: ${leafLabel(leaf, t)}` : prefix
+  }
+  return leafLabel(field.split('.').pop() ?? field, t)
+}
+
+function leafLabel(leaf: string, t: Translate): string {
+  const key = LABELS[leaf]
+  return key ? t(key) : leaf
+}
+
+export function issuesOf(errors: Record<string, string>, t: Translate): FieldIssue[] {
+  return Object.entries(errors).map(([field, message]) => ({
+    field,
+    label: fieldLabel(field, t),
+    message,
+  }))
+}
+
+/** Message for a failed request that has no field errors. */
+export function describeError(error: unknown, t: Translate): string {
+  if (error instanceof NetworkError) return t('error.network')
+  if (error instanceof ApiError) return error.message
+  return t('error.unexpected')
+}
+
+interface SaveForm<Body, Result> {
+  /** Client-side checks: field path to message; empty if everything is fine. */
+  validate: () => Record<string, string>
+  build: () => Body
+  save: (body: Body) => Promise<Result>
+  onSaved: (result: Result) => void
+}
+
+/**
+ * Submit handling of the master data forms: client-side checks first, then the request; 422 field errors of the
+ * server end up next to the fields (and in the error summary), other failures in a banner message.
+ */
+export function useSaveForm<Body, Result>({
+  validate,
+  build,
+  save,
+  onSaved,
+}: SaveForm<Body, Result>) {
+  const { t } = useI18n()
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [failure, setFailure] = useState<string | null>(null)
+  const mutation = useMutation({ mutationFn: save })
+
+  useEffect(() => {
+    const first = Object.keys(errors)[0]
+    if (first) focusField(first)
+  }, [errors])
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const local = validate()
+    setErrors(local)
+    setFailure(null)
+    if (Object.keys(local).length > 0) return
+    mutation.mutate(build(), {
+      onSuccess: onSaved,
+      onError: (error) => {
+        const fields = error instanceof ApiError ? error.fieldErrors() : {}
+        if (Object.keys(fields).length > 0) setErrors(fields)
+        else setFailure(describeError(error, t))
+      },
+    })
+  }
+
+  return { errors, failure, submit, pending: mutation.isPending }
+}
+
+/** Trimmed text, or `null` if it is empty (the API treats both the same, but `null` is explicit). */
+export function textOrNull(value: string): string | null {
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}

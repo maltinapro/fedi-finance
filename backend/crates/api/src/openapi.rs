@@ -6,7 +6,7 @@ use utoipa::{
     openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
 };
 
-use crate::{error, routes, users};
+use crate::{articles, company, error, partners, routes, users};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -24,7 +24,35 @@ use crate::{error, routes, users};
         users::list_users,
         users::create_user,
         users::get_user,
-        users::update_user
+        users::update_user,
+        company::get_company,
+        company::put_company,
+        company::company_history,
+        company::tenant,
+        crate::branding::upload_logo,
+        crate::branding::delete_logo,
+        crate::branding::get_tenant_logo,
+        crate::branding::upload_signature,
+        crate::branding::delete_signature,
+        crate::branding::get_signature,
+        partners::list_partners,
+        partners::create_partner,
+        partners::get_partner,
+        partners::update_partner,
+        partners::partner_history,
+        articles::list_articles,
+        articles::create_article,
+        articles::get_article,
+        articles::update_article,
+        articles::article_history,
+        crate::import::import_partners_csv,
+        crate::import::export_partners_csv,
+        crate::import::import_pdfcraft,
+        crate::vat::check_vat_id,
+        crate::vat::vat_check_history,
+        crate::notifications::list_notifications,
+        crate::notifications::mark_notification_read,
+        crate::notifications::mark_all_notifications_read
     ),
     components(schemas(
         error::Problem,
@@ -36,14 +64,44 @@ use crate::{error, routes, users};
         users::UserPage,
         users::CreateUser,
         users::CreatedUser,
-        users::UpdateUser
+        users::UpdateUser,
+        crate::masterdata::Address,
+        crate::masterdata::VersionMeta,
+        company::Company,
+        company::CompanyData,
+        company::LegalForm,
+        company::BankAccount,
+        company::Appearance,
+        company::ImageType,
+        company::StoredImage,
+        company::Tenant,
+        partners::Partner,
+        partners::PartnerData,
+        partners::PartnerPage,
+        partners::Contact,
+        partners::EInvoiceProfile,
+        articles::Article,
+        articles::ArticleData,
+        articles::ArticlePage,
+        crate::vat::VatCheckRequest,
+        crate::vat::VatCheckResult,
+        crate::vat::Outcome,
+        crate::notifications::Notification,
+        crate::notifications::NotificationPage,
+        crate::notifications::MarkedRead
     )),
     modifiers(&BearerAuth),
     tags(
         (name = "operations", description = "Probes for the orchestrator"),
         (name = "meta", description = "Information about the API itself"),
         (name = "identity", description = "Authenticated user, roles and permissions"),
-        (name = "users", description = "User management (requires the permission users.manage)")
+        (name = "users", description = "User management (requires the permission users.manage)"),
+        (name = "company", description = "The company's own master data, versioned (reading: masterdata.read, writing: settings.manage)"),
+        (name = "partners", description = "Business partners, versioned (reading: masterdata.read, writing: masterdata.write)"),
+        (name = "articles", description = "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)"),
+        (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
+        (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
+        (name = "notifications", description = "Notifications of the signed-in user")
     )
 )]
 pub struct ApiDoc;

@@ -72,6 +72,9 @@ Tabs in der oberen Leiste (≥ 840 px). Maximal fünf Ziele:
 | **Buchungszeilen-Editor** | Soll/Haben-Zeilen als Karten wie die Positionskarten des Editors; Konto-Auswahl mit Suche (Nummer + Name), Live-Saldo „Differenz 0,00 €" als Summenkarte; Speichern erst bei Saldo 0. |
 | **Historie/Audit** | Zeitleiste (Datum, Benutzer, Aktion) in einer Card; festgeschriebene Stände sind nicht editierbar. |
 | **Unveränderlichkeits-Hinweis** | Bei festgeschriebenen Belegen: Banner mit Schloss-Icon, Hash (gekürzt, kopierbar), Archivdatum; Aktionen *Stornieren* / *Gutschrift erstellen*, nie *Bearbeiten*. |
+| **Setup-Stepper** | Wie der Stepper des PDFCraft-Editors (`Stepper.tsx`): Kreise (32 px) mit Verbindungslinien, jeder Schritt in einer Zonenfarbe (`zone-sender`, `-recipient`, `-details`, `-items`, `primary`); erledigt = Container-Farbe mit Haken, aktuell = Zonenfarbe mit Halo, gesperrt = neutral. < 600 px nur Kreise, Titel steht darüber. |
+| **Merkmalstabelle** | Abgeleitete Werte (z. B. „Daraus abgeleitet“) als zweispaltige Tabelle (Merkmal als Zeilenkopf, Wert) mit Zebra-Streifen in einer gerundeten Umrandung; Ja/Nein als Chip mit Haken bzw. Kreuz. |
+| **Dateiauswahl** | Gestrichelte Fläche mit tonalem Pill-Button „Datei auswählen“, Dateiname bzw. „Keine Datei ausgewählt“ und Hinweis „oder hierher ziehen“ (nur Desktop); das native `input[type=file]` liegt transparent darüber (Label, Fokus, Drag & Drop bleiben nativ). |
 
 ### 2.3 Belegeditor
 
@@ -106,6 +109,7 @@ Belegarten übernommen. Ergänzungen:
 | Wortmarke (`wordmark.css`) | nicht übernommen; Produktlogo `assets/logo.svg` (hell/dunkel). Die Kopfzeile zeigt den Maskottchen-Ausschnitt des Logos (48 px, mobil 44 px) und daneben „FediFinance“ als Text in Fredoka 600 (`@fontsource-variable/fredoka`, OFL; entspricht der Schrift im Logo) in der Logo-Farbe `#1D0E69` (dunkel: Textfarbe des Themes). Zwischen 840 und 1023 px entfällt der Text | eigene Marke |
 | `tr(de, en)` im Code | typisierter Nachrichtenkatalog `src/i18n/messages.ts` | zentrale Texte, fehlende Übersetzungen brechen den Build |
 | Komponentenkatalog fehlt | Dev-Route `/dev/catalog`, nicht im Produktions-Bundle | E03-02 |
+| Kein Login (Free-Token) | Keycloak-Login-Theme `fedifinance` (`deploy/keycloak/themes/`, nur CSS): M3-Farben, Logo als schräger, unscharfer Sticker im Hintergrund, siehe `docs/identity.md` | einheitliches Erscheinungsbild ab der Anmeldung |
 
 ## 4. Sprache und Inhalte
 

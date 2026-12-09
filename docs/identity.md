@@ -49,6 +49,18 @@ Provisioning (E12-01) per Admin-API bzw. `keycloak-config-cli` mit derselben Vor
 Der Browser hält kein Client-Secret. Access-Tokens leben 5 Minuten, Refresh-Tokens werden rotiert
 (`revokeRefreshToken`).
 
+### Login-Theme
+
+Die Anmeldeseite nutzt das Keycloak-Theme `fedifinance` (`deploy/keycloak/themes/fedifinance/login/`, Kind des
+klassischen Themes `keycloak`, nur CSS und Logo, keine Templates). Es übernimmt die Farben und Formen aus
+`docs/design.md` (M3-Tokens, hell/dunkel per `prefers-color-scheme`, Pill-Buttons, Karte mit 28 px Radius), zeigt
+Maskottchen und Wortmarke im Kopf und das Logo als schräg gestellten, leicht unscharfen „Sticker“ im Hintergrund.
+Die Realm-Vorlage setzt `"loginTheme": "fedifinance"`; der Dev-Stack bindet das Verzeichnis nach
+`/opt/keycloak/themes/fedifinance` ein. Fehlt das Theme, fällt Keycloak mit einer Warnung auf das Standard-Theme
+zurück. Ein bestehender Dev-Realm wird nicht neu importiert: `make dev-reset && make dev` oder das Theme in der
+Admin-Konsole unter *Realm settings → Themes* setzen. Für Produktion bringt das Keycloak-Image bzw. der Helm-Chart
+das Theme mit (E12).
+
 ## 3. Token-Prüfung im Backend
 
 `Authorization: Bearer <access-token>` an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser

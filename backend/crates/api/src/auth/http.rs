@@ -45,6 +45,8 @@ impl Body {
 pub struct HttpResponse {
     pub status: u16,
     pub location: Option<String>,
+    pub content_type: Option<String>,
+    pub etag: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -98,14 +100,37 @@ impl HttpClient {
         bearer: Option<String>,
         body: Body,
     ) -> Result<HttpResponse, String> {
+        let mut headers = Vec::new();
+        if let Some(token) = bearer {
+            headers.push((
+                "authorization".to_owned(),
+                format!("{} {token}", "\x42earer"),
+            ));
+        }
+        if let Some(content_type) = body.content_type {
+            headers.push(("content-type".to_owned(), content_type.to_owned()));
+        }
+        self.exchange(method, url, headers, body.bytes, MAX_RESPONSE_BYTES)
+            .await
+    }
+
+    /// Sends one request with the given headers (e.g. a signed S3 request) and reads at most `limit` bytes of the
+    /// response body. A body is only sent with `POST`, `PUT` and `DELETE`.
+    pub async fn exchange(
+        &self,
+        method: Method,
+        url: String,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        limit: u64,
+    ) -> Result<HttpResponse, String> {
         let agent = self.agent.clone();
         tokio::task::spawn_blocking(move || {
-            let authorization = bearer.map(|token| format!("{} {token}", "\x42earer"));
             let mut response = match method {
                 Method::Get => {
                     let mut request = agent.get(&url);
-                    if let Some(value) = &authorization {
-                        request = request.header("authorization", value);
+                    for (name, value) in &headers {
+                        request = request.header(name, value);
                     }
                     request.call()
                 }
@@ -115,31 +140,35 @@ impl HttpClient {
                         Method::Put => agent.put(&url),
                         _ => agent.delete(&url).force_send_body(),
                     };
-                    if let Some(value) = &authorization {
-                        request = request.header("authorization", value);
+                    for (name, value) in &headers {
+                        request = request.header(name, value);
                     }
-                    if let Some(content_type) = body.content_type {
-                        request = request.header("content-type", content_type);
-                    }
-                    request.send(&body.bytes)
+                    request.send(&body)
                 }
             }
             .map_err(|error| format!("request to {url} failed: {error}"))?;
             let status = response.status().as_u16();
-            let location = response
-                .headers()
-                .get("location")
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned);
+            let header = |name: &str| {
+                response
+                    .headers()
+                    .get(name)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned)
+            };
+            let location = header("location");
+            let content_type = header("content-type");
+            let etag = header("etag");
             let body = response
                 .body_mut()
                 .with_config()
-                .limit(MAX_RESPONSE_BYTES)
+                .limit(limit)
                 .read_to_vec()
                 .map_err(|error| format!("cannot read the response of {url}: {error}"))?;
             Ok(HttpResponse {
                 status,
                 location,
+                content_type,
+                etag,
                 body,
             })
         })

@@ -1,0 +1,282 @@
+{
+  "backupVersion": 2,
+  "createdAt": "2026-12-08T19:54:19.565Z",
+  "config": {
+    "schemaVersion": 1,
+    "settings": {
+      "logo": {
+        "fileName": "logo.png",
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAIklEQVR42mOQ9bsBR/+RAC5xhkGogRhFyOKDUcNoPAwKDQDWUCAfvm6rdgAAAABJRU5ErkJggg==",
+        "mimeType": "image/png"
+      },
+      "signature": null,
+      "sender": {
+        "name": "Muster Software GmbH",
+        "address": "Hauptstraße 1",
+        "city": "80331 München",
+        "taxNr": "143/123/45678",
+        "vatId": "DE123456789",
+        "email": "info@muster.example",
+        "phone": "+49 89 1234567",
+        "contactName": "Erika Mustermann",
+        "legalForm": "GmbH",
+        "registeredOffice": "München",
+        "registerCourt": "Amtsgericht München",
+        "registerNumber": "HRB 123456",
+        "managingDirectors": "Erika Mustermann",
+        "supervisoryBoardChair": ""
+      },
+      "design": "modern-minimal",
+      "accentColor": "#0f766e",
+      "font": "Liberation Sans",
+      "locale": "de-de",
+      "footer": "Muster Software GmbH · Hauptstraße 1 · 80331 München",
+      "footerMode": "free",
+      "intro": "vielen Dank für Ihren Auftrag. Wir berechnen Ihnen folgende Leistungen:",
+      "closing": "Bitte überweisen Sie den Betrag innerhalb von 14 Tagen.",
+      "paymentDays": 14,
+      "exemptionReason": "Steuerfrei nach § 4 UStG",
+      "bank": {
+        "name": "Commerzbank",
+        "iban": "DE89370400440532013000",
+        "bic": "COBADEFFXXX"
+      },
+      "zugferd": true,
+      "einvoiceProfile": "en16931"
+    },
+    "invoice": {
+      "number": "2026-001",
+      "date": "2026-12-08",
+      "serviceDate": "",
+      "serviceDateFrom": "",
+      "serviceDateTo": "",
+      "dueDate": "",
+      "recipient": {
+        "name": "Beispiel Handel AG",
+        "address": "Marktplatz 5",
+        "city": "10115 Berlin",
+        "vatId": "DE987654321",
+        "email": "einkauf@beispiel-handel.example",
+        "buyerReference": "04011000-12345-67"
+      },
+      "items": [
+        {
+          "id": "item-19",
+          "description": "Softwareentwicklung",
+          "quantity": 12,
+          "unit": "h",
+          "price": 95,
+          "taxRate": 19
+        },
+        {
+          "id": "item-20",
+          "description": "Fachbuch „Clean Code“",
+          "quantity": 1,
+          "unit": "pcs",
+          "price": 39.9,
+          "taxRate": 7
+        }
+      ],
+      "postage": null
+    }
+  },
+  "documents": {
+    "schemaVersion": 1,
+    "documents": {
+      "credit-note": {
+        "number": "ST-2026-001",
+        "date": "2026-12-08",
+        "recipient": {
+          "name": "Kunde AG",
+          "address": "Kundenweg 5",
+          "city": "54321 Kundenstadt",
+          "vatId": "",
+          "email": "",
+          "buyerReference": ""
+        },
+        "items": [
+          {
+            "id": "item-9",
+            "description": "Beratung",
+            "quantity": 8,
+            "unit": "h",
+            "price": 95,
+            "taxRate": 19
+          }
+        ],
+        "reference": "",
+        "referenceDate": "",
+        "validUntil": "",
+        "deliveryDate": "",
+        "subject": "",
+        "body": "",
+        "reason": "",
+        "intro": "",
+        "closing": "Der Betrag wird Ihnen erstattet bzw. mit offenen Forderungen verrechnet.",
+        "postage": null
+      },
+      "offer": {
+        "number": "AN-2026-001",
+        "date": "2026-12-08",
+        "recipient": {
+          "name": "Kunde AG",
+          "address": "Kundenweg 5",
+          "city": "54321 Kundenstadt",
+          "vatId": "",
+          "email": "",
+          "buyerReference": ""
+        },
+        "items": [
+          {
+            "id": "item-12",
+            "description": "Beratung",
+            "quantity": 8,
+            "unit": "h",
+            "price": 95,
+            "taxRate": 19
+          }
+        ],
+        "reference": "",
+        "referenceDate": "",
+        "validUntil": "",
+        "deliveryDate": "",
+        "subject": "",
+        "body": "",
+        "reason": "",
+        "intro": "vielen Dank für Ihre Anfrage. Gerne unterbreiten wir Ihnen folgendes Angebot:",
+        "closing": "Wir freuen uns auf Ihre Rückmeldung.",
+        "postage": null
+      },
+      "order": {
+        "number": "AB-2026-001",
+        "date": "2026-12-08",
+        "recipient": {
+          "name": "Kunde AG",
+          "address": "Kundenweg 5",
+          "city": "54321 Kundenstadt",
+          "vatId": "",
+          "email": "",
+          "buyerReference": ""
+        },
+        "items": [
+          {
+            "id": "item-15",
+            "description": "Beratung",
+            "quantity": 8,
+            "unit": "h",
+            "price": 95,
+            "taxRate": 19
+          }
+        ],
+        "reference": "",
+        "referenceDate": "",
+        "validUntil": "",
+        "deliveryDate": "",
+        "subject": "",
+        "body": "",
+        "reason": "",
+        "intro": "vielen Dank für Ihren Auftrag, den wir hiermit wie folgt bestätigen:",
+        "closing": "Bei Rückfragen melden Sie sich gerne bei uns.",
+        "postage": null
+      },
+      "delivery-note": {
+        "number": "LS-2026-001",
+        "date": "2026-12-08",
+        "recipient": {
+          "name": "Kunde AG",
+          "address": "Kundenweg 5",
+          "city": "54321 Kundenstadt",
+          "vatId": "",
+          "email": "",
+          "buyerReference": ""
+        },
+        "items": [
+          {
+            "id": "item-18",
+            "description": "Beratung",
+            "quantity": 8,
+            "unit": "h",
+            "price": 95,
+            "taxRate": 19
+          }
+        ],
+        "reference": "",
+        "referenceDate": "",
+        "validUntil": "",
+        "deliveryDate": "",
+        "subject": "",
+        "body": "",
+        "reason": "",
+        "intro": "wir liefern Ihnen folgende Positionen:",
+        "closing": "Bitte prüfen Sie die Lieferung auf Vollständigkeit und Unversehrtheit.",
+        "postage": null
+      },
+      "letter": {
+        "number": "",
+        "date": "2026-12-08",
+        "recipient": {
+          "name": "Kunde AG",
+          "address": "Kundenweg 5",
+          "city": "54321 Kundenstadt",
+          "vatId": "",
+          "email": "",
+          "buyerReference": ""
+        },
+        "items": [],
+        "reference": "",
+        "referenceDate": "",
+        "validUntil": "",
+        "deliveryDate": "",
+        "subject": "Ihr Anliegen",
+        "body": "Sehr geehrte Damen und Herren,\n\n",
+        "reason": "",
+        "intro": "",
+        "closing": "Mit freundlichen Grüßen",
+        "postage": null
+      }
+    }
+  },
+  "archive": {
+    "archiveVersion": 1,
+    "entries": []
+  },
+  "masterData": {
+    "masterDataVersion": 1,
+    "contacts": [
+      {
+        "id": "mxf4ag6i-rteb9u",
+        "name": "Erika Musterfrau",
+        "address": "Gartenweg 3",
+        "city": "50667 Köln",
+        "vatId": "",
+        "email": "erika@musterfrau.example",
+        "buyerReference": ""
+      },
+      {
+        "id": "mxf4aft4-6wssx4",
+        "name": "Beispiel Handel AG",
+        "address": "Marktplatz 5",
+        "city": "10115 Berlin",
+        "vatId": "DE987654321",
+        "email": "einkauf@beispiel-handel.example",
+        "buyerReference": "04011000-12345-67"
+      }
+    ],
+    "articles": [
+      {
+        "id": "mxf4agvh-kjvpvc",
+        "description": "Fachbuch „Clean Code“",
+        "unit": "pcs",
+        "price": 39.9,
+        "taxRate": 7
+      },
+      {
+        "id": "mxf4agkd-umjggn",
+        "description": "Softwareentwicklung",
+        "unit": "h",
+        "price": 95,
+        "taxRate": 19
+      }
+    ]
+  }
+}

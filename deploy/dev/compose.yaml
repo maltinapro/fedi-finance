@@ -31,6 +31,8 @@ services:
     volumes:
       - keycloak-data:/opt/keycloak/data
       - ./.generated:/opt/keycloak/data/import:ro
+      # FediFinance login theme (realm attribute "loginTheme"); theme changes are visible after a reload
+      - ../keycloak/themes/fedifinance:/opt/keycloak/themes/fedifinance:ro
 
   # S3-compatible object storage (SeaweedFS, Apache-2.0). Stands in for the backup target of E13;
   # the MinIO community images are no longer published.

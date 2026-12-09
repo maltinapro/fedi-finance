@@ -556,7 +556,9 @@ dependencies = [
  "rustls-native-certs",
  "serde",
  "serde_json",
+ "testcontainers-modules",
  "thiserror",
+ "time",
  "tokio",
  "tower",
  "tower-http",
@@ -2943,6 +2945,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+ "uuid",
 ]
 
 [[package]]

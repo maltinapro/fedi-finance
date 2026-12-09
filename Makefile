@@ -8,6 +8,9 @@ DEV_AUTH_ISSUER ?= http://localhost:8081/realms/dev
 DEV_AI_CLIENT_SECRET ?= dev-ai-client-secret-0000
 DEV_BACKEND_CLIENT_SECRET ?= dev-backend-client-secret-0000
 DEV_BACKEND_AI_CLIENT_SECRET ?= dev-backend-ai-client-secret-0000
+# SeaweedFS of the dev stack (bucket "data" of docs/storage.md is the dev bucket "fedifinance")
+DEV_S3_PORT ?= 9000
+DEV_S3_SECRET_KEY ?= fedifinance-dev
 FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_USER):$(DEV_DB_PASSWORD)@127.0.0.1:5432/fedifinance
 export FEDIFINANCE_DATABASE_URL
 
@@ -48,6 +51,8 @@ migrate: ## Apply the database migrations (needs `make dev`)
 run: ## Run the API against the dev stack on http://localhost:8080
 	cd backend && FEDIFINANCE_LOG_FORMAT=text FEDIFINANCE_AUTH_ISSUER=$(DEV_AUTH_ISSUER) \
 		FEDIFINANCE_AUTH_ADMIN_CLIENT_ID=fedifinance-backend FEDIFINANCE_AUTH_ADMIN_CLIENT_SECRET=$(DEV_BACKEND_CLIENT_SECRET) \
+		FEDIFINANCE_S3_ENDPOINT=http://127.0.0.1:$(DEV_S3_PORT) FEDIFINANCE_S3_DATA_BUCKET=fedifinance \
+		FEDIFINANCE_S3_DATA_ACCESS_KEY_ID=fedifinance FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY=$(DEV_S3_SECRET_KEY) \
 		cargo run -p fedifinance-api -- serve
 
 openapi: ## Regenerate backend/openapi.json and the TypeScript types of the frontend

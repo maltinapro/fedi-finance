@@ -130,6 +130,8 @@ pub struct OutboundConfig {
     pub ai_gateway: Option<AiGatewayConfig>,
     /// PDFCraft instance and its per-tenant token.
     pub pdfcraft: Option<PdfCraftConfig>,
+    /// VIES REST endpoint (`…/rest-api/check-vat-number`) for VAT id checks (E04-07); the lookup is off if unset.
+    pub vies_url: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +146,19 @@ pub struct PdfCraftConfig {
     pub url: String,
     /// PDFCraft API token (not a Keycloak token), sent as a bearer token.
     pub token: Secret,
+}
+
+/// S3 bucket `data` for current, replaceable files such as the company logo (docs/storage.md, section 2).
+#[derive(Debug, Clone)]
+pub struct StorageConfig {
+    /// Endpoint of the S3 service, e.g. `http://seaweedfs-s3.storage:8333`.
+    pub endpoint: String,
+    pub region: String,
+    /// Address buckets as `<endpoint>/<bucket>` instead of `<bucket>.<host>` (SeaweedFS: `true`).
+    pub force_path_style: bool,
+    pub data_bucket: String,
+    pub data_access_key_id: String,
+    pub data_secret_access_key: Secret,
 }
 
 #[derive(Debug, Clone)]
@@ -161,6 +176,8 @@ pub struct Config {
     /// Authentication; `None` if `FEDIFINANCE_AUTH_ISSUER` is not set. The server refuses to start without it.
     pub auth: Option<AuthConfig>,
     pub outbound: OutboundConfig,
+    /// File storage; `None` if `FEDIFINANCE_S3_ENDPOINT` is not set (uploads then answer 503).
+    pub storage: Option<StorageConfig>,
     pub log: LogConfig,
 }
 
@@ -213,6 +230,7 @@ impl Config {
 
         let auth = loader.auth();
         let outbound = loader.outbound(auth.is_some());
+        let storage = loader.storage();
 
         let filter = loader.string("LOG").unwrap_or_else(|| "info".to_owned());
         let format = match loader.string("LOG_FORMAT").as_deref() {
@@ -248,6 +266,7 @@ impl Config {
             },
             auth,
             outbound,
+            storage,
             log: LogConfig { filter, format },
         })
     }
@@ -448,10 +467,47 @@ impl Loader<'_> {
                 None
             }
         };
+        let vies_url = self.string("VIES_URL").inspect(|url| {
+            self.http_url("VIES_URL", url);
+        });
         OutboundConfig {
             ai_gateway,
             pdfcraft,
+            vies_url,
         }
+    }
+
+    /// S3 settings; all `S3_*` variables are ignored unless `S3_ENDPOINT` is set.
+    fn storage(&mut self) -> Option<StorageConfig> {
+        let endpoint = self.string("S3_ENDPOINT")?;
+        self.http_url("S3_ENDPOINT", &endpoint);
+        let region = self
+            .string("S3_REGION")
+            .unwrap_or_else(|| "us-east-1".to_owned());
+        let force_path_style = self.boolean("S3_FORCE_PATH_STYLE", true);
+        let data_bucket = self.string("S3_DATA_BUCKET").unwrap_or_default();
+        if !is_valid_bucket_name(&data_bucket) {
+            self.error(format!(
+                "{ENV_PREFIX}S3_DATA_BUCKET must be a valid bucket name (3 to 63 of a-z, 0-9, `.`, `-`)"
+            ));
+        }
+        let access_key = self.string("S3_DATA_ACCESS_KEY_ID");
+        let secret_key = self.secret("S3_DATA_SECRET_ACCESS_KEY");
+        let (Some(data_access_key_id), Some(data_secret_access_key)) = (access_key, secret_key)
+        else {
+            self.error(format!(
+                "{ENV_PREFIX}S3_ENDPOINT needs {ENV_PREFIX}S3_DATA_ACCESS_KEY_ID and {ENV_PREFIX}S3_DATA_SECRET_ACCESS_KEY (or _FILE)"
+            ));
+            return None;
+        };
+        Some(StorageConfig {
+            endpoint: endpoint.trim_end_matches('/').to_owned(),
+            region,
+            force_path_style,
+            data_bucket,
+            data_access_key_id,
+            data_secret_access_key,
+        })
     }
 
     fn http_url(&mut self, name: &str, url: &str) {
@@ -489,6 +545,15 @@ impl Loader<'_> {
 fn admin_api_url(realm_url: &str) -> Option<String> {
     let (root, realm) = realm_url.rsplit_once("/realms/")?;
     (!realm.is_empty() && !realm.contains('/')).then(|| format!("{root}/admin/realms/{realm}"))
+}
+
+fn is_valid_bucket_name(name: &str) -> bool {
+    (3..=63).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+        && !name.starts_with(['.', '-'])
+        && !name.ends_with(['.', '-'])
 }
 
 /// `https://…`, or `http://` for a loopback host (local development).
@@ -563,6 +628,37 @@ mod tests {
         assert!(config.jobs.worker_enabled);
         assert_eq!(config.log.format, LogFormat::Json);
         assert_eq!(config.log.filter, "info");
+    }
+
+    #[test]
+    fn storage_is_optional_and_complete_when_configured() {
+        let base = || TestSource::default().with("DATABASE_URL", URL);
+        assert!(Config::load(&base()).unwrap().storage.is_none());
+
+        let config = Config::load(
+            &base()
+                .with("S3_ENDPOINT", "http://seaweedfs:8333/")
+                .with("S3_DATA_BUCKET", "acme-data")
+                .with("S3_DATA_ACCESS_KEY_ID", "key")
+                .with("S3_DATA_SECRET_ACCESS_KEY", "secret"),
+        )
+        .unwrap();
+        let storage = config.storage.unwrap();
+        assert_eq!(storage.endpoint, "http://seaweedfs:8333");
+        assert_eq!(storage.region, "us-east-1");
+        assert!(storage.force_path_style);
+        assert_eq!(storage.data_secret_access_key.expose(), "secret");
+
+        let err = Config::load(
+            &base()
+                .with("S3_ENDPOINT", "seaweedfs")
+                .with("S3_DATA_BUCKET", "Bad_Bucket"),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("S3_ENDPOINT must be an http"), "{err}");
+        assert!(err.contains("S3_DATA_BUCKET"), "{err}");
+        assert!(err.contains("S3_DATA_ACCESS_KEY_ID"), "{err}");
     }
 
     #[test]
@@ -736,6 +832,16 @@ mod tests {
         let outbound = Config::load(&source).unwrap().outbound;
         assert_eq!(outbound.ai_gateway.unwrap().url, "http://ai-gateway:8000");
         assert_eq!(outbound.pdfcraft.unwrap().token.expose(), "token");
+        assert!(outbound.vies_url.is_none());
+
+        let source = with_issuer().with("VIES_URL", "https://vies.example/check");
+        let outbound = Config::load(&source).unwrap().outbound;
+        assert_eq!(
+            outbound.vies_url.as_deref(),
+            Some("https://vies.example/check")
+        );
+        let err = Config::load(&with_issuer().with("VIES_URL", "ftp://x")).unwrap_err();
+        assert!(err.to_string().contains("VIES_URL"), "{err}");
 
         let err = Config::load(
             &TestSource::default()

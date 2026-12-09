@@ -136,6 +136,11 @@ impl ApiError {
         }
     }
 
+    /// The per-field violations of a validation error (empty for other errors).
+    pub fn into_field_errors(self) -> Vec<FieldError> {
+        self.errors
+    }
+
     pub fn status(&self) -> StatusCode {
         self.status
     }

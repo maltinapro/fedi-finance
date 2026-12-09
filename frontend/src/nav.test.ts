@@ -33,6 +33,14 @@ describe('navigation by permission', () => {
     expect(keys(['users.manage', 'exports.create'])).toEqual(['users', 'export'])
   })
 
+  it('links the company entry to its page for everybody who may read master data', () => {
+    const entries = visible(
+      MORE_ENTRIES,
+      accessOf({ roles: [], permissions: ['masterdata.read'] }).can,
+    )
+    expect(entries.map((entry) => [entry.key, entry.path])).toEqual([['company', '/more/company']])
+  })
+
   it('has a label in both languages for every destination', () => {
     for (const item of NAV_ITEMS) {
       expect(translate('de', item.label)).not.toBe('')

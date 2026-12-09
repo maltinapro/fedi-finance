@@ -133,7 +133,12 @@ fehl, wird zurückgerollt (keine Lücke, kein Beleg ohne PDF). Details in E06-04
 - Belege: Nummer, Datum, Leistungsdatum/-zeitraum, Fälligkeit, Bezüge (Gutschrift → Rechnung), Positionen.
   Beträge in FediFinance dezimal; das Mapping (E07-04) ist die einzige Stelle, die PDFCraft-JSON kennt.
 - Die PDFCraft-Sicherung (`pdfcraft-backup-<datum>.json`, `backupVersion` 2: Konfiguration, Entwürfe, Archiv,
-  Kunden, Artikel) kann importiert werden – Umstieg von PDFCraft auf FediFinance (E04-11).
+  Kunden, Artikel) kann importiert werden – Umstieg von PDFCraft auf FediFinance (E04-11, `POST /api/v1/import/pdfcraft`,
+  [backend.md](backend.md#stammdaten-e04)). Abbildung: `settings.sender` → Unternehmen (Rechtsform aus dem Freitext
+  `legalForm`; nicht ableitbar → Unternehmen wird übersprungen und gemeldet), `settings.bank` → Bankkonto, Erscheinungsbild
+  → `appearance`, `masterData.contacts` → Kunden, `masterData.articles` → Artikel (Einheiten `pcs`, `h`, … → „Stk.“,
+  „Std.“, …). Entwürfe/Belege, Archiv, Logo und Unterschrift werden nicht übernommen (nur gezählt); `backupVersion` 1 hat
+  keine Stammdaten, über 2 wird abgelehnt.
 
 ## 6. Frontend-Strategie
 

@@ -8,9 +8,9 @@ Die Wahl ist in [decisions.md](decisions.md) bestätigt.
 
 | Crate | Aufgabe | Abhängigkeiten |
 | --- | --- | --- |
-| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
+| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen, Prüfregeln der Stammdaten wie IBAN, BIC, USt-IdNr. und Dezimalbeträge) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
 | `fedifinance-common` | Typisierte Konfiguration (12-Factor) | – |
-| `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, Test-Support (Testcontainers) | domain, common, SQLx |
+| `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, versionierte Stammdaten, Test-Support (Testcontainers) | domain, common, SQLx |
 | `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Authentifizierung (JWT/JWKS), Telemetrie, Binary `fedifinance-api` | common, domain, infra |
 
 Abhängigkeitsrichtung: `api → infra → domain`, `api`/`infra` → `common`. Die Domain kennt weder Axum noch SQLx; neue
@@ -64,6 +64,10 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_AUTH_ADMIN_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend` (Client Credentials) für die Benutzerverwaltung; ohne Angabe antworten `/api/v1/users` mit 503 |
 | `FEDIFINANCE_AI_GATEWAY_URL` | – | Basis-URL des AI-Gateways (E14); braucht `FEDIFINANCE_AUTH_ISSUER` |
 | `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |
+| `FEDIFINANCE_VIES_URL` | – (Abfrage aus) | VIES-REST-Endpunkt `…/rest-api/check-vat-number` für die USt-IdNr.-Prüfung (E04-07), z. B. `https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number` |
+| `FEDIFINANCE_S3_ENDPOINT` | – (keine Dateiablage) | S3-Endpunkt des Buckets `data` (Logo, Unterschrift; [storage.md](storage.md#2-s3-vertrag-der-anwendung)); ohne Angabe antworten die Uploads mit 503 |
+| `FEDIFINANCE_S3_REGION` / `FEDIFINANCE_S3_FORCE_PATH_STYLE` | `us-east-1` / `true` | Region der Signatur, Path-Style-Adressierung (SeaweedFS) |
+| `FEDIFINANCE_S3_DATA_BUCKET`, `FEDIFINANCE_S3_DATA_ACCESS_KEY_ID`, `FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY` (`…_FILE`) | – | Pflicht, wenn der Endpoint gesetzt ist |
 | `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
 | `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |
@@ -73,7 +77,7 @@ in Logs (`Debug` ist maskiert).
 - **Betriebsendpunkte** (unversioniert): `GET /health` (Liveness, berührt keine Abhängigkeit) und `GET /ready`
   (Readiness: Datenbank erreichbar und alle Migrationen angewendet, Zeitlimit 2 s, sonst 503).
 - **Versionierung:** Fachliche Endpunkte liegen unter `/api/v1`; heute `GET /api/v1/version`,
-  `GET /api/v1/openapi.json`, `GET /api/v1/me` (Identität, Rollen und Berechtigungen des Tokens) und `/api/v1/users` (Benutzerverwaltung, nur Rolle `owner`, siehe [identity.md](identity.md#8-benutzerverwaltung-e02-08)). Inkompatible Änderungen brauchen `/api/v2`.
+  `GET /api/v1/openapi.json`, `GET /api/v1/me` (Identität, Rollen und Berechtigungen des Tokens) `/api/v1/users` (Benutzerverwaltung, nur Rolle `owner`, siehe [identity.md](identity.md#8-benutzerverwaltung-e02-08)) sowie die Stammdaten `/api/v1/company`, `/partners`, `/articles` und `GET /api/v1/tenant` (siehe [Stammdaten](#stammdaten-e04)). Inkompatible Änderungen brauchen `/api/v2`.
 - **Fehlerformat:** RFC 9457 Problem Details (`application/problem+json`) für alle Fehler, auch 404, 405, 408, 413, 422,
   500 und 503. Felder: `type` (`urn:fedifinance:problem:<slug>`), `title`, `status`, `detail`, optional `errors`
   (je Feld `field` und `message`). Interne Fehler (500) enthalten nie die Ursache; sie steht nur im Log.
@@ -122,6 +126,134 @@ Grundlage für die Revisionssicherheit ([compliance.md](compliance.md)); Tabelle
 - Der Anwendungs-DB-Benutzer sollte später nur `INSERT` und `SELECT` auf `audit_log` erhalten (E12); ein externer
   Zeitstempel (RFC 3161) bleibt offene Frage Nr. 7 in [decisions.md](decisions.md).
 
+## Stammdaten (E04)
+
+Unternehmen, Geschäftspartner und Artikel ([E04](epics/E04-stammdaten-partner.md)) liegen in **einer** Tabelle
+`masterdata_versions` (Migration `0003`); `fedifinance_infra::masterdata::MasterData` speichert undurchsichtiges JSON
+(`data`) plus Titel, Suchtext und Archiv-Flag, die typisierten DTOs samt Validierung leben in `api`
+(`company.rs`, `partners.rs`, `articles.rs`, gemeinsame Helfer in `masterdata.rs`).
+
+- **Versionierung (E04-05):** Jede Änderung legt eine neue Version an (`version` lückenlos je Entität, `valid_from`,
+  `valid_to`, `changed_by`); höchstens eine Version je Entität ist aktuell (`valid_to IS NULL`). Datenbank-Trigger
+  verbieten `DELETE`, `TRUNCATE` und jede Änderung außer dem Schließen einer Version (`valid_to` setzen). Unveränderte
+  Daten erzeugen keine neue Version. Schreibvorgänge je Entität serialisiert ein Advisory-Lock; der Zeitstempel kommt aus
+  `clock_timestamp()` nach dem Lock, damit Gültigkeitszeiträume nahtlos aneinander anschließen. Wer nur einen Teil
+  ändert (Logo, Unterschrift, `PUT /company` mit übernommenen Bildern, PDFCraft-Import), nutzt `MasterData::update`:
+  Die neue Fassung wird unter dem Lock aus der aktuellen Version abgeleitet, parallele Änderungen gehen nicht verloren.
+- **Zeitbezug:** Lese-Endpunkte nehmen `?as_of=<RFC 3339>` (URL-kodiert, `+` als `%2B`) und liefern den damals gültigen
+  Stand (`valid_from <= as_of < valid_to`); `…/history` liefert alle Versionen, neueste zuerst. Belege nutzen so den
+  Stand zum Belegdatum. Gültigkeit beginnt immer mit dem Speichern (keine zukünftig gültigen Versionen);
+  gleichzeitige Änderungen überschreiben sich nach dem Prinzip „letzter Schreiber gewinnt“ (kein `expected_version`).
+- **Audit-Log:** `company|partner|article` `.created`, `.updated`, `.archived`, `.restored` mit der Versionsnummer als
+  einzigem Payload – keine Stammdaten im Log (Datensparsamkeit), die Inhalte stehen in den Versionen.
+- **Löschen:** Es gibt kein `DELETE`; Partner und Artikel werden über `archived` ausgeblendet (Liste ohne
+  `include_archived=true`), bleiben aber lesbar und referenzierbar. Löschung/Anonymisierung nach DSGVO ist noch nicht umgesetzt (Aufbewahrungsfristen, [compliance.md](compliance.md)).
+
+| Endpunkt | Berechtigung | Inhalt |
+| --- | --- | --- |
+| `GET`/`PUT /api/v1/company`, `GET …/history` | lesen `masterdata.read`, ändern `settings.manage` (Rolle `owner`) | Name, Rechtsform, Anschrift, Kontakt, USt-IdNr., Steuernummer, Register, Geschäftsführung, Bankkonten (IBAN mit Prüfziffer, BIC), Geschäftsjahr, Währung, Erscheinungsbild (Akzentfarbe, Schrift, Texte, Verweis auf Logo/Unterschrift) |
+| `PUT`/`DELETE /api/v1/company/logo`, `…/signature`; `GET …/signature` | ändern `settings.manage`, Unterschrift lesen `masterdata.read` | Logo und Unterschriftsbild hochladen (roher Body, PNG/JPEG, höchstens 1 MiB) oder entfernen; jede Änderung ist eine neue Unternehmensversion |
+| `GET /api/v1/tenant`, `GET /api/v1/tenant/logo` | jede angemeldete Rolle | nur `display_name` und `logo_url` für die Shell (E04-13) bzw. das aktuelle Logo |
+| `GET`/`POST /api/v1/partners`, `GET`/`PUT …/{id}`, `GET …/{id}/history` | lesen `masterdata.read`, schreiben `masterdata.write` | Kunde/Lieferant, Anschrift, E-Mail, USt-IdNr., Käuferreferenz, E-Rechnungsprofil, Zahlungsziel, Ansprechpartner, Notizen; Liste mit `search`, `kind=customer\|supplier`, `include_archived` |
+| `GET`/`POST /api/v1/articles`, `GET`/`PUT …/{id}`, `GET …/{id}/history` | wie Partner | Bezeichnung, Artikelnummer, Einheit, Nettopreis, Steuersatz, Erlöskonto; Beträge als Dezimal-Strings |
+
+Ungültige Eingaben ergeben 422 mit allen Feldfehlern (z. B. `bank_accounts[0].iban`); Texte werden getrimmt, leere
+optionale Texte entfallen, IBAN/BIC/Land/Währung werden normalisiert.
+
+**Steuerprofil und Sichtbarkeit (E04-02, E04-06):** Das Unternehmen trägt `tax` (`tax_mode` `regular`/`small_business`,
+`chart_of_accounts` `skr03`/`skr04`, `vat_period` nur für Regelbesteuerer, `onboarding_completed`) und `visibility`
+(je Feld `private`/`partner`/`public`, Standard überall `private`). `CompanyData::shared_with(Audience)` liefert genau
+die freigegebenen Felder (Name und Rechtsform immer) für das öffentliche Profil bzw. verknüpfte Partner; die
+Föderation (E05) gibt nur diese Sicht heraus. Die
+Antwort enthält zusätzlich `features` (abgeleitet aus Rechtsform und Steuerprofil, nur lesend): `bookkeeping`
+(`double_entry` für OHG/KG/UG/GmbH, sonst `cash_basis` mit optionaler doppelter Buchführung), `charges_vat`,
+`small_business_note`, `register_details`. Die Regeln sind nach bestem Wissen umgesetzt und von einer Steuerberatung zu
+prüfen.
+
+**Import/Export (E04-08, E04-11):**
+
+| Endpunkt | Berechtigung | Inhalt |
+| --- | --- | --- |
+| `POST /api/v1/partners/import` `{csv, dry_run}` | `masterdata.write` | CSV-Import von Partnern; Trennzeichen (`;`, `,`, Tab) wird erkannt, deutsche und englische Spaltennamen; Antwort = Bericht je Zeile (`created`/`duplicate`/`error`, Zeile, Feldfehler, Grund des Duplikats). `dry_run` schreibt nichts. Duplikate: gleiche USt-IdNr., gleiche Nummer oder gleicher Name + PLZ + Ort – gegen Bestand und frühere Zeilen derselben Datei. Zeilen mit Fehlern werden übersprungen, die übrigen importiert. Limit 4 MiB, 5000 Zeilen; Format siehe [CSV-Format für den Partner-Import](#csv-format-für-den-partner-import) |
+| `GET /api/v1/partners/export` | `masterdata.read` | aktuelle (nicht archivierte) Partner als CSV (UTF-8 mit BOM, `;`), wieder importierbar; Zellen, die mit `=`, `+`, `-`, `@` beginnen, werden gegen Formel-Injektion mit `'` entschärft (beim Import rückgängig gemacht) |
+| `POST /api/v1/import/pdfcraft` `{backup, dry_run, overwrite_company}` | `masterdata.write` (Unternehmen zusätzlich `settings.manage`) | PDFCraft-Sicherung (`backupVersion` 1 und 2, [pdfcraft.md](pdfcraft.md#5-datenmodell-abgleich)): Absender → Unternehmen, Kunden → Partner, Artikel → Artikelstamm. Vorschau mit Duplikaterkennung (`dry_run`); ein vorhandenes Unternehmen wird nur mit `overwrite_company` ersetzt (Logo und Unterschrift bleiben, wenn die Sicherung keine mitbringt); Logo und Unterschrift (PNG/JPEG) werden mit dem Unternehmen übernommen, wenn die Dateiablage konfiguriert ist; Belege, Archiv und nicht übernommene Bilder (SVG, PDF, ohne Dateiablage) werden gemeldet (`not_imported`). Limit 32 MiB. Getestet gegen eine echte Sicherung von PDFCraft 0.34.0 (`api/tests/fixtures/pdfcraft-backup-v2.json`) |
+
+Die größeren Body-Limits gelten nur für diese Routen (`DefaultBodyLimit` je Route), die globale Grenze bleibt klein.
+Das Audit-Log erhält `import.partners_csv`/`import.pdfcraft` nur mit Zählern.
+
+### CSV-Format für den Partner-Import
+
+Gilt für `POST /api/v1/partners/import` und die Schaltfläche *CSV importieren* in den Tabs Kunden/Lieferanten
+([frontend.md](frontend.md#stammdaten-e04-12-e04-13)). Einen CSV-Import für **Artikel** gibt es nicht; Artikel kommen bisher nur über
+das Formular oder die PDFCraft-Sicherung (`POST /api/v1/import/pdfcraft`) ins System, weitere Quellen folgen mit
+[E20](epics/E20-steuerberatung-umstieg.md).
+
+- **Kodierung:** UTF-8, ein Byte Order Mark am Anfang wird ignoriert. In Excel „CSV UTF-8 (durch Trennzeichen
+  getrennt)“ wählen; das ältere „CSV (Trennzeichen-getrennt)“ speichert Windows-1252, dann kommen Umlaute falsch an.
+- **Trennzeichen:** `;`, `,` oder Tab, erkannt an der Kopfzeile (das häufigste außerhalb von Anführungszeichen; bei
+  Gleichstand `;`).
+- **Anführungszeichen** nach RFC 4180: Felder mit Trennzeichen, `"` oder Zeilenumbruch stehen in `"…"`, ein `"` im
+  Feld wird verdoppelt (`""`). Zeilenenden `\n` oder `\r\n`; ganz leere Zeilen werden übersprungen.
+- **Kopfzeile** ist Pflicht und benennt die Spalten. Reihenfolge beliebig; Groß-/Kleinschreibung, Leerzeichen,
+  Bindestriche und Punkte zählen nicht (`USt-IdNr.` = `ustidnr`). Unbekannte Spalten werden ignoriert und im Bericht
+  unter `ignored_columns` genannt; kommt eine Spalte doppelt vor, zählt die erste.
+- **Grenzen:** höchstens 5000 Datenzeilen und 4 MiB.
+- Werte werden getrimmt, leere Zellen gelten als „nicht angegeben“. Ein führendes `'` vor `=`, `+`, `-`, `@` (aus dem
+  eigenen Export) wird entfernt.
+
+| Feld | Erkannte Spaltennamen | Regeln |
+| --- | --- | --- |
+| `name` | `name`, `Firma`, `Firmenname`, `Company`, `Bezeichnung` | **Pflicht**, höchstens 200 Zeichen |
+| `number` | `number`, `Nummer`, `Nr`, `Kundennummer`, `Lieferantennummer`, `Customer Number` | höchstens 40 Zeichen |
+| `type` | `type`, `Typ`, `Art`, `Kind` | `Kunde`/`customer` (Standard, wenn leer), `Lieferant`/`supplier`, `beide`/`both`/`Kunde/Lieferant` |
+| `street` | `street`, `Straße`, `Strasse`, `Anschrift`, `Address` | höchstens 200 Zeichen |
+| `postal_code` | `postal_code`, `PLZ`, `Postleitzahl`, `Zip`, `Zip Code` | höchstens 20 Zeichen |
+| `city` | `city`, `Ort`, `Stadt` | höchstens 100 Zeichen |
+| `country` | `country`, `Land` | ISO-3166-Code mit zwei Buchstaben (`DE`, `AT`, `FR`), Standard `DE` |
+| `email` | `email`, `E-Mail`, `Mail`, `E-Mail-Adresse` | gültige E-Mail-Adresse |
+| `phone` | `phone`, `Telefon`, `Tel` | höchstens 50 Zeichen |
+| `vat_id` | `vat_id`, `USt-IdNr`, `USt-ID`, `Umsatzsteuer-ID`, `USt-Identifikationsnummer` | Format wie `DE123456789`; Leerzeichen werden entfernt, Buchstaben groß geschrieben |
+| `buyer_reference` | `buyer_reference`, `Leitweg-ID`, `Käuferreferenz` | höchstens 100 Zeichen |
+| `payment_terms_days` | `payment_terms_days`, `Zahlungsziel`, `Zahlungsziel Tage` | ganze Zahl von 0 bis 365 |
+| `notes` | `notes`, `Notizen`, `Notiz`, `Bemerkung` | höchstens 2000 Zeichen |
+
+Ansprechpartner und E-Rechnungsprofil lassen sich per CSV nicht setzen (im Formular nachpflegen). Danach gelten
+dieselben Prüfungen wie beim Anlegen über `POST /api/v1/partners`.
+
+Beispiel:
+
+```csv
+Name;Nummer;Typ;Straße;PLZ;Ort;Land;E-Mail;USt-IdNr.;Zahlungsziel
+Muster GmbH;K-1001;Kunde;Hauptstr. 1;50667;Köln;DE;rechnung@muster.de;DE136695976;14
+"Meier & Söhne; Bau";L-2001;Lieferant;Ringweg 5;80331;München;DE;;;30
+ACME Ltd;;beide;1 High St;EC1A 1BB;London;GB;;;
+```
+
+**Ablauf und Bericht:** Mit `dry_run: true` wird nichts gespeichert (die UI ruft immer zuerst die Vorschau auf). Die
+Antwort enthält Zähler (`created`, `duplicates`, `errors`), `ignored_columns` und je Datenzeile die Zeilennummer der
+Datei, den Status `created`/`duplicate`/`error`, Feldfehler und beim Duplikat den Grund (`vat_id`, `number`,
+`name_and_place`) samt Verweis auf den vorhandenen Partner oder die frühere Zeile. Duplikate (gleiche USt-IdNr.,
+gleiche Nummer oder gleicher Name + PLZ + Ort; Vergleich nur über Buchstaben und Ziffern, ohne Groß-/Kleinschreibung) und fehlerhafte
+Zeilen werden übersprungen, alle übrigen als erste Version angelegt; das Audit-Log erhält einen Eintrag mit den Zählern. Eine Datei ohne
+Kopfzeile, ohne Spalte `name`, mit offenem Anführungszeichen oder mit zu vielen Zeilen wird als Ganzes mit 422 abgelehnt.
+
+**Export als Vorlage:** `GET /api/v1/partners/export` schreibt genau dieses Format (Spaltennamen wie in der ersten
+Spalte der Tabelle, `;`, UTF-8 mit BOM); die Datei lässt sich unverändert in eine andere Instanz importieren.
+
+**USt-IdNr.-Prüfung (E04-07):** `POST /api/v1/vat-checks` (`masterdata.write`) prüft Format, bei deutschen Nummern die
+Prüfziffer (ISO 7064, MOD 11,10) und – wenn `FEDIFINANCE_VIES_URL` gesetzt ist und `use_vies` nicht `false` – VIES.
+Ergebnis `valid` (VIES bestätigt), `invalid` (Format, Prüfziffer oder VIES widerlegen) oder `unconfirmed` (plausibel,
+aber nicht bestätigt, z. B. VIES nicht erreichbar). Jede Prüfung steht in `vat_checks` (Nummer, Partner, Zeitpunkt,
+Prüfer, Ergebnis); `GET /api/v1/vat-checks?vat_id=…|partner_id=…` (`masterdata.read`) liefert das Protokoll. Ein
+ungültiges Ergebnis zu einem Partner erzeugt eine Benachrichtigung.
+
+**Benachrichtigungen (E04-14):** Tabellen `notifications` und `notification_reads` (Lesestatus je Benutzer).
+`GET /api/v1/notifications` (Seite + `unread`), `POST …/{id}/read`, `POST …/read-all` – jede angemeldete Rolle, sie
+sieht, was für alle oder für eine ihrer Rollen bestimmt ist. Andere Module erzeugen Einträge über
+`fedifinance_infra::notifications::Notifications::create` (kein HTTP); beim Anlegen werden Einträge älter als 180 Tage
+gelöscht (Datensparsamkeit). Erster Auslöser: ungültige USt-IdNr.; Partner-Handshake (E05-06), Export (E13-05) und
+Freigaben (E08) folgen.
+
 ## Hintergrundjobs
 
 Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`), keine zusätzliche Infrastruktur.
@@ -146,6 +278,7 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
   `tests/realm.rs` prüft das Keycloak-Realm-Template gegen die Domain-Rollen.
 - Unit-Tests (Domain, Konfiguration, Fehlerformat, Pagination) laufen ohne Docker-Zugriff; die HTTP-Tests nutzen den Router
   direkt (`tower::ServiceExt::oneshot`).
+- Stammdaten: `infra/tests/masterdata.rs` (Versionierung, `as_of`, unveränderte Daten, Unveränderlichkeits-Trigger, Suche/Filter/Paging, gleichzeitige Schreiber) und `api/tests/masterdata.rs` (Rollenmatrix, Normalisierung und Validierung, Suche, Archivierung, Historie, Audit ohne Personendaten, Mandantenname); `infra/tests/{vat_checks,notifications}.rs` und `api/tests/imports.rs` (CSV-/PDFCraft-Import mit Vorschau, Duplikaten und Rechten, Export-Rundlauf, Steuerprofil, USt-IdNr.-Prüfung mit VIES-Stub, Benachrichtigungen).
 - Der Manipulationstest des Audit-Logs verändert Zeilen mit `session_replication_role = replica` (nur Superuser, also nur
   im Testcontainer) und erwartet, dass `verify` anschlägt.
 

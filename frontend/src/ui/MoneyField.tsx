@@ -11,18 +11,28 @@ interface Props {
   onChange: (value: string) => void
   required?: boolean
   error?: string
+  /** Decimal places shown when the field is not being edited (default 2). */
+  fractionDigits?: number
 }
 
 /**
  * Amount input in the notation of the language (`1.234,50`). The form state holds the canonical decimal string the
  * API expects; what the person typed stays visible until the field loses focus.
  */
-export function MoneyField({ label, name, value, onChange, required, error }: Props) {
+export function MoneyField({
+  label,
+  name,
+  value,
+  onChange,
+  required,
+  error,
+  fractionDigits = 2,
+}: Props) {
   const { t, locale } = useI18n()
   const [draft, setDraft] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
 
-  const shown = draft ?? (value === '' ? '' : formatDecimal(value, locale))
+  const shown = draft ?? (value === '' ? '' : formatDecimal(value, locale, fractionDigits))
 
   return (
     <TextField

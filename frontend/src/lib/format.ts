@@ -20,3 +20,10 @@ export function formatNumber(
 ): string {
   return new Intl.NumberFormat(locale, options).format(value)
 }
+
+/** Formats a timestamp with date and time for the locale (versions of one day stay distinguishable). */
+export function formatDateTime(value: string, locale: Locale): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}

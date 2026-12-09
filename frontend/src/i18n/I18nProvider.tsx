@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { formatDate, formatNumber } from '../lib/format.ts'
+import { formatDate, formatDateTime, formatNumber } from '../lib/format.ts'
 import { formatMoney } from '../lib/money.ts'
 import { isLocale, translate, type Locale, type MessageKey } from './messages.ts'
 
@@ -31,6 +31,7 @@ interface I18n {
   setLocale: (locale: Locale) => void
   t: (key: MessageKey, params?: Record<string, string | number>) => string
   formatDate: (value: string) => string
+  formatDateTime: (value: string) => string
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string
   formatMoney: (value: string, currency?: string) => string
 }
@@ -59,6 +60,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
       setLocale,
       t: (key, params) => translate(locale, key, params),
       formatDate: (date) => formatDate(date, locale),
+      formatDateTime: (date) => formatDateTime(date, locale),
       formatNumber: (number, options) => formatNumber(number, locale, options),
       formatMoney: (amount, currency = 'EUR') => formatMoney(amount, currency, locale),
     }),

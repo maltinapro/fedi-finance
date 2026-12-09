@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { loginAs, setPreferences } from './login.ts'
+import { deferSetup, loginAs, setPreferences } from './login.ts'
 
 // Each test signs in on its own: the point is the real Keycloak round trip (code + PKCE) and `GET /api/v1/me`.
 test.describe('login smoke test', () => {
   test.beforeEach(async ({ page }) => {
     await setPreferences(page, { lang: 'en', theme: 'light' })
+    await deferSetup(page)
   })
 
   test('owner signs in, sees every module, and signs out', async ({ page }) => {
