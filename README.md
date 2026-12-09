@@ -15,11 +15,11 @@ Server tauschen Stammdaten und Belege (z. B. Rechnungen) über **ActivityPub** a
 - **Gestaltung**: Material Design 3 mit dem Design-System und Belegeditor von PDFCraft.
 - **Mandantenfähig**: pro Kunde ein Kubernetes-Namespace (Helm-Release) mit eigener DB, Storage und KI.
 - **KI-Assistent**: eigenes Datensilo pro Kunde, beantwortet Fragen zu Buchhaltung und Bedienung.
-- **Offen**: nur Open-Source-Infrastruktur (Rust, TypeScript, PostgreSQL, Keycloak, Helm, Velero, vLLM); einzige Ausnahme ist ERiC für die ELSTER-Übermittlung ([docs/elster.md](docs/elster.md)).
+- **Offen**: nur Open-Source-Infrastruktur (Rust, TypeScript, PostgreSQL, Rauthy, Helm, Velero, vLLM); einzige Ausnahme ist ERiC für die ELSTER-Übermittlung ([docs/elster.md](docs/elster.md)).
 
 ## Status
 
-Das Projekt-Fundament (Epic E00), das Rust-Backend-Grundgerüst (Epic E01: HTTP-Server, Postgres, Migrationen, OpenAPI, Audit-Log, Jobs, Image), Identity (Epic E02) und das Frontend-Grundgerüst (Epic E03: Keycloak-Login, rollenabhängige Shell in Material Design 3, de/en, Image; Details in [docs/frontend.md](docs/frontend.md)) stehen. Fachlicher Anwendungscode folgt mit E04 ff.
+Das Projekt-Fundament (Epic E00), das Rust-Backend-Grundgerüst (Epic E01: HTTP-Server, Postgres, Migrationen, OpenAPI, Audit-Log, Jobs, Image), Identity (Epic E02) und das Frontend-Grundgerüst (Epic E03: Rauthy-Login, rollenabhängige Shell in Material Design 3, de/en, Image; Details in [docs/frontend.md](docs/frontend.md)) stehen. Fachlicher Anwendungscode folgt mit E04 ff.
 Konzept und Arbeitspakete:
 
 - [Dokumentation](docs/README.md)
@@ -32,7 +32,7 @@ Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `c
 
 | Befehl | Zweck |
 | --- | --- |
-| `make dev` | Dev-Umgebung starten (Postgres, Keycloak, S3, Valkey, PDFCraft) und PDFCraft-Token anlegen |
+| `make dev` | Dev-Umgebung starten (Postgres, Rauthy, Mailpit, S3, Valkey, PDFCraft) und PDFCraft-Token anlegen |
 | `make dev-check` | Smoke-Test: PDFCraft `/health` und `POST /v1/invoices` |
 | `make dev-down` / `make dev-reset` | Dev-Umgebung stoppen / inkl. Daten löschen |
 | `make migrate` · `make run` | Migrationen anwenden / Backend gegen die Dev-Umgebung starten (<http://localhost:8080>, [docs/backend.md](docs/backend.md)) |
@@ -41,7 +41,7 @@ Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `c
 | `make check` | Alles wie in der CI |
 | `make fmt` | Code formatieren |
 
-Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173> (leitet `/api` an das Backend auf Port 8080 weiter; Anmeldung über Keycloak, Konfiguration in `frontend/public/config.json`, siehe [docs/frontend.md](docs/frontend.md)). Dienste der Dev-Umgebung: Keycloak <http://localhost:8081>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, Postgres `localhost:5432`.
+Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173> (leitet `/api` an das Backend auf Port 8080 weiter; Anmeldung über Rauthy, Konfiguration in `frontend/public/config.json`, siehe [docs/frontend.md](docs/frontend.md)). Dienste der Dev-Umgebung: Rauthy <http://localhost:8081/auth/v1>, Mailpit <http://localhost:8025>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, Postgres `localhost:5432`.
 
 Struktur: `backend/` (Rust), `frontend/` (TypeScript/React), `deploy/` (Helm, Dev-Umgebung), `ai/`, `docs/`.
 
