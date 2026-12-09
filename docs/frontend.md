@@ -258,3 +258,10 @@ braucht für öffentliche Pakete keine Freigabe pro Repository. Voraussetzungen 
    Freigabe unter *Package settings → Manage Actions access* ist nur bei privaten Paketen nötig.
 3. Renovate: Token als Secret mit `hostRules` (`matchHost: npm.pkg.github.com`, `hostType: npm`) hinterlegen, nie im
    Repository.
+
+Danach der Umstieg als eigener PR: `frontend/.npmrc` (`@maltinapro:registry=https://npm.pkg.github.com`, Token aus
+`NODE_AUTH_TOKEN`), `registry-url` in `actions/setup-node`, Token als Build-Secret (nicht als Argument) im
+`frontend-image`-Job; Paket statt `src/design/` einbinden, Kopie, Drift-Skript samt Test und Job `design-drift`
+entfernen, `UPSTREAM.md`, `design.md`, `pdfcraft.md` und `AGENTS.md` anpassen, `make check` und `npm run e2e`.
+Nachteil: Ohne Token können Forks und externe Mitwirkende das Frontend nicht bauen; die Kopie mit Drift-Check bleibt
+eine gleichwertige Alternative.
