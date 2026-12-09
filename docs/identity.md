@@ -100,7 +100,7 @@ das Theme mit (E12).
 
 ## 3. Token-Prüfung im Backend
 
-`Authorization: ****** an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser
+Access-Token im Header `Authorization` (Schema `Bearer`) an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser
 Reihenfolge: Größe, Aufbau (JWS compact), Algorithmus-Allowlist (**RS256, ES256, EdDSA**; `none`, HS*, `crit` abgelehnt),
 `kid`, Signatur gegen die JWKS des Issuers, `iss` (der konfigurierte Issuer, ein abschließendes `/` wird ignoriert, weil Rauthy es veröffentlicht), `aud` (enthält
 `FEDIFINANCE_AUTH_AUDIENCE`, Standard `fedifinance-api`), `exp`/`nbf` (mit kleiner Toleranz), `typ` (nur `Bearer`, also
