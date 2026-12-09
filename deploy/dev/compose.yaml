@@ -61,7 +61,8 @@ services:
       # Local-only secrets; every real tenant gets its own (docs/identity.md)
       HQL_SECRET_RAFT: dev-raft-secret-0000
       HQL_SECRET_API: dev-api-secret-0000
-      ENC_KEYS: "dev1/YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU="
+      # Dummy dev key (base64 of "abcdefghijklmnopqrstuvwxyz012345"), never use outside localhost
+      ENC_KEYS: "dev1/YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU=" # gitleaks:allow
       ENC_KEY_ACTIVE: dev1
       PUB_URL: localhost:${RAUTHY_PORT:-8081}
       LISTEN_SCHEME: http
