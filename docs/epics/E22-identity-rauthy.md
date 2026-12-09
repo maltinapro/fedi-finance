@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** offen · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-03 fertig) · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -17,7 +17,7 @@ Prüferzugänge, Dienstkonten, Audit-Log. Eine Datenmigration entfällt, weil es
 Ausführliche Beschreibung, Vergleich (Rauthy, FerrisKey, Kanidm + Kaniop, Zitadel u. a.) und Schritt-für-Schritt-Anleitungen
 je Task stehen im Epic-Issue #159 und seinen Sub-Issues.
 
-**Auswahl (vorbehaltlich E22-01): [Rauthy](https://github.com/sebadob/rauthy)** (Rust, Apache-2.0, 0.38.x).
+**Auswahl (Spike E22-01 bestanden, Go): [Rauthy](https://github.com/sebadob/rauthy)** (Rust, Apache-2.0, 0.38.x).
 
 Warum Rauthy:
 - Postgres-Backend in der Mandanten-DB
@@ -49,13 +49,24 @@ Warum nicht die anderen:
 - `git grep -i keycloak` findet nur noch historische Einträge.
 
 ## Issues
-- [ ] **E22-01 Spike: Rauthy prüfen** (#160) – Prüfliste: Discovery, Claims (`aud`, `roles`, `typ`, Algorithmus), Client
+- [x] **E22-01 Spike: Rauthy prüfen** (#160) – Prüfliste: Discovery, Claims (`aud`, `roles`, `typ`, Algorithmus), Client
   Credentials, Admin-API mit API-Key, `user_expires`, Upstream-OIDC als Code, MFA/Richtlinien, Branding, RAM/Multi-Arch,
   Logout/Events; Vergleich mit Keycloak. AK: Go/No-Go mit Belegen, Folge-Issues angepasst.
-- [ ] **E22-02 Entscheidung dokumentieren** (#161) – decisions.md Nr. 6 neu, architecture.md, identity.md §1, Hinweis in E02.
+  *Umsetzung:* **Go**, Ergebnisse im Abschnitt [Spike-Ergebnisse](#spike-ergebnisse-e22-01).
+- [x] **E22-02 Entscheidung dokumentieren** (#161) – decisions.md Nr. 6 neu, architecture.md, identity.md §1, Hinweis in E02.
   AK: keine widersprüchlichen Aussagen.
-- [ ] **E22-03 Token-Prüfung IdP-neutral** (#162) – JWKS über Discovery, EdDSA (Ed25519), Rollen aus `roles` (Übergang
+  *Umsetzung:* decisions.md Nr. 6 und Tabellenzeilen, architecture.md (Identity je Namespace), identity.md §1 mit
+  Übergangshinweis, Hinweis in E02, AGENTS.md, roadmap.md. Keycloak bleibt bis E22-13 das, was `make dev` startet.
+- [x] **E22-03 Token-Prüfung IdP-neutral** (#162) – JWKS über Discovery, EdDSA (Ed25519), Rollen aus `roles` (Übergang
   `realm_access.roles`), Dienst-Tokens ohne `sub`. AK: Tests mit Rauthy-Tokens, Keycloak-Tokens weiter gültig.
+  *Umsetzung:* `auth/jwks.rs`: EdDSA/Ed25519 (JWK `kty` OKP) und `DiscoveryKeySource` (JWKS über
+  `<service_url>/.well-known/openid-configuration`; `jwks_uri` wird vom öffentlichen Issuer auf die Service-URL
+  umgeschrieben). `auth/jwt.rs`: Issuer ohne Beachtung eines abschließenden `/` verglichen (Rauthy veröffentlicht den
+  Issuer mit `/`), Rollen = Vereinigung aus `roles` und `realm_access.roles`, Subjekt-Fallback `azp` für Dienst-Tokens.
+  Konfiguration: `FEDIFINANCE_AUTH_JWKS_URL` ist optional (Standard: Discovery), `FEDIFINANCE_AUTH_SERVICE_URL`
+  muss nur noch bei einem Keycloak-Issuer auf `/realms/<name>` enden; `FEDIFINANCE_AUTH_ADMIN_CLIENT_*` bleibt bis E22-05
+  an Keycloak gebunden. Tests in `tests/auth.rs` (EdDSA, `roles`, Merge, `azp`, Discovery); zusätzlich wurde ein echtes
+  Rauthy-0.38.2-Token (Passwort-Grant, `owner`) gegen `Verifier::new` mit Discovery geprüft.
 - [ ] **E22-04 Dev-Stack und CI auf Rauthy** (#163) – `deploy/rauthy/` (config, Bootstrap-JSON, Render-Skript), Compose mit
   Rauthy und Mailpit, Dev-Benutzer, Makefile, `config.json`, E2E-Login, Test Rollen ↔ Bootstrap. AK: `make dev`, Login,
   `frontend-e2e` grün.
@@ -75,6 +86,27 @@ Warum nicht die anderen:
   ohne Automerge, Digest-Pinning. AK: Test in CI grün.
 - [ ] **E22-13 Keycloak entfernen, Doku abschließen** (#172) – `deploy/keycloak`, Fallbacks, Makefile, alle Docs.
   AK: `git grep -i keycloak` nur Historie, `make check` grün.
+
+## Spike-Ergebnisse (E22-01)
+Geprüft am 09.12.2026 mit `ghcr.io/sebadob/rauthy:0.38.2` und Postgres 17 (Docker), Bootstrap-JSON mit Rollen, Clients,
+Benutzern und API-Key. **Go für Rauthy.**
+
+| Prüfpunkt | Ergebnis |
+| --- | --- |
+| Betrieb | Image ca. 90 MB, multi-arch (amd64, arm64), Ruhe-RAM **ca. 42–43 MiB** mit Postgres-Backend (startet trotzdem einen eingebetteten In-Memory-Cache von Hiqlite). Pflicht-Variablen auch mit Postgres: `HIQLITE=false`, `PG_*`, `HQL_NODE_ID`, `HQL_SECRET_RAFT`/`HQL_SECRET_API` (je ≥ 16 Zeichen), `PUB_URL`, `ENC_KEYS`/`ENC_KEY_ACTIVE`, `RP_ID`/`RP_ORIGIN`, `BOOTSTRAP_*` |
+| Discovery | `https://<host>/auth/v1/.well-known/openid-configuration`, Token `…/oidc/token`, JWKS `…/oidc/certs`, Health `…/auth/v1/health`; der Issuer endet mit `/` |
+| Schlüssel | JWKS mit RS256/RS384/RS512 und **Ed25519** (`kty` OKP, `alg` EdDSA); Access-Token-Algorithmus je Client (`access_token_alg`, hier `EdDSA`) |
+| Access-Token (Benutzer) | `iss`, `aud` (Client-ID, bei mehreren Audiences Array), `sub` (24 Zeichen), `typ` `Bearer`, `azp`, `scope`, `email`, `roles` (Array im Root-Claim); Header-`typ` `at+jwt`. `preferred_username` und `name` fehlen im Passwort-Grant-Token → die Oberfläche fällt auf `email` zurück (E22-07) |
+| Client Credentials | Token **ohne `sub` und ohne `roles`**, `aud` und `azp` = Client-ID → Subjekt über `azp` (E22-03); wie ein Dienstkonto die Rolle `ai-service` bekommt, klärt E22-06 |
+| Audience | Rauthy setzt `aud` auf die Client-ID. Eine feste Audience `fedifinance-api` geht über RFC 8707 (`resource`): der Client braucht `allowed_resources` (und optional `default_aud`), sonst `invalid_target`. Das Bootstrap-JSON ignoriert diese Felder, die Admin-API (`PUT /auth/v1/clients/{id}`) nimmt sie an → Provisionierung per API-Key in E22-04, die SPA sendet `resource=fedifinance-api` |
+| Bootstrap-JSON | Clients brauchen `auth_code_lifetime` und `redirect_uris` (auch leer); `challenges` nicht leer (sonst weglassen); Secret `{"Plain": …}` (≥ 64 Zeichen) oder `null` (öffentlicher Client); Benutzer-IDs `^[a-zA-Z0-9]{24}$`; API-Key `{"name","secret":{"Plain":…},"access":[{"group","access_rights"}]}`. Benutzer nur bei leerer DB, Clients, Gruppen, Rollen und Scopes mit `BOOTSTRAP_RECONCILE=true` abgeglichen |
+| Admin-API | Header `Authorization: API-Key <name>$<secret>`, `GET /auth/v1/users`, `/users/{id}`, `/clients/{id}` funktionieren; API-Keys dürfen laut Doku keine Upstream-Provider verwalten (→ E22-09) |
+| Befristete Benutzer | `user_expires` (Bootstrap und API); Rauthy erzwingt es nativ (Sitzungen und Refresh-Tokens ungültig, Scheduler `SCHED_USER_EXP`, Standard 1 h); das Token trägt keinen Ablauf-Claim, das Backend behält die Prüfung `access_expires_at` optional bei |
+| Weitere | Deutsche Oberfläche, MFA/Passkeys, Upstream-OIDC mit Claim→Rolle, Branding: laut Dokumentation vorhanden, praktisch geprüft in E22-08/09/10 |
+
+Folgen für die Sub-Issues: E22-04 provisioniert `allowed_resources` per Admin-API und setzt die Pflicht-Variablen;
+E22-06 klärt Rolle und Audience der Dienstkonten; E22-07 behandelt fehlendes `preferred_username`; E22-09 klärt den Weg
+für „IdP als Code“ (API-Key reicht nicht).
 
 ## Offene Fragen
 - SAML-Bedarf bei Kunden → Rückfall Zitadel oder SAML→OIDC-Brücke (neu entscheiden, wenn konkret).

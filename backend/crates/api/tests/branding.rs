@@ -69,12 +69,13 @@ async fn harness_with(storage: Option<&StorageConfig>) -> Harness {
     let config = AuthConfig {
         issuer: ISSUER.to_owned(),
         audience: "fedifinance-api".to_owned(),
-        jwks_url: format!("{ISSUER}/protocol/openid-connect/certs"),
+        jwks_url: Some(format!("{ISSUER}/protocol/openid-connect/certs")),
+        service_url: ISSUER.to_owned(),
         jwks_cache: Duration::from_secs(3600),
         jwks_min_refresh: Duration::from_secs(30),
         leeway: Duration::from_secs(30),
         token_url: String::new(),
-        admin_url: String::new(),
+        admin_url: None,
         admin_client: None,
     };
     let verifier = Verifier::with_source(&config, Arc::new(Keys(jwks.to_string().into_bytes())));

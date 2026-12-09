@@ -571,12 +571,13 @@ fn auth_config(base: &str) -> AuthConfig {
     AuthConfig {
         issuer: ISSUER.to_owned(),
         audience: "fedifinance-api".to_owned(),
-        jwks_url: format!("{ISSUER}/protocol/openid-connect/certs"),
+        jwks_url: Some(format!("{ISSUER}/protocol/openid-connect/certs")),
+        service_url: ISSUER.to_owned(),
         jwks_cache: Duration::from_secs(3600),
         jwks_min_refresh: Duration::from_secs(30),
         leeway: Duration::from_secs(30),
         token_url: format!("{base}/realms/acme/protocol/openid-connect/token"),
-        admin_url: format!("{base}/admin/realms/acme"),
+        admin_url: Some(format!("{base}/admin/realms/acme")),
         admin_client: Some(credentials(SECRET)),
     }
 }
@@ -599,7 +600,7 @@ async fn harness(with_admin: bool) -> Harness {
             TokenProvider::new(http.clone(), config.token_url.clone(), credentials(SECRET));
         state = state.with_admin(Arc::new(KeycloakAdmin::new(
             http,
-            config.admin_url.clone(),
+            config.admin_url.clone().unwrap(),
             tokens,
         )));
     }
@@ -946,7 +947,7 @@ async fn an_unreachable_identity_provider_is_a_bad_gateway() {
         .with_auth(Arc::new(verifier))
         .with_admin(Arc::new(KeycloakAdmin::new(
             http,
-            config.admin_url.clone(),
+            config.admin_url.clone().unwrap(),
             tokens,
         )));
     let router = app(

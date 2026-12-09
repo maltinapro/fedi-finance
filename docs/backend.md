@@ -54,13 +54,13 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_CORS_ALLOWED_ORIGINS` | leer | Kommagetrennte erlaubte Origins; leer = keine Cross-Origin-Zugriffe |
 | `FEDIFINANCE_JOBS_WORKER_ENABLED` | `true` | Job-Worker im Prozess starten |
 | `FEDIFINANCE_JOBS_POLL_INTERVAL_SECS` | `5` | Abfrageintervall des Workers |
-| `FEDIFINANCE_AUTH_ISSUER` | – (Pflicht für `serve`) | Issuer des Keycloak-Realms des Mandanten (`https://…/realms/<mandant>`); nur `https` (`http` nur für localhost) |
+| `FEDIFINANCE_AUTH_ISSUER` | – (Pflicht für `serve`) | Issuer des Identity-Providers des Mandanten (Rauthy: `https://<mandant-domain>/auth/v1`, Keycloak im Übergang: `https://…/realms/<mandant>`); nur `https` (`http` nur für localhost); ein abschließendes `/` wird beim Vergleich ignoriert |
 | `FEDIFINANCE_AUTH_AUDIENCE` | `fedifinance-api` | Erwartete Audience der Access-Tokens |
-| `FEDIFINANCE_AUTH_JWKS_URL` | `<issuer>/protocol/openid-connect/certs` | Abrufadresse der Signaturschlüssel |
+| `FEDIFINANCE_AUTH_JWKS_URL` | OIDC-Discovery (`jwks_uri`) | Abrufadresse der Signaturschlüssel; nur setzen, wenn die Discovery nicht genutzt werden soll |
 | `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` | `3600` | Gültigkeit des Schlüssel-Caches |
 | `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS` | `30` | Mindestabstand zwischen zwei Schlüsselabrufen (Schutz vor gefälschten `kid`) |
 | `FEDIFINANCE_AUTH_LEEWAY_SECS` | `30` | Toleranz für Zeitabweichungen bei `exp`/`nbf` (höchstens 300) |
-| `FEDIFINANCE_AUTH_SERVICE_URL` | `<issuer>` | Adresse des Realms für Server-zu-Server-Aufrufe (Token- und Admin-API), z. B. clusterinterne URL; muss auf `/realms/<mandant>` enden. Der Hostname muss zum Issuer passen, weil Keycloak daraus die Audience der Admin-API ableitet |
+| `FEDIFINANCE_AUTH_SERVICE_URL` | `<issuer>` | Adresse des IdP für Server-zu-Server-Aufrufe (Discovery, Token- und Admin-API), z. B. clusterinterne URL; bei einem Keycloak-Issuer (`…/realms/<mandant>`) muss sie ebenfalls auf `/realms/<mandant>` enden. Der Hostname muss zum Issuer passen, weil Keycloak daraus die Audience der Admin-API ableitet |
 | `FEDIFINANCE_AUTH_ADMIN_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend` (Client Credentials) für die Benutzerverwaltung; ohne Angabe antworten `/api/v1/users` mit 503 |
 | `FEDIFINANCE_AI_GATEWAY_URL` | – | Basis-URL des AI-Gateways (E14); braucht `FEDIFINANCE_AUTH_ISSUER` |
 | `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |

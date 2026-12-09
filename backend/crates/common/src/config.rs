@@ -90,27 +90,33 @@ pub struct JobsConfig {
     pub poll_interval: Duration,
 }
 
-/// Validation of access tokens issued by the tenant's Keycloak realm (E02-03).
+/// Validation of access tokens issued by the tenant's OpenID provider (E02-03, provider-neutral since E22-03).
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
-    /// Issuer of the tenant's realm (`https://<keycloak>/realms/<tenant>`). Tokens of any other issuer, i.e. of
-    /// another tenant's realm, are rejected, which binds the server to its tenant.
+    /// Issuer of the tenant's provider (Rauthy: `https://<tenant-domain>/auth/v1`; Keycloak during the transition:
+    /// `https://<keycloak>/realms/<tenant>`), without trailing slash. Tokens of any other issuer, i.e. of another
+    /// tenant's provider, are rejected, which binds the server to its tenant.
     pub issuer: String,
-    /// Audience the access token must contain (the API client in Keycloak).
+    /// Audience the access token must contain (the API resource, e.g. requested as `resource` at Rauthy).
     pub audience: String,
-    /// Where the signing keys are fetched from; defaults to the realm's JWKS endpoint. May point to an internal
-    /// address of the Keycloak service.
-    pub jwks_url: String,
+    /// Where the signing keys are fetched from. `None` (default): found through OIDC discovery at
+    /// `<service_url>/.well-known/openid-configuration`.
+    pub jwks_url: Option<String>,
+    /// Base URL under which the backend reaches the provider (default: the issuer; may be an internal address).
+    pub service_url: String,
     /// Maximum age of the cached signing keys.
     pub jwks_cache: Duration,
-    /// Minimum time between two key fetches (protects Keycloak from tokens with unknown key ids).
+    /// Minimum time between two key fetches (protects the provider from tokens with unknown key ids).
     pub jwks_min_refresh: Duration,
     /// Tolerated clock difference when checking `exp` and `nbf`.
     pub leeway: Duration,
     /// Token endpoint for service-to-service tokens (client credentials, E02-09); derived from `service_url`.
+    /// Keycloak realm URLs get `/protocol/openid-connect/token`, anything else Rauthy's `/oidc/token`
+    /// (to be replaced by discovery in E22-06).
     pub token_url: String,
-    /// Admin REST API of the tenant's realm (`<keycloak>/admin/realms/<tenant>`, E02-08); derived from `service_url`.
-    pub admin_url: String,
+    /// Admin REST API of the tenant's Keycloak realm (`<keycloak>/admin/realms/<tenant>`, E02-08); derived from
+    /// `service_url`. `None` for other providers: user management over Rauthy's admin API follows with E22-05.
+    pub admin_url: Option<String>,
     /// Service account of the backend with the realm-management roles needed for user management (E02-08).
     /// `None` disables the user management endpoints (they answer 503).
     pub admin_client: Option<ClientCredentials>,
@@ -353,10 +359,10 @@ impl Loader<'_> {
         let audience = self
             .string("AUTH_AUDIENCE")
             .unwrap_or_else(|| "fedifinance-api".to_owned());
-        let jwks_url = self
-            .string("AUTH_JWKS_URL")
-            .unwrap_or_else(|| format!("{issuer}/protocol/openid-connect/certs"));
-        if !(jwks_url.starts_with("https://") || jwks_url.starts_with("http://")) {
+        let jwks_url = self.string("AUTH_JWKS_URL");
+        if let Some(url) = &jwks_url
+            && !(url.starts_with("https://") || url.starts_with("http://"))
+        {
             self.error(format!(
                 "{ENV_PREFIX}AUTH_JWKS_URL must be an http:// or https:// URL"
             ));
@@ -381,24 +387,32 @@ impl Loader<'_> {
                 "{ENV_PREFIX}AUTH_SERVICE_URL must be an http:// or https:// URL"
             ));
         }
-        let admin_url = match admin_api_url(&service_url) {
-            Some(url) => url,
-            None => {
-                self.error(format!(
-                    "{ENV_PREFIX}AUTH_SERVICE_URL (or the issuer) must end in /realms/<realm>"
-                ));
-                String::new()
-            }
+        let admin_url = admin_api_url(&service_url);
+        if admin_url.is_none() && admin_api_url(&issuer).is_some() {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_SERVICE_URL (or the issuer) must end in /realms/<realm>"
+            ));
+        }
+        let token_url = if admin_url.is_some() {
+            format!("{service_url}/protocol/openid-connect/token")
+        } else {
+            format!("{service_url}/oidc/token")
         };
         let admin_client = self.client("AUTH_ADMIN_CLIENT");
+        if admin_client.is_some() && admin_url.is_none() {
+            self.error(format!(
+                "{ENV_PREFIX}AUTH_ADMIN_CLIENT_ID: user management needs a Keycloak realm URL (…/realms/<realm>) as AUTH_SERVICE_URL or issuer until the Rauthy admin API is supported (E22-05)"
+            ));
+        }
         Some(AuthConfig {
             issuer,
             audience,
             jwks_url,
+            service_url,
             jwks_cache: Duration::from_secs(jwks_cache_secs),
             jwks_min_refresh: Duration::from_secs(jwks_min_refresh_secs),
             leeway: Duration::from_secs(leeway_secs),
-            token_url: format!("{service_url}/protocol/openid-connect/token"),
+            token_url,
             admin_url,
             admin_client,
         })
@@ -431,7 +445,7 @@ impl Loader<'_> {
             (Some(url), Some(client)) => {
                 if !auth_configured {
                     self.error(format!(
-                        "{ENV_PREFIX}AI_GATEWAY_URL needs {ENV_PREFIX}AUTH_ISSUER (tokens come from Keycloak)"
+                        "{ENV_PREFIX}AI_GATEWAY_URL needs {ENV_PREFIX}AUTH_ISSUER (tokens come from the identity provider)"
                     ));
                 }
                 self.http_url("AI_GATEWAY_URL", &url);
@@ -541,7 +555,7 @@ impl Loader<'_> {
     }
 }
 
-/// `https://<keycloak>/realms/<realm>` → `https://<keycloak>/admin/realms/<realm>`.
+/// `https://<keycloak>/realms/<realm>` → `https://<keycloak>/admin/realms/<realm>`; `None` if it is no realm URL.
 fn admin_api_url(realm_url: &str) -> Option<String> {
     let (root, realm) = realm_url.rsplit_once("/realms/")?;
     (!realm.is_empty() && !realm.contains('/')).then(|| format!("{root}/admin/realms/{realm}"))
@@ -723,10 +737,8 @@ mod tests {
         let auth = Config::load(&source).unwrap().auth.unwrap();
         assert_eq!(auth.issuer, "https://id.example.com/realms/acme");
         assert_eq!(auth.audience, "fedifinance-api");
-        assert_eq!(
-            auth.jwks_url,
-            "https://id.example.com/realms/acme/protocol/openid-connect/certs"
-        );
+        assert_eq!(auth.jwks_url, None, "keys are found through discovery");
+        assert_eq!(auth.service_url, "https://id.example.com/realms/acme");
         assert_eq!(auth.jwks_cache, Duration::from_secs(3600));
         assert_eq!(auth.jwks_min_refresh, Duration::from_secs(30));
         assert_eq!(auth.leeway, Duration::from_secs(30));
@@ -773,7 +785,10 @@ mod tests {
             auth.token_url,
             "https://id.example.com/realms/acme/protocol/openid-connect/token"
         );
-        assert_eq!(auth.admin_url, "https://id.example.com/admin/realms/acme");
+        assert_eq!(
+            auth.admin_url.as_deref(),
+            Some("https://id.example.com/admin/realms/acme")
+        );
         assert!(auth.admin_client.is_none());
 
         let source = source.with("AUTH_SERVICE_URL", "http://keycloak:8080/realms/acme/");
@@ -782,7 +797,36 @@ mod tests {
             auth.token_url,
             "http://keycloak:8080/realms/acme/protocol/openid-connect/token"
         );
-        assert_eq!(auth.admin_url, "http://keycloak:8080/admin/realms/acme");
+        assert_eq!(
+            auth.admin_url.as_deref(),
+            Some("http://keycloak:8080/admin/realms/acme")
+        );
+    }
+
+    #[test]
+    fn rauthy_issuers_need_no_realm_url() {
+        let source = TestSource::default()
+            .with("DATABASE_URL", URL)
+            .with("AUTH_ISSUER", "https://acme.example.com/auth/v1/");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        assert_eq!(auth.issuer, "https://acme.example.com/auth/v1");
+        assert_eq!(auth.jwks_url, None);
+        assert_eq!(
+            auth.token_url,
+            "https://acme.example.com/auth/v1/oidc/token"
+        );
+        assert_eq!(auth.admin_url, None);
+
+        let source = source.with("AUTH_SERVICE_URL", "http://rauthy:8080/auth/v1");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        assert_eq!(auth.service_url, "http://rauthy:8080/auth/v1");
+        assert_eq!(auth.token_url, "http://rauthy:8080/auth/v1/oidc/token");
+
+        let source = source
+            .with("AUTH_ADMIN_CLIENT_ID", "fedifinance-backend")
+            .with("AUTH_ADMIN_CLIENT_SECRET", "s3cret");
+        let err = Config::load(&source).unwrap_err();
+        assert!(err.to_string().contains("E22-05"), "{err}");
     }
 
     #[test]

@@ -19,7 +19,7 @@ use fedifinance_api::{
     AppState, app,
     auth::{
         AuthError, Authenticated, Permission, Role, Verifier,
-        jwks::{BoxFuture, HttpKeySource, KeySource, parse_jwks},
+        jwks::{BoxFuture, DiscoveryKeySource, HttpKeySource, KeySource, parse_jwks},
     },
     error::ApiError,
 };
@@ -28,7 +28,7 @@ use fedifinance_infra::db;
 use http_body_util::BodyExt;
 use ring::{
     rand::SystemRandom,
-    signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair},
+    signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair},
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -41,12 +41,13 @@ fn config() -> AuthConfig {
     AuthConfig {
         issuer: ISSUER.to_owned(),
         audience: AUDIENCE.to_owned(),
-        jwks_url: format!("{ISSUER}/protocol/openid-connect/certs"),
+        jwks_url: Some(format!("{ISSUER}/protocol/openid-connect/certs")),
+        service_url: ISSUER.to_owned(),
         jwks_cache: Duration::from_secs(3600),
         jwks_min_refresh: Duration::from_secs(30),
         leeway: Duration::from_secs(30),
         token_url: format!("{ISSUER}/protocol/openid-connect/token"),
-        admin_url: "https://id.example.com/admin/realms/acme".to_owned(),
+        admin_url: Some("https://id.example.com/admin/realms/acme".to_owned()),
         admin_client: None,
     }
 }
@@ -237,7 +238,6 @@ async fn tokens_of_another_tenants_realm_are_rejected() {
     let (verifier, _) = verifier(&idp);
     for issuer in [
         "https://id.example.com/realms/other-tenant",
-        "https://id.example.com/realms/acme/",
         "https://evil.example/realms/acme",
     ] {
         let token = idp.sign(&claims(json!({"iss": issuer})));
@@ -579,6 +579,223 @@ async fn rs256_tokens_are_verified() {
     );
 }
 
+// --- IdP-neutral validation (E22-03): Rauthy-style tokens ---
+
+/// Like [`TestIdp`], but signing with Ed25519 (`EdDSA`), the default algorithm of Rauthy.
+struct EdIdp {
+    kid: String,
+    pair: Ed25519KeyPair,
+}
+
+impl EdIdp {
+    fn new(kid: &str) -> Self {
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).unwrap();
+        Self {
+            kid: kid.to_owned(),
+            pair: Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap(),
+        }
+    }
+
+    fn jwks(&self) -> Vec<u8> {
+        json!({"keys": [{
+            "kid": self.kid, "kty": "OKP", "alg": "EdDSA", "use": "sig", "crv": "Ed25519",
+            "x": b64(self.pair.public_key().as_ref()),
+        }]})
+        .to_string()
+        .into_bytes()
+    }
+
+    fn sign(&self, claims: &Value) -> String {
+        let header = json!({"alg": "EdDSA", "typ": "at+jwt", "kid": self.kid});
+        let signed = format!(
+            "{}.{}",
+            b64(header.to_string().as_bytes()),
+            b64(claims.to_string().as_bytes())
+        );
+        format!(
+            "{signed}.{}",
+            b64(self.pair.sign(signed.as_bytes()).as_ref())
+        )
+    }
+}
+
+fn rauthy_claims(overrides: Value) -> Value {
+    let mut claims = json!({
+        "iss": "https://acme.example.com/auth/v1/",
+        "aud": AUDIENCE,
+        "sub": "w7e9k2m4p6r8t0v2x4z6b8d0",
+        "azp": "fedifinance-app",
+        "typ": "Bearer",
+        "exp": NOW + 300,
+        "iat": NOW,
+        "scope": "openid email profile",
+        "email": "anna@example.com",
+        "roles": ["accountant"],
+    });
+    for (key, value) in overrides.as_object().unwrap() {
+        if value.is_null() {
+            claims.as_object_mut().unwrap().remove(key);
+        } else {
+            claims[key] = value.clone();
+        }
+    }
+    claims
+}
+
+fn rauthy_verifier(idp: &EdIdp) -> Verifier {
+    let mut cfg = config();
+    cfg.issuer = "https://acme.example.com/auth/v1/".to_owned();
+    let keys = FakeKeys::new(Ok(idp.jwks()));
+    Verifier::with_source(&cfg, Arc::new(keys))
+}
+
+#[tokio::test]
+async fn eddsa_tokens_with_a_roles_claim_are_verified() {
+    let idp = EdIdp::new("ed1");
+    let verifier = rauthy_verifier(&idp);
+    let identity = verifier
+        .verify_at(&idp.sign(&rauthy_claims(json!({}))), NOW)
+        .await
+        .unwrap();
+    assert_eq!(identity.subject, "w7e9k2m4p6r8t0v2x4z6b8d0");
+    assert_eq!(identity.email.as_deref(), Some("anna@example.com"));
+    assert_eq!(
+        identity.roles.iter().collect::<Vec<_>>(),
+        [&Role::Accountant]
+    );
+
+    // Any change to the signed content invalidates the signature.
+    let token = idp.sign(&rauthy_claims(json!({})));
+    let other = idp.sign(&rauthy_claims(json!({"roles": ["owner"]})));
+    let forged = format!(
+        "{}.{}.{}",
+        token.split('.').next().unwrap(),
+        other.split('.').nth(1).unwrap(),
+        token.split('.').nth(2).unwrap()
+    );
+    assert_eq!(
+        reject(&verifier, &forged).await,
+        AuthError::Invalid("signature does not match")
+    );
+    let other_key = EdIdp::new("ed1");
+    assert_eq!(
+        reject(&verifier, &other_key.sign(&rauthy_claims(json!({})))).await,
+        AuthError::Invalid("signature does not match")
+    );
+}
+
+#[tokio::test]
+async fn roles_claim_and_realm_access_roles_are_merged() {
+    let idp = TestIdp::new("k1");
+    let (verifier, _) = verifier(&idp);
+    let token = idp.sign(&claims(json!({"roles": ["owner", "offline_access"]})));
+    let identity = verifier.verify_at(&token, NOW).await.unwrap();
+    assert_eq!(
+        identity.roles.iter().collect::<Vec<_>>(),
+        [&Role::Owner, &Role::Accountant]
+    );
+}
+
+#[tokio::test]
+async fn issuers_are_compared_without_a_trailing_slash() {
+    let idp = TestIdp::new("k1");
+    let (verifier, _) = verifier(&idp);
+    let with_slash = idp.sign(&claims(json!({"iss": format!("{ISSUER}/")})));
+    assert!(verifier.verify_at(&with_slash, NOW).await.is_ok());
+    let other = idp.sign(&claims(json!({"iss": format!("{ISSUER}x")})));
+    assert!(matches!(
+        reject(&verifier, &other).await,
+        AuthError::Invalid(_)
+    ));
+}
+
+#[tokio::test]
+async fn service_tokens_without_a_subject_are_identified_by_the_client() {
+    let idp = EdIdp::new("ed1");
+    let verifier = rauthy_verifier(&idp);
+    let token = idp.sign(&rauthy_claims(
+        json!({"sub": null, "azp": "ai-gateway", "roles": ["ai-service"]}),
+    ));
+    let identity = verifier.verify_at(&token, NOW).await.unwrap();
+    assert_eq!(identity.subject, "ai-gateway");
+    assert_eq!(
+        identity.roles.iter().collect::<Vec<_>>(),
+        [&Role::AiService]
+    );
+    let nameless = idp.sign(&rauthy_claims(json!({"sub": null, "azp": null})));
+    assert!(matches!(
+        reject(&verifier, &nameless).await,
+        AuthError::Invalid(_)
+    ));
+}
+
+#[test]
+fn jwks_parsing_accepts_ed25519_keys_only_with_a_valid_key() {
+    let idp = EdIdp::new("ed1");
+    assert_eq!(
+        parse_jwks(&idp.jwks()).unwrap().keys().collect::<Vec<_>>(),
+        ["ed1"]
+    );
+    let document = json!({"keys": [
+        {"kid": "ed448", "kty": "OKP", "crv": "Ed448", "x": "AA"},
+        {"kid": "short", "kty": "OKP", "crv": "Ed25519", "x": "AA"},
+        {"kid": "rs384", "kty": "RSA", "alg": "RS384", "use": "sig", "n": "AQAB", "e": "AQAB"},
+    ]});
+    assert!(parse_jwks(document.to_string().as_bytes()).is_err());
+}
+
+#[tokio::test]
+async fn keys_are_found_through_discovery() {
+    let idp = EdIdp::new("ed1");
+    let document = String::from_utf8(idp.jwks()).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    // The discovery document names the public issuer; the keys are fetched from the service URL.
+    let discovery = json!({"issuer": "https://acme.example.com/auth/v1/",
+        "jwks_uri": "https://acme.example.com/auth/v1/oidc/certs"})
+    .to_string();
+    let router = Router::new()
+        .route(
+            "/auth/v1/.well-known/openid-configuration",
+            get(move || async move { discovery.clone() }),
+        )
+        .route(
+            "/auth/v1/oidc/certs",
+            get(move || async move { document.clone() }),
+        );
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let source = DiscoveryKeySource::new(
+        "https://acme.example.com/auth/v1",
+        format!("{base}/auth/v1"),
+    );
+    assert!(
+        parse_jwks(&source.fetch().await.unwrap())
+            .unwrap()
+            .contains_key("ed1")
+    );
+
+    // End to end: no explicit JWKS URL means discovery.
+    let mut cfg = config();
+    cfg.issuer = "https://acme.example.com/auth/v1/".to_owned();
+    cfg.jwks_url = None;
+    cfg.service_url = format!("{base}/auth/v1");
+    let verifier = Verifier::new(&cfg);
+    assert!(
+        verifier
+            .verify_at(&idp.sign(&rauthy_claims(json!({}))), NOW)
+            .await
+            .is_ok()
+    );
+
+    let unreachable = DiscoveryKeySource::new(
+        "https://acme.example.com/auth/v1",
+        "http://127.0.0.1:1/auth/v1",
+    );
+    assert!(unreachable.fetch().await.is_err());
+}
+
 // --- HTTP layer ---
 
 fn http_config() -> HttpConfig {
@@ -858,7 +1075,7 @@ async fn keys_are_fetched_over_http() {
 
     // End to end with the real key source.
     let mut cfg = config();
-    cfg.jwks_url = format!("{base}/certs");
+    cfg.jwks_url = Some(format!("{base}/certs"));
     let verifier = Verifier::new(&cfg);
     assert!(
         verifier

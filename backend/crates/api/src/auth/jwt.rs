@@ -1,8 +1,12 @@
-//! Validation of access tokens issued by Keycloak (E02-03).
+//! Validation of access tokens of the tenant's OpenID provider (E02-03, made provider-neutral by E22-03).
 //!
-//! Checks, in this order: structure and size, `alg` against an allow-list (`RS256`, `ES256`), signature with the
-//! key identified by `kid`, `iss` (binds the server to its tenant's realm), `aud`, `exp`, `nbf`, token type, and the
-//! optional `access_expires_at` limit (time-limited accounts such as tax auditors).
+//! Checks, in this order: structure and size, `alg` against an allow-list (`RS256`, `ES256`, `EdDSA`), signature with
+//! the key identified by `kid`, `iss` (binds the server to its tenant's provider; a trailing slash is ignored, Rauthy
+//! publishes its issuer with one), `aud`, `exp`, `nbf`, token type, and the optional `access_expires_at` limit
+//! (time-limited accounts such as tax auditors).
+//!
+//! Roles come from the `roles` claim (Rauthy). The Keycloak claim `realm_access.roles` is still read during the
+//! transition and merged in. Client-credentials tokens may carry no `sub` (Rauthy); they are identified by `azp`.
 
 use std::{
     sync::{Arc, RwLock},
@@ -15,7 +19,9 @@ use fedifinance_domain::auth::{Identity, Role};
 use ring::signature;
 use serde::Deserialize;
 
-use super::jwks::{Algorithm, HttpKeySource, KeySet, KeySource, PublicKey, parse_jwks};
+use super::jwks::{
+    Algorithm, DiscoveryKeySource, HttpKeySource, KeySet, KeySource, PublicKey, parse_jwks,
+};
 
 /// Upper bound for the size of a token; larger ones are rejected before any parsing.
 const MAX_TOKEN_BYTES: usize = 16 * 1024;
@@ -72,9 +78,14 @@ struct Claims {
     exp: Option<i64>,
     nbf: Option<i64>,
     typ: Option<String>,
+    /// Authorized party: the client the token was issued to.
+    azp: Option<String>,
     preferred_username: Option<String>,
     name: Option<String>,
     email: Option<String>,
+    /// Roles as a flat list (Rauthy).
+    roles: Option<Vec<String>>,
+    /// Keycloak realm roles; only read during the transition from Keycloak.
     realm_access: Option<RealmAccess>,
     /// Unix time after which the account must not be used any more (user attribute, mapped by the realm).
     access_expires_at: Option<i64>,
@@ -87,7 +98,7 @@ struct KeyCache {
     last_attempt: Option<Instant>,
 }
 
-/// Validates access tokens against the tenant's realm and keeps the signing keys current.
+/// Validates access tokens against the tenant's provider and keeps the signing keys current.
 pub struct Verifier {
     issuer: String,
     audience: String,
@@ -102,12 +113,19 @@ pub struct Verifier {
 impl Verifier {
     /// Verifier that fetches its keys from the configured JWKS endpoint.
     pub fn new(config: &AuthConfig) -> Self {
-        Self::with_source(config, Arc::new(HttpKeySource::new(&config.jwks_url)))
+        let source: Arc<dyn KeySource> = match &config.jwks_url {
+            Some(url) => Arc::new(HttpKeySource::new(url)),
+            None => Arc::new(DiscoveryKeySource::new(
+                config.issuer.trim_end_matches('/'),
+                &config.service_url,
+            )),
+        };
+        Self::with_source(config, source)
     }
 
     pub fn with_source(config: &AuthConfig, source: Arc<dyn KeySource>) -> Self {
         Self {
-            issuer: config.issuer.clone(),
+            issuer: config.issuer.trim_end_matches('/').to_owned(),
             audience: config.audience.clone(),
             leeway: i64::try_from(config.leeway.as_secs()).unwrap_or(i64::MAX),
             cache_ttl: config.jwks_cache,
@@ -164,7 +182,8 @@ impl Verifier {
     }
 
     fn check_claims(&self, claims: Claims, now: i64) -> Result<Identity, AuthError> {
-        if claims.iss.as_deref() != Some(self.issuer.as_str()) {
+        if claims.iss.as_deref().map(|iss| iss.trim_end_matches('/')) != Some(self.issuer.as_str())
+        {
             return Err(AuthError::Invalid("wrong issuer"));
         }
         if !claims
@@ -192,16 +211,23 @@ impl Verifier {
         if claims.access_expires_at.is_some_and(|limit| limit <= now) {
             return Err(AuthError::Expired);
         }
+        // Client-credentials tokens of Rauthy have no `sub`: the client takes its place.
         let subject = claims
             .sub
+            .or_else(|| claims.azp.clone())
             .filter(|sub| !sub.is_empty())
             .ok_or(AuthError::Invalid("token has no subject"))?;
         let roles = claims
-            .realm_access
-            .map(|access| access.roles)
+            .roles
             .unwrap_or_default()
-            .iter()
-            .filter_map(|name| Role::from_name(name))
+            .into_iter()
+            .chain(
+                claims
+                    .realm_access
+                    .map(|access| access.roles)
+                    .unwrap_or_default(),
+            )
+            .filter_map(|name| Role::from_name(&name))
             .collect();
         Ok(Identity {
             subject,
@@ -290,6 +316,9 @@ fn verify_signature(key: &PublicKey, message: &[u8], sig: &[u8]) -> Result<(), A
         PublicKey::Ec { point } => {
             signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, point)
                 .verify(message, sig)
+        }
+        PublicKey::Ed25519 { key } => {
+            signature::UnparsedPublicKey::new(&signature::ED25519, key).verify(message, sig)
         }
     };
     result.map_err(|_| AuthError::Invalid("signature does not match"))

@@ -14,6 +14,8 @@ pub enum Algorithm {
     Rs256,
     /// ECDSA over P-256 with SHA-256.
     Es256,
+    /// EdDSA over Ed25519 (RFC 8037; Rauthy signs with it when a client asks for `EdDSA`).
+    EdDsa,
 }
 
 impl Algorithm {
@@ -22,6 +24,7 @@ impl Algorithm {
         match name {
             "RS256" => Some(Self::Rs256),
             "ES256" => Some(Self::Es256),
+            "EdDSA" => Some(Self::EdDsa),
             _ => None,
         }
     }
@@ -34,6 +37,8 @@ pub enum PublicKey {
     Rsa { n: Vec<u8>, e: Vec<u8> },
     /// Uncompressed SEC1 point (`0x04 || x || y`).
     Ec { point: Vec<u8> },
+    /// Raw 32-byte Ed25519 public key.
+    Ed25519 { key: Vec<u8> },
 }
 
 impl PublicKey {
@@ -41,6 +46,7 @@ impl PublicKey {
         match self {
             Self::Rsa { .. } => Algorithm::Rs256,
             Self::Ec { .. } => Algorithm::Es256,
+            Self::Ed25519 { .. } => Algorithm::EdDsa,
         }
     }
 }
@@ -67,8 +73,9 @@ struct Jwk {
     y: Option<String>,
 }
 
-/// Parses a JWKS document. Keys that cannot be used to verify RS256/ES256 signatures (encryption keys, other
-/// algorithms, keys without `kid`, malformed keys) are skipped; an empty result is an error.
+/// Parses a JWKS document. Keys that cannot be used to verify RS256/ES256/EdDSA signatures (encryption keys, other
+/// algorithms such as the RS384/RS512 keys Rauthy also publishes, keys without `kid`, malformed keys) are skipped;
+/// an empty result is an error.
 pub fn parse_jwks(document: &[u8]) -> Result<KeySet, String> {
     let set: JwkSet =
         serde_json::from_slice(document).map_err(|error| format!("invalid JWKS: {error}"))?;
@@ -78,7 +85,7 @@ pub fn parse_jwks(document: &[u8]) -> Result<KeySet, String> {
         .filter_map(|jwk| Some((jwk.kid.clone()?, jwk.public_key()?)))
         .collect();
     if keys.is_empty() {
-        return Err("the JWKS contains no usable RS256 or ES256 signing key".to_owned());
+        return Err("the JWKS contains no usable RS256, ES256 or EdDSA signing key".to_owned());
     }
     Ok(keys)
 }
@@ -107,6 +114,13 @@ impl Jwk {
                 point.extend_from_slice(&x);
                 point.extend_from_slice(&y);
                 PublicKey::Ec { point }
+            }
+            "OKP" if self.crv.as_deref() == Some("Ed25519") => {
+                let key = decode(&self.x)?;
+                if key.len() != 32 {
+                    return None;
+                }
+                PublicKey::Ed25519 { key }
             }
             _ => return None,
         };
@@ -162,5 +176,123 @@ impl KeySource for HttpKeySource {
             }
             Ok(response.body)
         })
+    }
+}
+
+/// Finds the JWKS through OIDC discovery (`<service_url>/.well-known/openid-configuration`, `jwks_uri`) and fetches it.
+/// Works with any OpenID provider (Rauthy, Keycloak, …) without knowing its URL layout.
+///
+/// The discovery document names the public address of the provider. If the backend reaches the provider under a
+/// different (cluster-internal) base URL, `jwks_uri` is rewritten from the public `issuer` to `service_url`.
+pub struct DiscoveryKeySource {
+    client: HttpClient,
+    issuer: String,
+    service_url: String,
+}
+
+impl DiscoveryKeySource {
+    /// `issuer` and `service_url` are given without a trailing slash.
+    pub fn new(issuer: impl Into<String>, service_url: impl Into<String>) -> Self {
+        Self {
+            client: HttpClient::new(),
+            issuer: issuer.into(),
+            service_url: service_url.into(),
+        }
+    }
+
+    fn discovery_url(&self) -> String {
+        format!("{}/.well-known/openid-configuration", self.service_url)
+    }
+
+    async fn get(&self, url: String) -> Result<Vec<u8>, String> {
+        let response = self
+            .client
+            .send(Method::Get, url.clone(), None, Body::default())
+            .await?;
+        if !response.is_success() {
+            return Err(format!(
+                "cannot fetch {url}: HTTP status {}",
+                response.status
+            ));
+        }
+        Ok(response.body)
+    }
+}
+
+/// The key endpoint named by a discovery document, reachable under `service_url`.
+fn jwks_uri(document: &[u8], issuer: &str, service_url: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Discovery {
+        jwks_uri: Option<String>,
+    }
+    let discovery: Discovery = serde_json::from_slice(document)
+        .map_err(|error| format!("invalid discovery document: {error}"))?;
+    let uri = discovery
+        .jwks_uri
+        .ok_or_else(|| "the discovery document has no jwks_uri".to_owned())?;
+    let uri = match uri.strip_prefix(issuer) {
+        Some(rest) if rest.starts_with('/') => format!("{service_url}{rest}"),
+        _ => uri,
+    };
+    if uri.starts_with("https://") || uri.starts_with("http://") {
+        Ok(uri)
+    } else {
+        Err("jwks_uri of the discovery document is not an http(s) URL".to_owned())
+    }
+}
+
+impl KeySource for DiscoveryKeySource {
+    fn fetch(&self) -> BoxFuture<'_, Result<Vec<u8>, String>> {
+        Box::pin(async move {
+            let document = self.get(self.discovery_url()).await?;
+            let uri = jwks_uri(&document, &self.issuer, &self.service_url)?;
+            self.get(uri).await
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jwks_uri_is_rebased_onto_the_service_url() {
+        let document = br#"{"jwks_uri":"https://id.example.com/auth/v1/oidc/certs"}"#;
+        assert_eq!(
+            jwks_uri(
+                document,
+                "https://id.example.com/auth/v1",
+                "http://rauthy:8080/auth/v1"
+            )
+            .unwrap(),
+            "http://rauthy:8080/auth/v1/oidc/certs"
+        );
+        assert_eq!(
+            jwks_uri(
+                document,
+                "https://id.example.com/auth/v1",
+                "https://id.example.com/auth/v1"
+            )
+            .unwrap(),
+            "https://id.example.com/auth/v1/oidc/certs"
+        );
+    }
+
+    #[test]
+    fn jwks_uri_outside_the_issuer_is_kept_and_bad_documents_fail() {
+        let elsewhere = br#"{"jwks_uri":"https://keys.example.com/certs"}"#;
+        assert_eq!(
+            jwks_uri(elsewhere, "https://id.example.com", "http://idp:8080").unwrap(),
+            "https://keys.example.com/certs"
+        );
+        // A prefix match must end at a path boundary.
+        let lookalike = br#"{"jwks_uri":"https://id.example.com.evil.test/certs"}"#;
+        assert_eq!(
+            jwks_uri(lookalike, "https://id.example.com", "http://idp:8080").unwrap(),
+            "https://id.example.com.evil.test/certs"
+        );
+        assert!(jwks_uri(b"{}", "https://i", "http://s").is_err());
+        assert!(jwks_uri(b"nope", "https://i", "http://s").is_err());
+        assert!(jwks_uri(br#"{"jwks_uri":"file:///keys"}"#, "https://i", "http://s").is_err());
     }
 }
