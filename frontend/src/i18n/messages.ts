@@ -205,6 +205,9 @@ const de = {
   'images.noCompany':
     'Bitte zuerst die Unternehmensdaten speichern, dann lassen sich Bilder hochladen.',
   'images.limits': 'PNG oder JPEG, höchstens 1 MiB.',
+  'file.choose': 'Datei auswählen',
+  'file.none': 'Keine Datei ausgewählt',
+  'file.drop': 'oder hierher ziehen',
   'images.meta': '{type}, {size} KB',
   'images.working': 'Bitte warten …',
   'images.storageMissing':
@@ -313,6 +316,8 @@ const de = {
   'features.registerDetails': 'Registerangaben auf Belegen',
   'features.yes': 'Ja',
   'features.no': 'Nein',
+  'features.feature': 'Merkmal',
+  'features.value': 'Wert',
   'company.section.visibility': 'Sichtbarkeit für Partner',
   'company.visibilityHint':
     'Name und Rechtsform sind für Partner immer sichtbar. Alles andere bleibt intern, bis du es freigibst.',
@@ -676,6 +681,9 @@ const en: Record<MessageKey, string> = {
   'images.logoText': 'Optional: the logo appears in the top bar and on documents.',
   'images.noCompany': 'Please save the company data first, then images can be uploaded.',
   'images.limits': 'PNG or JPEG, at most 1 MiB.',
+  'file.choose': 'Choose file',
+  'file.none': 'No file chosen',
+  'file.drop': 'or drop it here',
   'images.meta': '{type}, {size} KB',
   'images.working': 'Please wait …',
   'images.storageMissing':
@@ -784,6 +792,8 @@ const en: Record<MessageKey, string> = {
   'features.registerDetails': 'Register details on documents',
   'features.yes': 'Yes',
   'features.no': 'No',
+  'features.feature': 'Feature',
+  'features.value': 'Value',
   'company.section.visibility': 'Visibility for partners',
   'company.visibilityHint':
     'Name and legal form are always visible to partners. Everything else stays internal until you release it.',

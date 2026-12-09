@@ -1,6 +1,6 @@
 import { AppIcon } from '../../design'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
-import { OPTIONAL_STEPS, SETUP_STEPS } from './setupState.ts'
+import { OPTIONAL_STEPS, SETUP_STEPS, type SetupStep } from './setupState.ts'
 
 interface Props {
   current: number
@@ -10,7 +10,19 @@ interface Props {
   onSelect: (index: number) => void
 }
 
-/** MD3-style stepper: numbered markers with labels; on narrow screens only the markers and "Schritt n von m". */
+/** Each step gets the colour of a PDFCraft editor zone (tokens `--zone-*`); the summary uses the primary colour. */
+const STEP_ZONE: Record<SetupStep, string> = {
+  company: 'sender',
+  tax: 'recipient',
+  bank: 'details',
+  import: 'items',
+  summary: 'primary',
+}
+
+/**
+ * Stepper modelled on the PDFCraft editor (`Stepper.tsx`, MIT): coloured step circles joined by lines, labels below;
+ * on narrow screens only the circles and "Schritt n von m".
+ */
 export function SetupProgress({ current, reachable, done, onSelect }: Props) {
   const { t } = useI18n()
   return (
@@ -25,7 +37,16 @@ export function SetupProgress({ current, reachable, done, onSelect }: Props) {
           const isDone = done(index)
           const state = index === current ? 'current' : isDone ? 'done' : 'open'
           return (
-            <li key={step} className={`setup-progress-item setup-progress-${state}`}>
+            <li
+              key={step}
+              className={`setup-progress-item setup-progress-${state} setup-zone-${STEP_ZONE[step]}`}
+            >
+              {index > 0 && (
+                <span
+                  className={`setup-progress-line${index <= reachable ? ' setup-progress-line-reached' : ''}`}
+                  aria-hidden="true"
+                />
+              )}
               <button
                 type="button"
                 aria-current={index === current ? 'step' : undefined}

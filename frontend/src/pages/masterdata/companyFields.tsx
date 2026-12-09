@@ -5,7 +5,8 @@ import type {
   TaxMode,
   VatPeriod,
 } from '../../api/masterdata.ts'
-import { Button } from '../../design'
+import { useId, type ReactNode } from 'react'
+import { AppIcon, Button } from '../../design'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { SelectField } from '../../ui/SelectField.tsx'
 import { TextField } from '../../ui/TextField.tsx'
@@ -369,24 +370,44 @@ export function requiredErrors(
   return errors
 }
 
-/** The read-only features the backend derives from the legal form and the tax profile. */
+/** The read-only features the backend derives from the legal form and the tax profile, as a two-column table. */
 export function FeatureList({ company }: { company: Company | null }) {
   const { t } = useI18n()
-  const yesNo = (value: boolean) => t(value ? 'features.yes' : 'features.no')
+  const headingId = useId()
+  const flag = (value: boolean) => (
+    <span className={`feature-flag feature-flag-${value ? 'yes' : 'no'}`}>
+      <AppIcon name={value ? 'check' : 'close'} size={16} />
+      {t(value ? 'features.yes' : 'features.no')}
+    </span>
+  )
+  const rows: [string, ReactNode][] = company
+    ? [
+        [t('features.bookkeeping'), t(`features.bookkeeping.${company.features.bookkeeping}`)],
+        [t('features.chargesVat'), flag(company.features.charges_vat)],
+        [t('features.smallBusinessNote'), flag(company.features.small_business_note)],
+        [t('features.registerDetails'), flag(company.features.register_details)],
+      ]
+    : []
   return (
     <div className="feature-list">
-      <h3>{t('company.section.features')}</h3>
+      <h3 id={headingId}>{t('company.section.features')}</h3>
       {company ? (
-        <dl>
-          <dt>{t('features.bookkeeping')}</dt>
-          <dd>{t(`features.bookkeeping.${company.features.bookkeeping}`)}</dd>
-          <dt>{t('features.chargesVat')}</dt>
-          <dd>{yesNo(company.features.charges_vat)}</dd>
-          <dt>{t('features.smallBusinessNote')}</dt>
-          <dd>{yesNo(company.features.small_business_note)}</dd>
-          <dt>{t('features.registerDetails')}</dt>
-          <dd>{yesNo(company.features.register_details)}</dd>
-        </dl>
+        <table aria-labelledby={headingId}>
+          <thead className="sr-only">
+            <tr>
+              <th scope="col">{t('features.feature')}</th>
+              <th scope="col">{t('features.value')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, value]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : (
         <p className="field-hint">{t('company.featuresNone')}</p>
       )}

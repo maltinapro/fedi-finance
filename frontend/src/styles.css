@@ -279,15 +279,62 @@ h1 {
   font-weight: 600;
 }
 
-.feature-list dl {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
+.feature-list table {
+  width: 100%;
+  max-width: 640px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-m);
+  font-size: var(--type-body-m);
 }
 
-.feature-list dd {
-  margin: 0;
+.feature-list th,
+.feature-list td {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.feature-list tbody th {
+  width: 55%;
+  color: var(--color-on-surface-variant);
+  font-weight: var(--weight-label);
+}
+
+.feature-list tbody tr:nth-child(even) {
+  background: var(--color-surface-container-low);
+}
+
+.feature-list tbody tr + tr > * {
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.feature-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2) 2px var(--space-1);
+  border-radius: var(--radius-full);
+  font-size: var(--type-label-m);
+  font-weight: var(--weight-label);
+}
+
+.feature-flag-yes {
+  background: var(--color-success-container);
+  color: var(--color-success);
+}
+
+.feature-flag-no {
+  background: var(--color-surface-container-highest);
+  color: var(--color-on-surface-variant);
+}
+
+@media (max-width: 599.98px) {
+  .feature-list tbody th {
+    width: auto;
+  }
 }
 
 .plain-list {
@@ -476,6 +523,107 @@ h1 {
 .field input.amount {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+/* File picker: the transparent native input covers the whole picker (click, keyboard and drop target). */
+.file-picker {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--color-outline);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-container-low);
+  transition:
+    background var(--motion-state),
+    border-color var(--motion-state);
+}
+
+.field .file-picker-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.field .file-picker-input:disabled {
+  cursor: not-allowed;
+}
+
+.file-picker:hover:not(.file-picker-disabled),
+.file-picker-dragover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-container-low));
+}
+
+.file-picker:has(.file-picker-input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.file-picker-chosen {
+  border-style: solid;
+}
+
+.field-invalid .file-picker {
+  border-color: var(--color-error);
+}
+
+.file-picker-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  font-size: var(--type-label-l);
+  font-weight: var(--weight-label);
+}
+
+.file-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-picker:not(.file-picker-chosen) .file-picker-name {
+  color: var(--muted);
+}
+
+.file-picker-drop {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--type-label-m);
+}
+
+.file-picker-disabled {
+  opacity: 0.6;
+}
+
+@media (max-width: 599.98px), (pointer: coarse) {
+  .file-picker-drop {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .file-picker-button {
+    border: 1px solid ButtonText;
+  }
 }
 
 .field textarea {
@@ -779,35 +927,87 @@ h1 {
 
 .setup-progress ol {
   display: flex;
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Step colours follow the PDFCraft editor zones (docs/design.md). */
+.setup-zone-sender {
+  --step-color: var(--zone-sender);
+  --step-container: var(--zone-sender-container);
+  --step-on-container: var(--zone-sender-on-container);
+}
+
+.setup-zone-recipient {
+  --step-color: var(--zone-recipient);
+  --step-container: var(--zone-recipient-container);
+  --step-on-container: var(--zone-recipient-on-container);
+}
+
+.setup-zone-details {
+  --step-color: var(--zone-details);
+  --step-container: var(--zone-details-container);
+  --step-on-container: var(--zone-details-on-container);
+}
+
+.setup-zone-items {
+  --step-color: var(--zone-items);
+  --step-container: var(--zone-items-container);
+  --step-on-container: var(--zone-items-on-container);
+}
+
+.setup-zone-primary {
+  --step-color: var(--color-primary);
+  --step-container: var(--color-primary-container);
+  --step-on-container: var(--color-on-primary-container);
+}
+
 .setup-progress-item {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
 }
 
+/* Joins the centre of the previous circle with this one (circle 32px, button padding 4px). */
+.setup-progress-line {
+  position: absolute;
+  top: 19px;
+  right: calc(50% + 20px);
+  left: calc(-50% + 20px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-outline-variant);
+}
+
+.setup-progress-line-reached {
+  background: color-mix(in srgb, var(--step-color) 55%, var(--color-outline-variant));
+}
+
 .setup-progress-item button {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   width: 100%;
-  min-height: 48px;
-  padding: var(--space-2);
+  min-height: 56px;
+  padding: 4px var(--space-1) var(--space-1);
   border: 0;
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m);
   background: none;
   color: var(--text);
   font: inherit;
-  text-align: start;
+  text-align: center;
   cursor: pointer;
 }
 
-.setup-progress-item button:hover:not(:disabled) {
-  background: var(--color-surface-container-high);
+.setup-progress-item button:hover:not(:disabled) .setup-progress-marker {
+  filter: brightness(0.96);
+}
+
+.setup-progress-item button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .setup-progress-item button:disabled {
@@ -816,49 +1016,68 @@ h1 {
 }
 
 .setup-progress-marker {
-  display: inline-grid;
+  display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--border2);
-  border-radius: 50%;
-  font-size: var(--type-label-m);
-  font-weight: var(--weight-label);
-}
-
-.setup-progress-current .setup-progress-marker {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-container-highest);
+  color: var(--color-on-surface-variant);
+  font-size: var(--type-label-l);
+  font-weight: 600;
+  transition:
+    background var(--motion-state),
+    color var(--motion-state),
+    box-shadow var(--motion-state);
 }
 
 .setup-progress-done .setup-progress-marker {
-  border-color: var(--color-primary-container);
-  background: var(--color-primary-container);
-  color: var(--color-on-primary-container);
+  background: var(--step-container);
+  color: var(--step-on-container);
 }
 
-.setup-progress-current .setup-progress-label {
-  font-weight: 600;
+.setup-progress-current .setup-progress-marker {
+  background: var(--step-color);
+  color: var(--color-surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--step-color) 24%, transparent);
 }
 
 .setup-progress-label {
   display: grid;
   min-width: 0;
+  font-size: var(--type-label-m);
+  font-weight: var(--weight-label);
   overflow-wrap: anywhere;
+}
+
+.setup-progress-done .setup-progress-label {
+  color: var(--text);
+}
+
+.setup-progress-current .setup-progress-label {
+  color: var(--step-color);
+  font-weight: 600;
 }
 
 .setup-progress-optional {
   color: var(--muted);
-  font-size: var(--type-label-m);
+  font-size: 11px;
+  font-weight: normal;
+}
+
+@media (forced-colors: active) {
+  .setup-progress-marker {
+    border: 1px solid CanvasText;
+  }
+
+  .setup-progress-current .setup-progress-marker {
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 @media (max-width: 599.98px) {
-  .setup-progress-item {
-    flex: 0 0 auto;
-  }
-
   .setup-progress-label {
     position: absolute;
     width: 1px;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeClient, problem, renderPage } from '../testing.tsx'
 import { Company } from './Company.tsx'
@@ -134,6 +134,9 @@ describe('Company page', () => {
     await screen.findByDisplayValue('Acme GmbH')
     expect(screen.queryByText('Einrichtung')).toBeNull()
     expect(screen.getByText('Doppelte Buchführung')).toBeTruthy()
+    const features = screen.getByRole('table', { name: 'Daraus abgeleitet' })
+    expect(within(features).getByRole('rowheader', { name: 'Buchführung' })).toBeTruthy()
+    expect(within(features).getAllByRole('row')).toHaveLength(5)
 
     fireEvent.change(document.querySelector('[data-field="visibility.phone"]')!, {
       target: { value: 'public' },
