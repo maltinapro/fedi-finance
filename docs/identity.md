@@ -29,7 +29,33 @@ Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
 - Rückfall: Wer vollständige Isolation verlangt, betreibt einen eigenen Keycloak; das Backend ändert sich dadurch nicht
   (nur der Issuer).
 
-## 2. Realm als Code
+## 2. Konfiguration als Code (Rauthy, E22-04)
+
+> Seit E22-04 ist Rauthy der Identity-Provider der Dev-Umgebung. Die Keycloak-Abschnitte weiter unten (Realm, Admin-API,
+> Dienst-Clients, IdP-Brokering) sind der Stand vor E22 und werden mit E22-05, E22-06, E22-09 und E22-13 ersetzt bzw.
+> entfernt.
+
+`deploy/rauthy/` enthält die Vorlage eines Mandanten:
+
+| Datei | Inhalt |
+| --- | --- |
+| `config.toml` | Basiskonfiguration (Postgres-Backend, `bootstrap_dir`, `reconcile`, keine Selbstregistrierung); Secrets und Mandantenwerte (`PUB_URL`, `PG_*`, `ENC_KEYS`, `HQL_SECRET_*`, SMTP) kommen aus der Umgebung |
+| `bootstrap/roles.json` | die Rollen aus `fedifinance_domain::auth::Role` |
+| `bootstrap/clients.json` | `fedifinance-app` (öffentlich, Code + PKCE `S256`, EdDSA, Access-Token 5 min), `fedifinance-ai` und `fedifinance-backend-ai` (vertraulich, nur `client_credentials`, generierte Secrets) |
+| `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern; nur zum Einrichten der Audience, im Betrieb entfernen oder mit kurzem `exp`) |
+| `render-bootstrap.sh <mandant> <app-url> <out-dir>` | setzt `@APP_URL@` ein und schreibt das Bootstrap-Verzeichnis; optional `USERS_FILE` (nur Entwicklung) und feste Secrets (`AI_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET`, `BACKEND_API_KEY_SECRET`, `PROVISION_KEY_SECRET`; mindestens 64 alphanumerische Zeichen), sonst `generate` |
+| `provision.sh <base-url>` | trägt idempotent über die Admin-API `allowed_resources` und `default_aud` = `fedifinance-api` am Client `fedifinance-app` ein, damit Access-Tokens die Audience des Backends tragen |
+
+Ein Test (`backend/crates/api/tests/idp_bootstrap.rs`) hält die Bootstrap-Rollen und die Rollen des Backends deckungsgleich
+und prüft die Sicherheitseigenschaften der Clients (öffentlicher Web-Client nur mit Code + PKCE, Dienst-Clients nur
+`client_credentials`, keine Klartext-Secrets, Minimalrechte der API-Keys).
+
+Eigenheiten von Rauthy 0.38.2: Das Image ist distroless (keine Shell, kein Healthcheck-Werkzeug; `deploy/dev/wait-for-rauthy.sh`
+fragt `/auth/v1/health` von außen ab). `PG_TLS` muss gesetzt sein (`disable`, `prefer`, `require`). `BOOTSTRAP_RECONCILE`
+gleicht Rollen und Clients ab (ohne zu löschen und ohne `allowed_resources`/`default_aud` zu überschreiben); Benutzer, API-Keys und
+Auth-Provider werden nur auf leerer Datenbank angelegt. Generierte Secrets liest `rauthy bootstrap get` aus.
+
+## 2a. Realm als Code (Keycloak, Stand vor E22)
 
 `deploy/keycloak/realm.template.json` ist die Vorlage eines Realms (Platzhalter `@REALM@`, `@APP_URL@`, **keine**
 Benutzer, **keine** Secrets). `deploy/keycloak/render-realm.sh <realm> <app-url>` setzt sie ein und schreibt einen
@@ -74,7 +100,7 @@ das Theme mit (E12).
 
 ## 3. Token-Prüfung im Backend
 
-`Authorization: Bearer <access-token>` an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser
+`Authorization: ****** an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser
 Reihenfolge: Größe, Aufbau (JWS compact), Algorithmus-Allowlist (**RS256, ES256, EdDSA**; `none`, HS*, `crit` abgelehnt),
 `kid`, Signatur gegen die JWKS des Issuers, `iss` (der konfigurierte Issuer, ein abschließendes `/` wird ignoriert, weil Rauthy es veröffentlicht), `aud` (enthält
 `FEDIFINANCE_AUTH_AUDIENCE`, Standard `fedifinance-api`), `exp`/`nbf` (mit kleiner Toleranz), `typ` (nur `Bearer`, also
@@ -229,18 +255,21 @@ Einladungen brauchen ein SMTP des Realms (Betreiber); ohne SMTP ist `invitation_
 
 ## 9. Lokale Entwicklung
 
-`make dev` rendert den Realm `dev` (`deploy/dev/keycloak/dev-users.json`, App-URL `http://localhost:5173`) nach
-`deploy/dev/.generated/` und startet Keycloak mit `--import-realm`; `make run` setzt
-`FEDIFINANCE_AUTH_ISSUER=http://localhost:8081/realms/dev`. Änderungen am Realm-Template wirken nach `make dev-reset`
-(vorhandene Realms werden nicht überschrieben).
+`make dev` rendert das Bootstrap-Verzeichnis (`deploy/rauthy/render-bootstrap.sh dev http://localhost:5173`, Benutzer aus
+`deploy/dev/rauthy/users.json`) nach `deploy/dev/.generated/rauthy/`, startet Postgres, Rauthy und Mailpit, wartet auf
+`/auth/v1/health` und führt `deploy/rauthy/provision.sh` aus. Rauthy läuft unter <http://localhost:8081/auth/v1> (Ruhe-RAM
+ca. 43 MiB mit dem Postgres-Backend), Mailpit (Einladungs- und Passwort-Mails) unter <http://localhost:8025>. `make run` setzt
+`FEDIFINANCE_AUTH_ISSUER=http://localhost:8081/auth/v1` (Discovery liefert die JWKS). Änderungen an den Bootstrap-Dateien wirken
+für Rollen und Clients nach einem Neustart (`reconcile`), für Benutzer und API-Keys nach `make dev-reset`.
 
 Entwicklungsbenutzer (nur lokal, Passwort für alle: `dev-password-1234`): `owner`, `accountant`, `clerk`, `reader`,
-`tax-advisor`, `auditor` und `norole` (ohne Rolle). Admin-Konsole: <http://localhost:8081> (`admin` /
-`KEYCLOAK_ADMIN_PASSWORD`, Standard `admin-dev`). Token des KI-Clients: Client `fedifinance-ai`, Secret
-`dev-ai-client-secret-0000` (Makefile-Variable `DEV_AI_CLIENT_SECRET`). `make run` übergibt dem Backend den Admin-Client
-`fedifinance-backend` (Secret `DEV_BACKEND_CLIENT_SECRET`), damit `/api/v1/users` lokal funktioniert. Der Dev-Realm hat
-`DEFAULT_TOTP=false` (kein TOTP-Zwang) und den IdP `company-sso` (Realm `partner-idp`; Benutzer `partner.finance` in Gruppe
-`finance` und `partner.other`, Passwort ebenfalls `dev-password-1234`); `make dev-check-idp` testet den Login darüber.
+`tax-advisor`, `auditor` und `norole` (ohne Rolle), jeweils als `<name>@dev.localhost`. Die Anmeldeseite fragt zuerst die
+E-Mail-Adresse und danach das Passwort. Admin-Oberfläche: <http://localhost:8081/auth/v1/admin> (`admin@localhost` /
+`RAUTHY_ADMIN_PASSWORD`, siehe `deploy/dev/.env.example`). Die Secrets der Dienst-Clients und API-Keys stehen als
+Makefile-Variablen `DEV_*_SECRET` (nur lokal).
+
+Noch offen in der Dev-Umgebung: `/api/v1/users` antwortet bis E22-05 mit 503 (die Admin-Anbindung ist noch Keycloak-spezifisch),
+und `make dev-check-idp` (SSO über einen externen IdP) kommt mit E22-09 zurück.
 
 ## 10. Offen
 
