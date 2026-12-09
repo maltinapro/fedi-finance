@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-03 fertig) · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-04 und E22-07 fertig) · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -67,14 +67,27 @@ Warum nicht die anderen:
   muss nur noch bei einem Keycloak-Issuer auf `/realms/<name>` enden; `FEDIFINANCE_AUTH_ADMIN_CLIENT_*` bleibt bis E22-05
   an Keycloak gebunden. Tests in `tests/auth.rs` (EdDSA, `roles`, Merge, `azp`, Discovery); zusätzlich wurde ein echtes
   Rauthy-0.38.2-Token (Passwort-Grant, `owner`) gegen `Verifier::new` mit Discovery geprüft.
-- [ ] **E22-04 Dev-Stack und CI auf Rauthy** (#163) – `deploy/rauthy/` (config, Bootstrap-JSON, Render-Skript), Compose mit
+- [x] **E22-04 Dev-Stack und CI auf Rauthy** (#163) – `deploy/rauthy/` (config, Bootstrap-JSON, Render-Skript), Compose mit
   Rauthy und Mailpit, Dev-Benutzer, Makefile, `config.json`, E2E-Login, Test Rollen ↔ Bootstrap. AK: `make dev`, Login,
   `frontend-e2e` grün.
+  *Umsetzung:* siehe `docs/identity.md` §2 und §9. Compose startet Postgres, `rauthy-db-init` (legt Rolle und Datenbank
+  an), Rauthy 0.38.2 und Mailpit; Keycloak ist aus dem Dev-Stack entfernt (`deploy/keycloak/` und `check-idp.sh` bleiben
+  bis E22-09/E22-13). `make dev` = `dev-idp` (Bootstrap rendern), `compose up --wait`, `wait-for-rauthy.sh`, `provision.sh`
+  (Audience `fedifinance-api` per Admin-API), PDFCraft-Token. Die E2E-Tests melden sich über die Rauthy-Anmeldeseite an
+  (E-Mail → Passwort, zwei Schritte); alle 21 Tests laufen grün, auch die rollenabhängige Navigation (`roles`-Claim, Audience
+  über `default_aud`). `tests/idp_bootstrap.rs` ersetzt für Rauthy den Keycloak-Test `tests/realm.rs` (der bleibt bis E22-13).
+  `make dev-check-idp` ist bis E22-09 deaktiviert, `/api/v1/users` liefert bis E22-05 503.
 - [ ] **E22-05 Benutzerverwaltung über die Rauthy-Admin-API** (#164) – API-Key-Auth, Abbildung aller Operationen,
   `access_expires_at` → `user_expires`. AK: alle Abläufe gegen Dev-Rauthy, Einladung in Mailpit, Minimalrechte.
 - [ ] **E22-06 Service-zu-Service-Auth** (#165) – Token-Endpunkt aus Discovery, Audience per `resource`, Rolle `ai-service`.
   AK: KI-Token mit `ai-service`, Gateway-Token von der API abgelehnt.
-- [ ] **E22-07 Frontend** (#166) – Logout, Benutzeranzeige, Link zur Kontoseite, CSP, E2E. AK: Login/Renew/Reload/Logout grün.
+- [x] **E22-07 Frontend** (#166) – Logout, Benutzeranzeige, Link zur Kontoseite, CSP, E2E. AK: Login/Renew/Reload/Logout grün.
+  *Umsetzung:* `config.json` zeigt auf `…/auth/v1`; Login, Reload (stille Anmeldung über das SSO-Cookie), Deep Link,
+  rollenabhängige Navigation und Abmelden (`/signed-out`) laufen in den E2E-Tests gegen echtes Rauthy. Die Audience kommt
+  aus `default_aud` des Clients (kein `resource`-Parameter im Frontend nötig). Die Oberfläche zeigt `name`, sonst
+  `username`, sonst `email` (Rauthy-Tokens ohne `preferred_username`); Keycloak-Wortlaut in Kommentaren ersetzt. Die
+  CSP erlaubt wie bisher HTTPS für den Issuer (`connect-src`); ein Kontolink ist noch nicht eingebaut (Rauthy-Kontoseite
+  `…/auth/v1/account`) und wandert mit dem Login-Branding nach E22-08.
 - [ ] **E22-08 Login-Branding, Sprache, E-Mails** (#167) – M3-Farben, Logo, Deutsch, Mail-Vorlagen als Code. AK: Screenshots.
 - [ ] **E22-09 SSO mit externen OIDC-Anbietern** (#168) – IdP als Code, zweite Rauthy-Instanz als Test-IdP, `make
   dev-check-idp` als Playwright-Test, MFA externer Benutzer, SAML-Grenze. AK: Gruppe → Rolle getestet.
