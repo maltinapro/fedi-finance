@@ -1,0 +1,36 @@
+# Rauthy base configuration, identical for all tenants (docs/identity.md, epic E22).
+# Tenant- and environment-specific values and all secrets come from the environment and never live in this file:
+#   PUB_URL, RP_ID, RP_ORIGIN, PG_HOST/PG_USER/PG_PASSWORD/PG_DB_NAME, ENC_KEYS, ENC_KEY_ACTIVE,
+#   HQL_SECRET_RAFT, HQL_SECRET_API, BOOTSTRAP_ADMIN_*, SMTP_*.
+
+[database]
+# PostgreSQL of the tenant (CloudNativePG) instead of embedded Hiqlite, so backup and restore cover the IdP as well.
+hiqlite = false
+
+[cluster]
+# Single instance per tenant; Rauthy still starts an in-memory cache node.
+node_id = 1
+
+[server]
+scheme = 'http'
+# Memory: each worker costs RAM, one is enough for a tenant.
+http_workers = 1
+# TLS terminates at the ingress; the real client IP comes from the proxy (set TRUSTED_PROXIES per environment).
+proxy_mode = false
+
+[bootstrap]
+bootstrap_dir = '/app/bootstrap'
+# Roles and clients from deploy/rauthy/bootstrap are applied on every start (nothing is ever deleted).
+reconcile = true
+
+[user_registration]
+# Users are invited by the owner (E02-08); nobody registers themselves.
+enable = false
+
+[lifetimes]
+session_lifetime = '10h'
+session_timeout = '90m'
+refresh_token_lifetime = '2d'
+
+[email]
+sub_prefix = 'FediFinance'

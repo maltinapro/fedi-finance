@@ -1,5 +1,5 @@
 {
-  "authority": "http://localhost:8081/realms/dev",
+  "authority": "http://localhost:8081/auth/v1",
   "clientId": "fedifinance-app",
   "apiBaseUrl": ""
 }
