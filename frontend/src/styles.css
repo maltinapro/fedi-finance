@@ -282,6 +282,7 @@ h1 {
 .feature-list table {
   width: 100%;
   max-width: 640px;
+  margin-bottom: var(--space-2);
   border-collapse: separate;
   border-spacing: 0;
   overflow: hidden;

@@ -1,0 +1,344 @@
+/*
+ * FediFinance login theme: overrides of the classic Keycloak login theme (parent "keycloak", PatternFly 4).
+ * Colours are the Material Design 3 tokens of frontend/src/design/tokens.css (light and dark);
+ * keep them in sync when the tokens change (docs/design.md).
+ */
+:root {
+  --ff-primary: #4a2fb0;
+  --ff-on-primary: #ffffff;
+  --ff-primary-container: #e6deff;
+  --ff-on-primary-container: #1c0062;
+  --ff-surface: #fdf8ff;
+  --ff-surface-container-low: #f7f1fd;
+  --ff-surface-container-high: #ebe6f1;
+  --ff-on-surface: #1c1b22;
+  --ff-on-surface-variant: #484553;
+  --ff-outline: #797585;
+  --ff-outline-variant: #c9c4d6;
+  --ff-error: #ba1a1a;
+  --ff-error-container: #ffdad6;
+  --ff-on-error-container: #93000a;
+  --ff-wordmark: #1d0e69;
+  --ff-wordmark-dot: #f25d39;
+  --ff-backdrop-1: #efe9ff;
+  --ff-backdrop-2: #ffe9e2;
+  --ff-sticker-opacity: 0.28;
+  --ff-font: Inter, 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ff-font-brand: 'Fredoka Variable', Fredoka, Nunito, var(--ff-font);
+
+  --pf-global--FontFamily--sans-serif: var(--ff-font);
+  --pf-global--FontFamily--heading--sans-serif: var(--ff-font);
+  --pf-global--primary-color--100: var(--ff-primary);
+  --pf-global--primary-color--200: var(--ff-primary);
+  --pf-global--link--Color: var(--ff-primary);
+  --pf-global--link--Color--hover: var(--ff-primary);
+  --pf-global--Color--100: var(--ff-on-surface);
+  --pf-global--Color--200: var(--ff-on-surface-variant);
+  --pf-global--BackgroundColor--100: var(--ff-surface);
+  --pf-global--danger-color--100: var(--ff-error);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ff-primary: #cabeff;
+    --ff-on-primary: #310498;
+    --ff-primary-container: #482cae;
+    --ff-on-primary-container: #e6deff;
+    --ff-surface: #14121a;
+    --ff-surface-container-low: #1c1b22;
+    --ff-surface-container-high: #2b2931;
+    --ff-on-surface: #e6e0ec;
+    --ff-on-surface-variant: #c9c4d6;
+    --ff-outline: #938e9f;
+    --ff-outline-variant: #484553;
+    --ff-error: #ffb4ab;
+    --ff-error-container: #93000a;
+    --ff-on-error-container: #ffdad6;
+    --ff-wordmark: #e6e0ec;
+    --ff-backdrop-1: #1f1a33;
+    --ff-backdrop-2: #2a1a1f;
+    --ff-sticker-opacity: 0.1;
+  }
+}
+
+/* Page: soft tonal backdrop instead of the Keycloak polygon image. */
+.login-pf body {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 18%, var(--ff-backdrop-1), transparent 55%),
+    radial-gradient(circle at 88% 82%, var(--ff-backdrop-2), transparent 50%),
+    var(--ff-surface);
+  color: var(--ff-on-surface);
+  font-family: var(--ff-font);
+}
+
+.login-pf-page {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  padding-top: 0;
+}
+
+/* The logo as a sticker: tilted, slightly blurred and faded; purely decorative. */
+.login-pf-page::before {
+  position: absolute;
+  z-index: 0;
+  right: -6vmin;
+  bottom: -10vmin;
+  width: min(72vmin, 640px);
+  aspect-ratio: 1;
+  border: 10px solid #ffffff;
+  border-radius: 28%;
+  background: #ffffff url('../img/logo.svg') no-repeat center / 88%;
+  box-shadow: 0 18px 48px rgb(29 14 105 / 18%);
+  content: '';
+  filter: blur(3px);
+  opacity: var(--ff-sticker-opacity);
+  pointer-events: none;
+  transform: rotate(-14deg);
+}
+
+.login-pf-page > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Header: logo mark and the wordmark as in the app shell. */
+#kc-header {
+  color: var(--ff-wordmark);
+}
+
+#kc-header-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 10px 24px;
+  font-family: var(--ff-font-brand);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Only the mascot and network of the logo, cropped like .shell-logo in the app (box 620 x 475 of 1024 x 1024). */
+#kc-header-wrapper::before {
+  width: 73px;
+  height: 56px;
+  flex: none;
+  background: url('../img/logo.svg') no-repeat -23px -17.7px / 120.6px auto;
+  content: '';
+}
+
+/* Card: MD3 surface with large radius instead of the PatternFly top border. */
+.card-pf {
+  max-width: 460px;
+  padding: 8px 32px 24px;
+  border: 1px solid var(--ff-outline-variant);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--ff-surface-container-low) 92%, transparent);
+  box-shadow: 0 8px 32px rgb(28 27 34 / 12%);
+  backdrop-filter: blur(8px);
+  color: var(--ff-on-surface);
+}
+
+#kc-page-title {
+  color: var(--ff-on-surface);
+  font-family: var(--ff-font);
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.login-pf-page .card-pf .pf-c-form__label,
+.login-pf-page .card-pf label,
+.login-pf-page .card-pf .control-label {
+  color: var(--ff-on-surface);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Text fields: outlined MD3 fields. */
+.login-pf-page .pf-c-form-control,
+.login-pf-page input.form-control {
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 1px solid var(--ff-outline);
+  border-radius: 8px;
+  background: var(--ff-surface);
+  color: var(--ff-on-surface);
+  font-size: 16px;
+}
+
+.login-pf-page .pf-c-form-control:hover {
+  border-color: var(--ff-on-surface);
+}
+
+.login-pf-page .pf-c-form-control:focus,
+.login-pf-page input.form-control:focus {
+  border-color: var(--ff-primary);
+  outline: 2px solid var(--ff-primary);
+  outline-offset: -1px;
+}
+
+.login-pf-page .pf-c-form-control[aria-invalid='true'] {
+  border-color: var(--ff-error);
+}
+
+.login-pf-page .pf-c-input-group {
+  background: transparent;
+}
+
+.login-pf-page .pf-c-input-group > .pf-c-form-control {
+  border-radius: 8px 0 0 8px;
+}
+
+.login-pf-page .pf-c-input-group .pf-c-button.pf-m-control {
+  border: 1px solid var(--ff-outline);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: var(--ff-surface);
+  color: var(--ff-on-surface-variant);
+}
+
+.login-pf-page .pf-c-input-group .pf-c-button.pf-m-control::after {
+  border: 0;
+}
+
+/* Buttons: filled primary and outlined secondary/SSO, fully rounded. */
+.login-pf-page .pf-c-button.pf-m-primary,
+.login-pf-page .btn-primary {
+  min-height: 48px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--ff-primary);
+  color: var(--ff-on-primary);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+.login-pf-page .pf-c-button.pf-m-primary:hover,
+.login-pf-page .btn-primary:hover {
+  background: color-mix(in srgb, var(--ff-on-primary) 8%, var(--ff-primary));
+}
+
+.login-pf-page .pf-c-button:focus-visible,
+.login-pf-page a:focus-visible {
+  outline: 2px solid var(--ff-primary);
+  outline-offset: 2px;
+}
+
+.login-pf-page .kc-social-item.pf-c-button,
+.login-pf-page .pf-c-button.pf-m-control.kc-social-item,
+.login-pf-page .pf-c-button.pf-m-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border: 1px solid var(--ff-outline);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ff-primary);
+  font-weight: 500;
+}
+
+.login-pf-page .kc-social-item.pf-c-button::after,
+.login-pf-page .pf-c-button.pf-m-secondary::after {
+  border: 0;
+}
+
+.login-pf-page .kc-social-item.pf-c-button:hover,
+.login-pf-page .pf-c-button.pf-m-secondary:hover {
+  background: color-mix(in srgb, var(--ff-primary) 8%, transparent);
+}
+
+.login-pf-page .kc-social-gray h2,
+.login-pf-page .kc-social-section h2 {
+  color: var(--ff-on-surface-variant);
+}
+
+.login-pf-page .kc-social-section hr,
+.login-pf-page #kc-social-providers hr {
+  border-color: var(--ff-outline-variant);
+}
+
+.login-pf-page a,
+.login-pf-page a:hover {
+  color: var(--ff-primary);
+}
+
+/* Messages: tonal containers. */
+.login-pf-page .pf-c-alert {
+  border-radius: 12px;
+}
+
+.login-pf-page .pf-c-alert.pf-m-danger {
+  --pf-c-alert--BorderTopColor: var(--ff-error);
+  background: var(--ff-error-container);
+  color: var(--ff-on-error-container);
+}
+
+.login-pf-page .pf-c-alert.pf-m-danger .pf-c-alert__title,
+.login-pf-page .kc-feedback-text {
+  color: inherit;
+}
+
+#kc-locale-dropdown button,
+#kc-current-locale-link {
+  color: var(--ff-on-surface-variant);
+}
+
+/* Phone: no card frame, smaller header; the sticker stays as backdrop. */
+@media (max-width: 767px) {
+  .login-pf body {
+    background: var(--ff-surface);
+  }
+
+  #kc-header {
+    text-align: center;
+  }
+
+  #kc-header-wrapper {
+    justify-content: flex-start;
+    padding: 20px 16px 8px;
+    color: var(--ff-wordmark);
+    font-size: 24px;
+  }
+
+  #kc-header-wrapper::before {
+    width: 52px;
+    height: 40px;
+    background-position: -16.4px -12.6px;
+    background-size: 85.9px auto;
+  }
+
+  .login-pf-page .card-pf {
+    padding: 0 16px 24px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  .login-pf-page::before {
+    right: -20vmin;
+    bottom: -14vmin;
+    width: 80vmin;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .card-pf {
+    background: var(--ff-surface-container-low);
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .login-pf-page::before,
+  #kc-header-wrapper::before {
+    display: none;
+  }
+}
