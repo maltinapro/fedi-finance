@@ -14,7 +14,9 @@ DEV_PROVISION_KEY_SECRET ?= devprovisionkeysecret0000000000000000000000000000000
 # SeaweedFS of the dev stack (bucket "data" of docs/storage.md is the dev bucket "fedifinance")
 DEV_S3_PORT ?= 9000
 DEV_S3_SECRET_KEY ?= fedifinance-dev
-FEDIFINANCE_DATABASE_URL ?= ******127.0.0.1:5432/fedifinance
+DEV_DB_HOST := 127.0.0.1:5432
+DEV_DB_CREDS := $(DEV_DB_USER):$(DEV_DB_PASSWORD)
+FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_CREDS)@$(DEV_DB_HOST)/fedifinance
 export FEDIFINANCE_DATABASE_URL
 
 .DEFAULT_GOAL := help
