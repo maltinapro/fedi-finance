@@ -7,7 +7,7 @@
 # <app-url>  public base URL of the web app, e.g. https://f1.example.com (redirect URIs, allowed origins)
 # <out-dir>  target directory; Rauthy reads it as its bootstrap_dir (roles, clients, API keys and optional users)
 #
-# Optional environment variables (all secrets must be at least 64 characters, alphanumeric):
+# Optional environment variables (alphanumeric secrets; client secrets exactly 64 characters, API key secrets at least 64):
 #   USERS_FILE                 JSON array of Rauthy bootstrap users (development only; never for a real tenant)
 #   AI_CLIENT_SECRET, BACKEND_AI_CLIENT_SECRET
 #                              fixed secrets of the clients fedifinance-ai / fedifinance-backend-ai (development only)
@@ -34,7 +34,15 @@ if ! [[ "$app_url" =~ ^https?://[][A-Za-z0-9.:-]+$ ]]; then
   echo "app-url must be an http(s) origin without path, e.g. https://f1.example.com" >&2
   exit 2
 fi
-for var in AI_CLIENT_SECRET BACKEND_AI_CLIENT_SECRET BACKEND_API_KEY_SECRET PROVISION_KEY_SECRET; do
+# Rauthy requires client secrets of exactly 64 characters and API key secrets of at least 64
+for var in AI_CLIENT_SECRET BACKEND_AI_CLIENT_SECRET; do
+  value=${!var:-}
+  if [ -n "$value" ] && ! [[ "$value" =~ ^[A-Za-z0-9]{64}$ ]]; then
+    echo "$var must be exactly 64 alphanumeric characters" >&2
+    exit 2
+  fi
+done
+for var in BACKEND_API_KEY_SECRET PROVISION_KEY_SECRET; do
   value=${!var:-}
   if [ -n "$value" ] && ! [[ "$value" =~ ^[A-Za-z0-9]{64,}$ ]]; then
     echo "$var must be at least 64 alphanumeric characters" >&2

@@ -6,11 +6,11 @@ DEV_DB_PASSWORD ?= fedifinance-dev
 # Rauthy of the dev stack (see deploy/rauthy and docs/identity.md); the URL is the public one (PUB_URL)
 DEV_RAUTHY_PORT ?= 8081
 DEV_AUTH_ISSUER ?= http://localhost:$(DEV_RAUTHY_PORT)/auth/v1
-# Local-only fixed secrets (>= 64 alphanumeric characters) for the clients and API keys of the dev tenant
-DEV_AI_CLIENT_SECRET ?= devaiclientsecret0000000000000000000000000000000000000000000000000000
-DEV_BACKEND_AI_CLIENT_SECRET ?= devbackendaiclientsecret000000000000000000000000000000000000000000000
-DEV_BACKEND_API_KEY_SECRET ?= devbackendapikeysecret0000000000000000000000000000000000000000000000000
-DEV_PROVISION_KEY_SECRET ?= devprovisionkeysecret000000000000000000000000000000000000000000000000000
+# Local-only fixed secrets (alphanumeric, exactly 64 characters; Rauthy requires that for client secrets) for the clients and API keys of the dev tenant
+DEV_AI_CLIENT_SECRET ?= devaiclientsecret00000000000000000000000000000000000000000000000
+DEV_BACKEND_AI_CLIENT_SECRET ?= devbackendaiclientsecret0000000000000000000000000000000000000000
+DEV_BACKEND_API_KEY_SECRET ?= devbackendapikeysecret000000000000000000000000000000000000000000
+DEV_PROVISION_KEY_SECRET ?= devprovisionkeysecret0000000000000000000000000000000000000000000
 # SeaweedFS of the dev stack (bucket "data" of docs/storage.md is the dev bucket "fedifinance")
 DEV_S3_PORT ?= 9000
 DEV_S3_SECRET_KEY ?= fedifinance-dev
