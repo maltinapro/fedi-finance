@@ -1,6 +1,6 @@
 /** Runtime configuration of the app, served as `/config.json` next to the static bundle (see docs/frontend.md). */
 export interface AppConfig {
-  /** OIDC issuer: the Keycloak realm of the tenant, e.g. `https://id.example.com/realms/acme`. */
+  /** OIDC issuer: the Rauthy of the tenant, e.g. `https://acme.example.com/auth/v1`. */
   authority: string
   /** Public OIDC client (Authorization Code + PKCE); no secret in the browser. */
   clientId: string
@@ -9,7 +9,7 @@ export interface AppConfig {
 }
 
 export const DEV_CONFIG: AppConfig = {
-  authority: 'http://localhost:8081/realms/dev',
+  authority: 'http://localhost:8081/auth/v1',
   clientId: 'fedifinance-app',
   apiBaseUrl: '',
 }
