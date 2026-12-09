@@ -3,7 +3,7 @@
 Status: `offen` · `in Arbeit` · `fertig`. Nach jedem abgeschlossenen Epic/Issue hier und in der Epic-Datei aktualisieren.
 
 GitHub-Issues werden **phasenweise** angelegt (Epic-Issue + Sub-Issues je Task, Labels `epic`/`task`/`phase-N`).
-Angelegt: Phase 0 (E00 #2, E01 #11, E02 #22, E03 #32 inkl. E03-10 #44); Phase 1 (E04 #80, E05 #95, E06 #109, E07 #123, E08 #138, Tasks jeweils als Sub-Issues; E07-14 #137 bereits geschlossen); vorab Rechtsprüfung der Pflichtangaben #45 (`phase-1`).
+Angelegt: Phase 0 (E00 #2, E01 #11, E02 #22, E03 #32 inkl. E03-10 #44); Phase 1 (E04 #80, E05 #95, E06 #109, E07 #123, E08 #138, Tasks jeweils als Sub-Issues; E07-14 #137 bereits geschlossen); vorab Rechtsprüfung der Pflichtangaben #45 (`phase-1`); E22 #159 (Umstieg Keycloak → Rauthy, Sub-Issues #160–#172, `phase-1`).
 Upstream-Anforderungen an PDFCraft (E07-14, erledigt): maltinapro/pdfcraft#214–#224, upstream umgesetzt und mit PDFCraft `v0.34.0` released, siehe [pdfcraft.md](pdfcraft.md#7-anforderungen-an-pdfcraft-upstream). Phasen 2–4 folgen, sobald die vorherige Phase abgeschlossen ist.
 
 ## Grundlagen aus PDFCraft
@@ -16,7 +16,7 @@ speichert Belege und PDFs und übernimmt Gestaltung und Editor. Details: [pdfcra
 ## Phasen
 
 - **Phase 0 – Fundament**: E00, E01, E02, E03
-- **Phase 1 – MVP (Rechnungen föderiert versenden)**: E04, E05, E06, E07, E08
+- **Phase 1 – MVP (Rechnungen föderiert versenden)**: E04, E05, E06, E07, E08, E22
 - **Phase 2 – Produktreife**: E09, E10, E11, E12, E13, E17, E18, E20, E21
 - **Phase 3 – KI**: E14, E15, E16
 - **Phase 4 – Skalierung (GPU)**: E19
@@ -47,8 +47,9 @@ speichert Belege und PDFs und übernimmt Gestaltung und Editor. Details: [pdfcra
 | [E19](epics/E19-gpu-betrieb.md) | GPU-Betrieb (Ampere) | 4 | E14, E16 | offen |
 | [E20](epics/E20-steuerberatung-umstieg.md) | Steuerberatung & Umstieg (DATEV-Export, Migration) | 2 | E04, E06, E08 | offen |
 | [E21](epics/E21-elster-anbindung.md) | ELSTER-Anbindung (ERiC) | 2 | E06, E08, E09, E12 | offen |
+| [E22](epics/E22-identity-rauthy.md) | Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy | 1 | E02, E03 | offen |
 
-(E18 ist seit 11/2026 die Peppol-Anbindung, E20 seit 24.11.2026 Steuerberatung & Umstieg, E21 ELSTER-Anbindung ([elster.md](elster.md)); E22 ff. sind frei für spätere Epics, z. B. Mobile, Reporting; Konzept: [peppol.md](peppol.md).)
+(E18 ist seit 11/2026 die Peppol-Anbindung, E20 seit 24.11.2026 Steuerberatung & Umstieg, E21 ELSTER-Anbindung ([elster.md](elster.md)), E22 seit 09.12.2026 der Umstieg auf Rauthy; E23 ff. sind frei für spätere Epics, z. B. Mobile, Reporting; Konzept: [peppol.md](peppol.md).)
 
 ## Ausrichtung aus der Marktanalyse
 
@@ -68,6 +69,7 @@ E-Rechnung, GoBD und DATEV-Export sind Pflicht, aber kein Unterscheidungsmerkmal
    E07-14 (Anforderungen an PDFCraft) früh anlegen, damit R1/R2/R8 rechtzeitig umgesetzt werden können
 3. E04 → E06 → übrige E07 → E08 (Rechnung im Belegeditor erstellen, freigeben, PDF archivieren)
 4. E05 (Föderation) parallel/danach, sobald E04 steht; mit E05-13 (Demo Unternehmensgruppe) als erstem Vorzeigeszenario
-5. E12 + E13 (Deployment inkl. PDFCraft-Betrieb E12-12, Backup) und E20 (DATEV-Export, Umstieg) vor dem ersten echten Kunden
-6. E09, E10, E11, E17, E18 (Peppol, nach E05/E07/E08/E12), E21 (ELSTER, mit bzw. nach E09-05; Hersteller-ID früh beantragen, E21-01)
-7. E14 → E15 → E16, später E19
+5. E22 (Rauthy je Mandant) vor E12, damit Deployment und Backup gleich auf den neuen IdP aufsetzen
+6. E12 + E13 (Deployment inkl. PDFCraft-Betrieb E12-12, Backup) und E20 (DATEV-Export, Umstieg) vor dem ersten echten Kunden
+7. E09, E10, E11, E17, E18 (Peppol, nach E05/E07/E08/E12), E21 (ELSTER, mit bzw. nach E09-05; Hersteller-ID früh beantragen, E21-01)
+8. E14 → E15 → E16, später E19
