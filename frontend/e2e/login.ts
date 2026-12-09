@@ -1,12 +1,14 @@
 import { expect, type Page } from '@playwright/test'
 import { PASSWORD, type DevUser } from './users.ts'
 
-/** Signs in through the Keycloak login form and waits until the app shell is shown. */
+/** Signs in through the Rauthy login form (e-mail + password) and waits until the app shell is shown. */
 export async function loginAs(page: Page, user: DevUser, target = '/'): Promise<void> {
   await page.goto(target)
-  await page.locator('#username').fill(user)
-  await page.locator('#password').fill(PASSWORD)
-  await page.locator('#kc-login').click()
+  await page.locator('input[name="email"]').fill(`${user}@dev.localhost`)
+  // Rauthy asks for the e-mail first and reveals the password field afterwards.
+  await page.locator('button[type="submit"]').click()
+  await page.locator('input[name="password"]').fill(PASSWORD)
+  await page.locator('button[type="submit"]').click()
   await expect(page.locator('.shell-header')).toBeVisible()
 }
 

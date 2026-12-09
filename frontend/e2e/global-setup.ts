@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 import { loginAs } from './login.ts'
 import { OWNER_STATE } from './users.ts'
 
-const KEYCLOAK = process.env.E2E_KEYCLOAK_URL ?? 'http://localhost:8081/realms/dev'
+const IDP = process.env.E2E_IDP_URL ?? 'http://localhost:8081/auth/v1'
 const API = process.env.E2E_API_URL ?? 'http://localhost:8080'
 
 async function expectReachable(
@@ -22,9 +22,9 @@ async function expectReachable(
 /** Checks the dev environment and signs in once as `owner`; tests that only need a session reuse the state. */
 export default async function globalSetup(config: FullConfig): Promise<void> {
   await expectReachable(
-    'Keycloak',
+    'Rauthy',
     'Start the dev stack with `make dev`.',
-    `${KEYCLOAK}/.well-known/openid-configuration`,
+    `${IDP}/health`,
     (s) => s === 200,
   )
   await expectReachable(
