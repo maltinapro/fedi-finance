@@ -43,7 +43,7 @@ Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
 | `bootstrap/roles.json` | die Rollen aus `fedifinance_domain::auth::Role` |
 | `bootstrap/clients.json` | `fedifinance-app` (öffentlich, Code + PKCE `S256`, EdDSA, Access-Token 5 min), `fedifinance-ai` und `fedifinance-backend-ai` (vertraulich, nur `client_credentials`, generierte Secrets) |
 | `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern; nur zum Einrichten der Audience, im Betrieb entfernen oder mit kurzem `exp`) |
-| `render-bootstrap.sh <mandant> <app-url> <out-dir>` | setzt `@APP_URL@` ein und schreibt das Bootstrap-Verzeichnis; optional `USERS_FILE` (nur Entwicklung) und feste Secrets (`AI_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET`, `BACKEND_API_KEY_SECRET`, `PROVISION_KEY_SECRET`; mindestens 64 alphanumerische Zeichen), sonst `generate` |
+| `render-bootstrap.sh <mandant> <app-url> <out-dir>` | setzt `@APP_URL@` ein und schreibt das Bootstrap-Verzeichnis; optional `USERS_FILE` (nur Entwicklung) und feste Secrets (`AI_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET`, `BACKEND_API_KEY_SECRET`, `PROVISION_KEY_SECRET`; alphanumerisch, Client-Secrets genau 64 Zeichen, API-Key-Secrets mindestens 64), sonst `generate` |
 | `provision.sh <base-url>` | trägt idempotent über die Admin-API `allowed_resources` und `default_aud` = `fedifinance-api` am Client `fedifinance-app` ein, damit Access-Tokens die Audience des Backends tragen |
 
 Ein Test (`backend/crates/api/tests/idp_bootstrap.rs`) hält die Bootstrap-Rollen und die Rollen des Backends deckungsgleich
