@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-09 fertig) · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-10 fertig) · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -125,8 +125,16 @@ Warum nicht die anderen:
   `mfa_claim_path`/`mfa_claim_value` je Mandant, sonst lokale Pflicht. Grenzen dokumentiert (kein SAML, Abmelden nur
   lokal, Regeln entziehen gemappte Rollen bei jeder Anmeldung). Offen: Test gegen einen echten Drittanbieter (kein
   Testkonto), Eigenheiten von Entra ID sind in §5 beschrieben.
-- [ ] **E22-10 Sicherheitsrichtlinien** (#169) – MFA, Passwörter, Brute-Force, Sitzungen, `ENC_KEYS`, Argon2, Login-Events.
+- [x] **E22-10 Sicherheitsrichtlinien** (#169) – MFA, Passwörter, Brute-Force, Sitzungen, `ENC_KEYS`, Argon2, Login-Events.
   AK: Abbildungstabelle, Stichproben.
+  *Umsetzung:* Abbildungstabelle, Schlüssel, Argon2, Events und Stichproben in `docs/identity.md` §6. Als Code:
+  `config.toml` (Sitzung 30 min Leerlauf/10 h, Refresh 30 min rotierend, `admin_force_mfa`, kein E-Mail-OTP, Argon2id
+  64 MiB/t=4/p=2 mit 2 Threads, ausgeblendete Profilfelder, Events 60 Tage, keine Versionsabfrage nach außen),
+  `clients.json` (`force_mfa: true`, Dev `FORCE_MFA=false`), `provision.sh` (Passwort-Richtlinie min. 12, Historie 5;
+  Provisioning-Key bekommt dafür `Secrets:update`). Abweichungen: Passkeys statt TOTP (Rauthy kennt kein TOTP), Sperre je IP
+  statt je Konto, „nicht der Benutzername“ entfällt; die 10-h-Grenze für Refresh-Ketten setzt die App über `auth_time` durch.
+  Stichproben (Richtlinie, Fehlversuche → 429 nach 7, Leerlauf, JWK-Rotation) bestanden. Offen (§10): Login-Ereignisse ins
+  Audit-Log (E17), MFA-Pflicht für Prüfer mit der Steuerberatung klären.
 - [ ] **E22-11 Betriebsplanung** (#170) – E12/E13/E17, operations.md, storage.md auf Rauthy je Namespace, RAM-Budget.
   AK: Keycloak nur noch als Historie.
 - [ ] **E22-12 Integrationstest und Update-Strategie** (#171) – Testcontainers-Test gegen echten Rauthy, Renovate-Gruppe
@@ -157,5 +165,5 @@ für „IdP als Code“ (API-Key reicht nicht).
 
 ## Offene Fragen
 - SAML-Bedarf bei Kunden → Rückfall Zitadel oder SAML→OIDC-Brücke (neu entscheiden, wenn konkret).
-- Login-Ereignisse von Rauthy ins FediFinance-Audit-Log übernehmen? (E22-10, später E17)
+- Login-Ereignisse von Rauthy ins FediFinance-Audit-Log übernehmen? (Wege in identity.md §10, Entscheidung mit E17)
 - Mandantenlogo auf der Anmeldeseite (nach E04-13): Produktlogo ersetzen oder ergänzen? Siehe identity.md §10.

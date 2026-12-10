@@ -15,7 +15,7 @@
     "scopes": ["openid", "profile", "email"],
     "default_scopes": ["openid", "profile", "email"],
     "challenges": ["S256"],
-    "force_mfa": false
+    "force_mfa": true
   },
   {
     "id": "fedifinance-ai",

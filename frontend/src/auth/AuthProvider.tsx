@@ -31,6 +31,17 @@ export interface Auth {
 
 const AuthContext = createContext<Auth | null>(null)
 
+/**
+ * Longest sign-in session (Rauthy's `session_lifetime`). Rauthy rotates refresh tokens without a cap on the chain, so
+ * the app ends a session itself once the original sign-in (`auth_time` of the ID token) is older (docs/identity.md §6).
+ */
+export const MAX_SESSION_SECONDS = 10 * 60 * 60
+
+export function sessionTooOld(user: User, nowSeconds = Date.now() / 1000): boolean {
+  const authTime = user.profile?.auth_time
+  return typeof authTime === 'number' && nowSeconds - authTime > MAX_SESSION_SECONDS
+}
+
 // The authorization code can be redeemed once; React StrictMode runs effects twice in development.
 const callbacks = new Map<string, Promise<User>>()
 
@@ -45,6 +56,11 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
     let active = true
     const accept = (next: User | null) => {
       if (!active || signingOut.current) return
+      if (next && sessionTooOld(next)) {
+        // the guard then starts a new, interactive sign-in (Rauthy's own session has ended as well)
+        void manager.removeUser()
+        next = null
+      }
       setUser(next)
       setStatus(next && !next.expired ? 'authenticated' : 'unauthenticated')
     }
@@ -93,6 +109,10 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
 
   const getAccessToken = useCallback(async () => {
     let current = await manager.getUser()
+    if (current && sessionTooOld(current)) {
+      await manager.removeUser()
+      return null
+    }
     if (current?.expired || (current?.expires_in !== undefined && current.expires_in < 10)) {
       try {
         current = await manager.signinSilent()

@@ -28,7 +28,7 @@ help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 dev-idp: ## Render the Rauthy bootstrap files (deploy/rauthy) for the dev tenant, with the dev users
-	USERS_FILE=deploy/dev/rauthy/users.json AI_CLIENT_SECRET=$(DEV_AI_CLIENT_SECRET) \
+	USERS_FILE=deploy/dev/rauthy/users.json FORCE_MFA=false AI_CLIENT_SECRET=$(DEV_AI_CLIENT_SECRET) \
 		BACKEND_AI_CLIENT_SECRET=$(DEV_BACKEND_AI_CLIENT_SECRET) BACKEND_API_KEY_SECRET=$(DEV_BACKEND_API_KEY_SECRET) \
 		PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) \
 		bash deploy/rauthy/render-bootstrap.sh dev http://localhost:5173 deploy/dev/.generated/rauthy

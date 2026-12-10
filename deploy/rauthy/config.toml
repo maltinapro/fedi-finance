@@ -30,10 +30,51 @@ reconcile = true
 # Users are invited by the owner (E02-08); nobody registers themselves.
 enable = false
 
+# Security policies (E22-10): mapping of the former Keycloak values in docs/identity.md §6.
+
 [lifetimes]
+# Sign-in session at Rauthy: at most 10 h, ends after 30 min without a token request (idle)
 session_lifetime = '10h'
-session_timeout = '90m'
-refresh_token_lifetime = '2d'
+session_timeout = '30m'
+# Refresh tokens rotate on every use (the old one stays valid for a 5 s grace time only) and live 30 min beyond their
+# access token, so an abandoned app loses its session after 30 min. The 10 h cap of a refresh chain is enforced by the
+# app (auth_time, frontend/src/auth/AuthProvider.tsx), because Rauthy only caps the session itself.
+refresh_token_lifetime = '30m'
+
+[mfa]
+# The Rauthy admin UI (operator access) always needs a passkey.
+admin_force_mfa = true
+
+[otp]
+# No e-mail one-time passwords as second factor: passkeys (WebAuthn) only.
+enable = false
+
+[hashing]
+# Argon2id above the OWASP minimum (m >= 19 MiB, t >= 2): 64 MiB, 4 passes, 2 lanes; ~0.1 s per hash on 2 vCPU.
+# Peak memory = max_hash_threads * m_cost = 128 MiB on top of ~45 MiB idle -> memory limit 256 MiB (docs/operations.md).
+argon2_m_cost = 65536
+argon2_t_cost = 4
+argon2_p_cost = 2
+max_hash_threads = 2
+
+[user_values]
+# GDPR data minimisation: FediFinance needs name and e-mail only; the account page hides the rest.
+birthdate = 'hidden'
+street = 'hidden'
+zip = 'hidden'
+city = 'hidden'
+country = 'hidden'
+phone = 'hidden'
+
+[events]
+# Login events (logins, failures, blacklisting, new passkeys) go to the pod log and the database; keep them 60 days.
+cleanup_threshold = '60d'
+# No calls home: Rauthy would ask GitHub for new versions (updates come via Renovate, E22-12).
+disable_app_version_check = true
+
+[sponsor]
+# No yearly sponsoring mail to the operator's admin account.
+email_reminder_disable = true
 
 [email]
 # Overridden per tenant by EMAIL_SUB_PREFIX ("FediFinance · <Firma>")

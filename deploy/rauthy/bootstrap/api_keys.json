@@ -12,7 +12,8 @@
     "secret": "generate",
     "access": [
       { "group": "Clients", "access_rights": ["read", "update"] },
-      { "group": "AuthProviders", "access_rights": ["read", "create", "update"] }
+      { "group": "AuthProviders", "access_rights": ["read", "create", "update"] },
+      { "group": "Secrets", "access_rights": ["update"] }
     ]
   }
 ]

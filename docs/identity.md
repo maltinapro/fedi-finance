@@ -2,8 +2,8 @@
 
 > **Umstieg (E22):** Entschieden ist **ein Rauthy je Mandanten-Namespace** statt eines zentralen Keycloak
 > ([decisions.md](decisions.md) Nr. 6, [E22](epics/E22-identity-rauthy.md)). Die Token-Prüfung (Abschnitt 3) ist bereits
-> IdP-neutral; Dev-Stack (E22-04), Benutzerverwaltung (E22-05), Service-Auth (E22-06), Anmeldeseite (E22-08) und SSO
-> (E22-09) laufen bereits gegen Rauthy. Realm als Code und Richtlinien (§6) beschreiben bis E22-10 bzw. E22-13 noch Keycloak.
+> IdP-neutral; Dev-Stack (E22-04), Benutzerverwaltung (E22-05), Service-Auth (E22-06), Anmeldeseite (E22-08), SSO
+> (E22-09) und Sicherheitsrichtlinien (E22-10) laufen bereits gegen Rauthy. Realm als Code (§2a) beschreibt bis E22-13 noch Keycloak.
 
 Umsetzung von Epic [E02](epics/E02-identity-rollen.md). Anmeldung über **Keycloak** (OIDC, Authorization Code Flow mit PKCE),
 das Backend prüft die Access-Tokens selbst (JWKS) und erzwingt ein Rollen-/Rechtemodell. Das Backend speichert keine
@@ -41,9 +41,9 @@ Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
 | `config.toml` | Basiskonfiguration (Postgres-Backend, `bootstrap_dir`, `reconcile`, keine Selbstregistrierung); Secrets und Mandantenwerte (`PUB_URL`, `PG_*`, `ENC_KEYS`, `HQL_SECRET_*`, SMTP) kommen aus der Umgebung |
 | `bootstrap/roles.json` | die Rollen aus `fedifinance_domain::auth::Role` |
 | `bootstrap/clients.json` | `fedifinance-app` (öffentlich, Code + PKCE `S256`, EdDSA, Access-Token 5 min), `fedifinance-ai` und `fedifinance-backend-ai` (vertraulich, nur `client_credentials`, generierte Secrets) |
-| `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern, AuthProviders lesen/anlegen/ändern; nur zum Einrichten von Audience, Branding und SSO, im Betrieb entfernen oder mit kurzem `exp`) |
+| `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern, AuthProviders lesen/anlegen/ändern, Secrets ändern (Passwort-Richtlinie; liest keine Secrets); nur zum Einrichten von Audience, Branding, Richtlinien und SSO, im Betrieb entfernen oder mit kurzem `exp`) |
 | `render-bootstrap.sh <mandant> <app-url> <out-dir>` | setzt `@APP_URL@` ein und schreibt das Bootstrap-Verzeichnis; optional `USERS_FILE` (nur Entwicklung) und feste Secrets (`AI_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET`, `BACKEND_API_KEY_SECRET`, `PROVISION_KEY_SECRET`; alphanumerisch, Client-Secrets genau 64 Zeichen, API-Key-Secrets mindestens 64), sonst `generate` |
-| `provision.sh <base-url>` | trägt idempotent über die Admin-API `allowed_resources` und `default_aud` an den Clients ein, damit Access-Tokens die richtige Audience tragen: `fedifinance-app` und `fedifinance-ai` → `fedifinance-api`, `fedifinance-backend-ai` → `fedifinance-ai-gateway` |
+| `provision.sh <base-url>` | trägt idempotent über die Admin-API `allowed_resources` und `default_aud` an den Clients ein, damit Access-Tokens die richtige Audience tragen (`fedifinance-app` und `fedifinance-ai` → `fedifinance-api`, `fedifinance-backend-ai` → `fedifinance-ai-gateway`), und setzt die Passwort-Richtlinie (§6) |
 | `apply-branding.sh <base-url>` | setzt idempotent über die Admin-API Theme (M3-Farben hell/dunkel aus `branding/theme.json`), Logo und Favicon der Clients `fedifinance-app` und `rauthy` (Kontoseite, E-Mails), siehe 2b |
 | `apply-idp.sh <base-url> <provider.json>` | legt einen externen OIDC-Anbieter (SSO) idempotent an, siehe 5. |
 | `idp/generic-oidc.example.json` | Vorlage eines externen OIDC-Anbieters mit Regel Gruppe → Rolle |
@@ -269,21 +269,57 @@ ungeprüft, insbesondere Microsoft Entra ID: `groups` enthält Objekt-IDs statt 
 „Gruppen als Rollen“ bzw. App-Rollen im `roles`-Claim nutzen) und bei vielen Gruppen fehlt der Claim ganz
 (Gruppen-Overage, `_claim_names`); Google liefert ohne Workspace-Erweiterung keine Gruppen.
 
-## 6. MFA, Passwörter, Sitzungen
+## 6. MFA, Passwörter, Sitzungen (Rauthy, E22-10)
 
-Im Realm-Template gesetzt (jeweils im Betrieb anzupassen):
+Alle Werte stehen als Code in `deploy/rauthy/` (`config.toml`, `bootstrap/clients.json`, `provision.sh`). Abbildung der
+bisherigen Keycloak-Vorgaben (E02-07):
 
-- **MFA:** TOTP ist Standard-Pflichtaktion für neue Benutzer (`CONFIGURE_TOTP`), WebAuthn-Registrierung ist aktiviert
-  (Passkeys/Sicherheitsschlüssel als zweiter Faktor). Bei externen IdPs gilt deren MFA – **aber** die
-  Standard-Pflichtaktion `CONFIGURE_TOTP` trifft auch Benutzer, die beim ersten Login über einen IdP angelegt werden (im Praxistest
-  festgestellt). Erzwingt der IdP bereits MFA, rendert man den Realm mit `DEFAULT_TOTP=false`; sonst richten diese Benutzer
-  zusätzlich TOTP ein (konservativer Standard).
-- **Passwörter:** mindestens 12 Zeichen, nicht der Benutzername, Historie von 5.
-- **Brute-Force-Schutz:** temporäre Sperre nach 5 Fehlversuchen (wachsende Wartezeit bis 15 Minuten), keine
-  dauerhafte Sperre (verhindert gezielte Aussperrung).
-- **Sitzungen:** Leerlauf 30 Minuten, maximal 10 Stunden; Selbstregistrierung und Ändern des Benutzernamens sind aus;
-  `sslRequired=external` (TLS außerhalb von localhost).
-- E-Mail-Verifizierung und „Passwort vergessen“ brauchen ein konfiguriertes SMTP des Realms (Betreiber).
+| Vorgabe (bisher Keycloak) | Rauthy | Wo | Bewertung |
+| --- | --- | --- | --- |
+| MFA: TOTP-Pflicht für neue Benutzer, WebAuthn möglich | `force_mfa: true` am Client `fedifinance-app`: jeder Benutzer braucht einen **Passkey** (WebAuthn/FIDO2). Dev-Stack: `FORCE_MFA=false` (E2E-Tests ohne Passkey). Admin-Oberfläche: `admin_force_mfa = true` | `clients.json`, `render-bootstrap.sh`, `config.toml [mfa]` | Abweichung: Rauthy kennt kein TOTP per Authenticator-App, nur Passkeys (stärker, phishing-resistent) und E-Mail-OTP; E-Mail-OTP bleibt aus (`[otp] enable = false`). Wer keinen Passkey nutzen kann, braucht einen Sicherheitsschlüssel oder ein Gerät mit Plattform-Passkey |
+| Passwort ≥ 12 Zeichen, nicht der Benutzername, Historie 5 | Passwort-Richtlinie: min. 12, max. 128 Zeichen, nicht eines der letzten 5, keine Zeichenklassen-Pflicht, kein Ablauf (NIST SP 800-63B) | `provision.sh` (Admin-API `PUT /password_policy`, Richtlinie liegt in der DB) | gleichwertig; „nicht der Benutzername“ entfällt, weil Rauthy keine Benutzernamen kennt |
+| Brute-Force: temporäre Sperre nach 5 Fehlversuchen bis 15 min, keine dauerhafte Sperre | Je Quell-IP: jede fehlgeschlagene Anmeldung antwortet verzögert (wachsend), Sperre der IP nach 7 Fehlversuchen 1 min, 10 → 10 min, 15 → 15 min, 20 → 1 h, ab 25 → 1 Tag; Erkennung von Credential Stuffing (15 verschiedene Kombinationen in 3 h → 24 h); kein Konto wird gesperrt | Rauthy-Standard | gleichwertig, keine dauerhafte Aussperrung eines Kontos. Abweichung: Sperre wirkt je IP, hinter einem gemeinsamen NAT trifft sie alle Benutzer dieser IP (bis 1 Tag). Voraussetzung ist die echte Client-IP: `proxy_mode` + Branding-Proxy (`X-Real-IP`), der Ingress muss `X-Real-IP` setzen (§2b) |
+| Sitzung: Leerlauf 30 min, max. 10 h | `session_timeout = '30m'`, `session_lifetime = '10h'` | `config.toml [lifetimes]` | gleichwertig |
+| Access-Token 5 min, Refresh-Rotation | `access_token_lifetime: 300` je Client; Refresh-Tokens rotieren bei jeder Verwendung (altes nur 5 s Gnadenfrist), leben 30 min über ihr Access-Token hinaus (`refresh_token_lifetime = '30m'`) | `clients.json`, `config.toml` | gleichwertig. Rauthy begrenzt eine Refresh-Kette nicht auf die Sitzungsdauer; die App beendet die Sitzung deshalb selbst, wenn `auth_time` des ID-Tokens älter als 10 h ist (`MAX_SESSION_SECONDS`, `frontend/src/auth/AuthProvider.tsx`) |
+| Selbstregistrierung aus, Benutzername nicht änderbar | `[user_registration] enable = false`; E-Mail-Änderung über die Kontoseite nur mit Bestätigung an die neue Adresse | `config.toml` | gleichwertig |
+| `sslRequired=external` | TLS am Ingress; `proxy_mode = true` (Rauthy veröffentlicht `https`-URLs), `trusted_proxies = ['127.0.0.1/32']` (Branding-Proxy), Cookies `__Host-…; Secure; HttpOnly; SameSite=Lax`, HSTS-Header von Rauthy | `config.toml [server]` | gleichwertig; Dev-Stack ohne TLS (`PROXY_MODE=false`) |
+| (neu) Datenminimierung | Kontoseite fragt nur Name und E-Mail; Geburtsdatum, Adresse und Telefon sind ausgeblendet | `config.toml [user_values]` | DSGVO |
+
+**Schlüssel:**
+
+- `ENC_KEYS`/`ENC_KEY_ACTIVE` verschlüsseln Client-Secrets, JWKs und Cookies in Rauthy. Je Mandant beim Provisioning
+  erzeugen (`echo "$(openssl rand -hex 4)/$(openssl rand -base64 32)"`, Teil vor dem `/` ist die ID) und nur im Secret
+  des Namespace ablegen. Rotation: neuen Schlüssel **zusätzlich** in `ENC_KEYS` (zeilengetrennt), `ENC_KEY_ACTIVE` auf
+  seine ID, Neustart; Rauthy verschlüsselt Altdaten nach und nach neu, sofort per `POST /auth/v1/encryption/migrate`
+  (Admin-Oberfläche „Config → Encryption Keys“ oder API-Key mit `Secrets:update`). Alte Schlüssel erst nach Ablauf der
+  Cookies (10 h) entfernen, sonst nie ohne Anlass.
+- Signaturschlüssel (JWKs) rotiert Rauthy selbst am 1. jedes Monats (`jwk_autorotate_cron`) bzw. per
+  `POST /auth/v1/oidc/rotate_jwk`; der alte Schlüssel bleibt im JWKS, bis seine Tokens abgelaufen sind. Das Backend
+  lädt die JWKS bei einer unbekannten `kid` sofort nach (höchstens alle `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS`, sonst
+  alle `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` = 1 h, §3); eine Rotation braucht daher keinen Eingriff.
+
+**Argon2id** (`[hashing]`): 64 MiB, 4 Durchläufe, 2 Lanes, höchstens 2 parallele Hashes – über der OWASP-Empfehlung
+(19 MiB/2 Durchläufe bzw. 46 MiB/1 Durchlauf) und über Rauthys Untergrenze (32 MiB, p ≥ 2). Gemessen auf 2 vCPU
+(Dev-Container, argon2-cffi): ca. 0,07 s für 64 MiB/t=3, ca. 0,1 s für t=4; Rauthy-Standard (128 MiB, t=4, p=8) ca. 0,2 s.
+Spitzenbedarf 2 × 64 MiB zusätzlich zu ca. 45 MiB Ruhe-RAM → Speicherlimit des Pods 256 MiB (E22-11). Im Cluster mit
+`POST /auth/v1/password_hash_times` auf der Zielhardware nachmessen.
+
+**Login-Ereignisse:** Rauthy schreibt Anmeldungen, Fehlversuche (`Invalid logins Counter`), IP-Sperren, neue Orte,
+Passwort-Resets und neue Passkeys als `EVENT …` ins Log des Pods (Sammlung über E17) und in seine Datenbank (60 Tage,
+`[events] cleanup_threshold`). Keine Aufrufe nach außen (`disable_app_version_check`, keine Sponsoring-Mail).
+Übernahme ins FediFinance-Audit-Log: offen (§10).
+
+**Stichproben im Dev-Stack (10.12.2026, Rauthy 0.38.2):**
+
+- Passwort-Richtlinie: Die Einladungsseite zeigt „min. 12 … nicht eines der letzten 5“; ein 9-stelliges Passwort wird
+  nicht gespeichert, ein 24-stelliges schon.
+- Fehlversuche: Antwortzeiten 2,4 s, 2,3 s, 9,5 s, 10,4 s, 17,4 s, 20,1 s; der 7. Versuch → `429`, IP 1 min gesperrt
+  (auch das richtige Passwort wird abgewiesen); nach Ablauf meldet sich derselbe Benutzer normal an.
+- Leerlauf (mit `SESSION_TIMEOUT=1m`): nach 20 s stille Anmeldung über die Sitzung, nach 75 s Leerlauf wieder Anmeldeformular.
+- JWK-Rotation per API: JWKS enthält alten und neuen Schlüssel, das laufende Backend akzeptiert die neuen Tokens.
+
+**Rechtlich/organisatorisch:** Befristete Prüferzugänge siehe §4; Zugriff von Betriebsprüfern (§ 147 Abs. 6 AO) und die
+MFA-Pflicht für Steuerberatung und Prüfer sind mit der Steuerberatung abzustimmen (§10).
 
 ## 7. Service-zu-Service
 
@@ -361,8 +397,11 @@ rauthy`), hängt der Proxy am alten Namespace; dann `docker compose up -d --forc
 - Der AI-Gateway (E14) und der PDFCraft-Client (E07) nutzen `AppState.outbound`; ihre Aufrufe entstehen mit den Epics.
 - Test gegen einen echten Drittanbieter (Google, Microsoft Entra ID, …) – bisher nur gegen einen zweiten Rauthy (5.); es gibt
   noch kein Testkonto.
-- Ressourcenbezogene Rechte und Audit-Log-Einträge für Anmeldungen (Keycloak-Events → Backend) folgen mit den Fach-Epics.
+- Ressourcenbezogene Rechte folgen mit den Fach-Epics. Login-Ereignisse von Rauthy (§6) ins FediFinance-Audit-Log
+  übernehmen? Möglich über Rauthys Event-Stream (`/auth/v1/events/stream`, API-Key `Events:read`) oder die Log-Sammlung
+  (E17); zu entscheiden mit E17.
 - Mandantenlogo (`/api/v1/tenant/logo`, E04-13) auf der Anmeldeseite: technisch als Client-Logo über die Admin-API
   (`PUT /auth/v1/clients/fedifinance-app/logo`) möglich; offen ist, ob es das Produktlogo ersetzt oder ergänzt und wer es bei einer Änderung neu überträgt.
 - Rechtliche/organisatorische Prüfung: Zugriff von Betriebsprüfern (§ 147 Abs. 6 AO, Datenzugriff) durch Steuerberatung
-  bestätigen lassen.
+  bestätigen lassen; ebenso, ob Prüfer und Steuerberatung einen Passkey brauchen (MFA-Pflicht, §6) oder befristete
+  Zugänge davon ausgenommen werden dürfen.

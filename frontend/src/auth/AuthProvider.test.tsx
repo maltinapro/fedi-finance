@@ -3,7 +3,7 @@ import type { User, UserManager } from 'oidc-client-ts'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../i18n/I18nProvider.tsx'
-import { AuthProvider, useAuth } from './AuthProvider.tsx'
+import { AuthProvider, MAX_SESSION_SECONDS, sessionTooOld, useAuth } from './AuthProvider.tsx'
 import { RequireAuth } from './RequireAuth.tsx'
 
 afterEach(cleanup)
@@ -24,6 +24,7 @@ function fakeManager(user: User | null) {
       removeSilentRenewError: () => undefined,
     },
     getUser: vi.fn(async () => user),
+    removeUser: vi.fn(async () => undefined),
     signinRedirect: vi.fn(async () => undefined),
     signoutRedirect: vi.fn(async () => {
       unloaded.forEach((callback) => callback())
@@ -73,5 +74,21 @@ describe('AuthProvider', () => {
     const button = await screen.findByRole('button', { name: 'out' })
     await act(async () => button.click())
     await screen.findByText('Sign-in failed')
+  })
+
+  it('ends a session whose sign-in is older than the maximum session', async () => {
+    const signedIn = Date.now() / 1000 - MAX_SESSION_SECONDS - 60
+    const manager = fakeManager({ ...USER, profile: { auth_time: signedIn } } as unknown as User)
+    setup(manager)
+    await waitFor(() => expect(manager.signinRedirect).toHaveBeenCalledTimes(1))
+    expect(manager.removeUser).toHaveBeenCalled()
+  })
+
+  it('keeps younger sessions and users without auth_time', () => {
+    const now = 1_800_000_000
+    const user = (authTime?: number) => ({ profile: { auth_time: authTime } }) as unknown as User
+    expect(sessionTooOld(user(now - MAX_SESSION_SECONDS + 60), now)).toBe(false)
+    expect(sessionTooOld(user(undefined), now)).toBe(false)
+    expect(sessionTooOld(user(now - MAX_SESSION_SECONDS - 1), now)).toBe(true)
   })
 })

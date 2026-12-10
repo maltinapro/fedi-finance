@@ -103,7 +103,8 @@ fn api_keys_have_least_privilege() {
             ["Users:read", "Users:create", "Users:update", "Roles:read"].map(String::from)
         )
     );
-    // Provisioning: audience and branding of the clients, external providers (SSO); never delete.
+    // Provisioning: audience and branding of the clients, external providers (SSO), password policy (Secrets:update,
+    // which cannot read any secret); never delete.
     assert_eq!(
         access("fedifinance-provision"),
         BTreeSet::from(
@@ -113,6 +114,7 @@ fn api_keys_have_least_privilege() {
                 "AuthProviders:read",
                 "AuthProviders:create",
                 "AuthProviders:update",
+                "Secrets:update",
             ]
             .map(String::from)
         )
