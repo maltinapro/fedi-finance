@@ -82,11 +82,11 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             "FEDIFINANCE_S3_ENDPOINT is not set: logo and signature uploads are disabled"
         );
     }
-    if let Some(client) = &auth.admin_client {
+    if let (Some(client), Some(admin_url)) = (&auth.admin_client, &auth.admin_url) {
         let tokens = TokenProvider::new(http.clone(), auth.token_url.clone(), client.clone());
         state = state.with_admin(Arc::new(KeycloakAdmin::new(
             http,
-            auth.admin_url.clone(),
+            admin_url.clone(),
             tokens,
         )));
     } else {

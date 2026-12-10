@@ -1,12 +1,23 @@
 # Identity, Login, SSO, Rollen & Rechte
 
+> **Umstieg (E22):** Entschieden ist **ein Rauthy je Mandanten-Namespace** statt eines zentralen Keycloak
+> ([decisions.md](decisions.md) Nr. 6, [E22](epics/E22-identity-rauthy.md)). Die Token-Prüfung (Abschnitt 3) ist bereits
+> IdP-neutral; Realm als Code, Benutzerverwaltung, Service-Auth, Login-Theme und Dev-Stack beschreiben bis zu den Sub-Issues
+> E22-04 bis E22-13 noch Keycloak.
+
 Umsetzung von Epic [E02](epics/E02-identity-rollen.md). Anmeldung über **Keycloak** (OIDC, Authorization Code Flow mit PKCE),
 das Backend prüft die Access-Tokens selbst (JWKS) und erzwingt ein Rollen-/Rechtemodell. Das Backend speichert keine
 Passwörter und kennt keine Sitzungen: Identität und Rollen kommen ausschließlich aus dem Token.
 
 ## 1. Topologie (Entscheidung)
 
-**Ein Keycloak im Cluster, ein Realm je Mandant** ([decisions.md](decisions.md), Nr. 6 geklärt).
+**Zielbild (E22): ein Rauthy je Mandanten-Namespace**, erreichbar unter `https://<mandant-domain>/auth/v1`, Daten in der
+Postgres-Datenbank `rauthy` des Mandanten (CNPG). Benutzer, Passwort-Hashes, MFA und IdP-Anbindungen liegen damit im
+Namespace des Mandanten und werden mit ihm gesichert, wiederhergestellt, exportiert und gelöscht. Der Mandant ist über den
+Issuer (`FEDIFINANCE_AUTH_ISSUER=https://<mandant-domain>/auth/v1`) an seinen IdP gebunden. Begründung, Vergleich und
+Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
+
+**Übergang (gilt bis E22-13): ein Keycloak im Cluster, ein Realm je Mandant.**
 
 - Der Mandant (Namespace, siehe [architecture.md](architecture.md)) ist über den **Issuer** an seinen Realm gebunden:
   `FEDIFINANCE_AUTH_ISSUER=https://<keycloak>/realms/<mandant>`. Ein Token eines anderen Realms hat einen anderen
@@ -64,10 +75,17 @@ das Theme mit (E12).
 ## 3. Token-Prüfung im Backend
 
 `Authorization: Bearer <access-token>` an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser
-Reihenfolge: Größe, Aufbau (JWS compact), Algorithmus-Allowlist (**RS256, ES256**; `none`, HS*, `crit` abgelehnt),
-`kid`, Signatur gegen die JWKS des Issuers, `iss` (exakt der konfigurierte Issuer), `aud` (enthält
+Reihenfolge: Größe, Aufbau (JWS compact), Algorithmus-Allowlist (**RS256, ES256, EdDSA**; `none`, HS*, `crit` abgelehnt),
+`kid`, Signatur gegen die JWKS des Issuers, `iss` (der konfigurierte Issuer, ein abschließendes `/` wird ignoriert, weil Rauthy es veröffentlicht), `aud` (enthält
 `FEDIFINANCE_AUTH_AUDIENCE`, Standard `fedifinance-api`), `exp`/`nbf` (mit kleiner Toleranz), `typ` (nur `Bearer`, also
-keine ID-/Refresh-Tokens), `access_expires_at` und `sub`. Die Signatur prüft `ring` (kein zusätzlicher Krypto-Stack).
+keine ID-/Refresh-Tokens), `access_expires_at` und `sub`. Die Signatur prüft `ring` (kein zusätzlicher Krypto-Stack). Das Backend kennt keinen Anbieter im Code: es nutzt
+nur OIDC-Standards.
+
+- **Schlüssel über Discovery:** ohne `FEDIFINANCE_AUTH_JWKS_URL` liest das Backend `jwks_uri` aus
+  `<FEDIFINANCE_AUTH_SERVICE_URL>/.well-known/openid-configuration`. Zeigt `jwks_uri` auf den öffentlichen Issuer und ist
+  die Service-URL clusterintern, wird der Präfix auf die Service-URL umgeschrieben. Schlüsseltypen: RSA (RS256), EC P-256
+  (ES256), Ed25519 (EdDSA; Standard bei Rauthy); andere Schlüssel im JWKS werden übersprungen.
+- **Dienst-Tokens (Client Credentials)** haben bei Rauthy kein `sub`; dann dient der Client (`azp`) als Subjekt.
 
 - **JWKS-Cache:** Schlüssel werden beim ersten Zugriff geladen und für `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` gehalten.
   Unbekannte `kid` (Schlüsselrotation) lösen höchstens einen Abruf je `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS` aus, damit
@@ -77,7 +95,7 @@ keine ID-/Refresh-Tokens), `access_expires_at` und `sub`. Die Signatur prüft `r
   befristeter Zugang melden „expired“. 403 nennt die fehlende Berechtigung. 503, wenn die Authentifizierung nicht
   verfügbar ist.
 - **Claims → Benutzerkontext (`Identity`):** `sub`, `preferred_username`, `name`, `email`, Rollen aus
-  `realm_access.roles`. Unbekannte Rollen (z. B. `offline_access`) werden ignoriert, Benutzer ohne bekannte Rolle sind
+  `roles` (Rauthy) und `realm_access.roles` (Keycloak, Übergang; die Vereinigung zählt). Unbekannte Rollen (z. B. `offline_access`) werden ignoriert, Benutzer ohne bekannte Rolle sind
   gültig, haben aber keine Rechte.
 - `GET /api/v1/me` liefert Identität, Rollen und Berechtigungen des Tokens (Grundlage für das Frontend).
 - `serve` startet nur mit `FEDIFINANCE_AUTH_ISSUER` (Konfiguration siehe [backend.md](backend.md#konfiguration)).

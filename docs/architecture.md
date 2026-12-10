@@ -15,7 +15,7 @@
             ┌───────────────────────▼──────────────────────────────────────────────────────┐
             │ Kunde B (Namespace tenant-b, Domain b.example) – identischer Aufbau           │
             └──────────────────────────────────────────────────────────────────────────────┘
- Cluster-weit: Keycloak (Realm je Mandant), Velero, Ingress, cert-manager, Monitoring, (GPU-)LLM-Serving,
+ Cluster-weit: Velero, Ingress, cert-manager, Monitoring, (GPU-)LLM-Serving,
                PDFCraft + Valkey (geteilt, Vorschlag; alternativ je Mandant, siehe pdfcraft.md),
                optional Peppol-Gateway (peppol.md)
 ```
@@ -29,7 +29,7 @@
 | Datenbank | PostgreSQL (Betrieb via CloudNativePG) | Stammdaten, Buchungen, Audit-Log, Vektorindex (pgvector) |
 | Dokumentenspeicher | S3-API (provider-neutral; im Zielcluster und in Dev SeaweedFS): Bucket `data` für aktuelle Daten, Bucket `archive` mit Object Lock, hash-adressiert; nie in der DB | Uploads, Vorschauen; unveränderliche PDFs, Anhänge, Archiv |
 | PDF | [PDFCraft](pdfcraft.md) (Rust, REST `/v1`, zustandslos; Valkey nur für Token/Rate-Limit) | Rendert alle PDFs (6 Belegarten, 3 Designs, PDF/A-3b mit ZUGFeRD/XRechnung); speichert nichts – Ablage macht FediFinance |
-| Identity | Keycloak | Login, SSO (OIDC/SAML, externe IdPs), Rollen |
+| Identity | Rauthy (je Mandanten-Namespace; bis E22-13 noch Keycloak, Realm je Mandant) | Login, SSO (OIDC, externe IdPs), Rollen |
 | Föderation | ActivityPub im Backend | Austausch mit anderen FediFinance-Servern |
 | Peppol-Gateway (optional, Phase 2) | Access-Point-Anbindung (Provider-API oder phase4/Oxalis), geteilt, ohne Belegspeicherung ([peppol.md](peppol.md)) | Brücke zu Partnern ohne FediFinance; Backend wählt den Kanal über `DocumentTransport` |
 | ELSTER-Dienst (optional, Phase 2) | Rust, lädt ERiC (nicht quelloffen, Ausnahme) zur Laufzeit; je Mandant ([elster.md](elster.md)) | Steuermeldungen prüfen und an ELSTER übermitteln (UStVA, Jahreserklärungen, E-Bilanz) |
@@ -47,7 +47,7 @@ Material-Design-3-Fundament und den Papier-Editor von PDFCraft. Details: [pdfcra
 
 - **Eine Instanz je Kunde**: eigener Kubernetes-Namespace `tenant-<id>`, eigener Helm-Release, eigene DB, eigene S3-Buckets (Zugangsdaten per Secret), eigenes KI-Silo.
 - Provisionierung automatisch per Helm-Release (+ kleines Provisioning-Tool/Operator), Offboarding löscht Namespace und Daten.
-- Teure/gemeinsame Ressourcen (GPU-Basismodell, Keycloak) werden cluster-weit geteilt, die **Daten** bleiben strikt je Mandant.
+- Teure/gemeinsame Ressourcen (GPU-Basismodell) werden cluster-weit geteilt, die **Daten** bleiben strikt je Mandant.
   Details zur KI: [ai.md](ai.md).
 - NetworkPolicies verbieten Namespace-übergreifenden Verkehr; nur Ingress und gezielte Egress-Regeln (Föderation, Bank).
 
@@ -67,7 +67,7 @@ backend/        Cargo workspace (crates/: api, domain, infra, common; später fe
 frontend/       TypeScript-Frontend (src/design/ = aus PDFCraft übernommenes Design-System, siehe UPSTREAM.md)
 ai/             AI-Gateway, Evaluierung, Trainingspipeline
 deploy/helm/    Helm-Charts (fedifinance, Cluster-Basis)
-deploy/keycloak/ Keycloak-Realm als Code (Vorlage, Render-Skript, IdP-Beispiel), siehe identity.md
+deploy/keycloak/ Keycloak-Realm als Code (Vorlage, Render-Skript, IdP-Beispiel; wird in E22 durch `deploy/rauthy/` ersetzt), siehe identity.md
 deploy/dev/     Dev-Umgebung (docker compose: Postgres, Keycloak, S3, Valkey, PDFCraft)
 docs/           Dokumentation und Epics
 assets/         Logo etc.

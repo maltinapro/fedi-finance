@@ -2,6 +2,10 @@
 
 **Phase:** 0 · **Abhängig von:** E01 · **Status:** fertig (Test gegen einen echten Drittanbieter steht aus, siehe E02-06)
 
+> **Hinweis (09.12.2026):** Die Keycloak-spezifischen Teile dieses Epics werden durch [E22](E22-identity-rauthy.md)
+> ersetzt (Rauthy je Mandanten-Namespace statt zentralem Keycloak). Die Token-Prüfung im Backend ist seit E22-03
+> IdP-neutral; Rollenmodell, Benutzerverwaltung und Matrix bleiben fachlich gültig. Dieser Text bleibt als Historie.
+
 ## Ziel
 Sichere Anmeldung über Keycloak (OIDC) mit SSO-Anbindung verschiedener Anbieter sowie ein Rollen-/Rechtemodell für Buchhaltungsprozesse.
 
