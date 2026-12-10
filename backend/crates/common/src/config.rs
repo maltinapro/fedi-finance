@@ -110,19 +110,28 @@ pub struct AuthConfig {
     pub jwks_min_refresh: Duration,
     /// Tolerated clock difference when checking `exp` and `nbf`.
     pub leeway: Duration,
-    /// Token endpoint for service-to-service tokens (client credentials, E02-09); derived from `service_url`.
-    /// Keycloak realm URLs get `/protocol/openid-connect/token`, anything else Rauthy's `/oidc/token`
-    /// (to be replaced by discovery in E22-06).
-    pub token_url: String,
-    /// Admin REST API of the tenant's Keycloak realm (`<keycloak>/admin/realms/<tenant>`, E02-08); derived from
-    /// `service_url`. `None` for other providers: user management over Rauthy's admin API follows with E22-05.
-    pub admin_url: Option<String>,
-    /// Service account of the backend with the realm-management roles needed for user management (E02-08).
-    /// `None` disables the user management endpoints (they answer 503).
-    pub admin_client: Option<ClientCredentials>,
+    /// Base URL of Rauthy's admin API (`<service_url>`, i.e. `…/auth/v1`; E22-05).
+    pub admin_url: String,
+    /// API key of the backend with the minimal rights for user management (E22-05). `None` disables the user
+    /// management endpoints (they answer 503).
+    pub admin_api_key: Option<AdminApiKey>,
+    /// Roles of service accounts: Rauthy's client credentials tokens carry neither `sub` nor `roles`, so a token
+    /// without `sub` gets the roles configured for its client (`azp`), see E22-06. Role names are checked by the
+    /// token verifier.
+    pub client_roles: Vec<(String, Vec<String>)>,
 }
 
-/// Credentials of a confidential Keycloak client (client credentials grant).
+/// API key of Rauthy's admin API (`Authorization: API-Key <name>$<secret>`).
+#[derive(Debug, Clone)]
+pub struct AdminApiKey {
+    pub name: String,
+    pub secret: Secret,
+}
+
+/// Roles for the client `fedifinance-ai` unless configured otherwise (`AUTH_CLIENT_ROLES`).
+const DEFAULT_CLIENT_ROLES: &str = "fedifinance-ai=ai-service";
+
+/// Credentials of a confidential client of the identity provider (client credentials grant).
 #[derive(Debug, Clone)]
 pub struct ClientCredentials {
     pub client_id: String,
@@ -132,7 +141,7 @@ pub struct ClientCredentials {
 /// Outbound calls of the backend to other services (E02-09).
 #[derive(Debug, Clone, Default)]
 pub struct OutboundConfig {
-    /// AI gateway of the tenant; the backend authenticates with a Keycloak client-credentials token.
+    /// AI gateway of the tenant; the backend authenticates with a client-credentials token.
     pub ai_gateway: Option<AiGatewayConfig>,
     /// PDFCraft instance and its per-tenant token.
     pub pdfcraft: Option<PdfCraftConfig>,
@@ -150,7 +159,7 @@ pub struct AiGatewayConfig {
 #[derive(Debug, Clone)]
 pub struct PdfCraftConfig {
     pub url: String,
-    /// PDFCraft API token (not a Keycloak token), sent as a bearer token.
+    /// PDFCraft API token (not a token of the identity provider), sent as a ******
     pub token: Secret,
 }
 
@@ -295,6 +304,13 @@ impl Loader<'_> {
             .filter(|value| !value.is_empty())
     }
 
+    /// Like [`Self::string`], but an empty value is kept (it means "none" where a default exists).
+    fn string_allow_empty(&mut self, name: &str) -> Option<String> {
+        self.source
+            .var(&format!("{ENV_PREFIX}{name}"))
+            .map(|value| value.trim().to_owned())
+    }
+
     /// Reads `NAME` or, alternatively, the file named by `NAME_FILE`; both set is an error.
     fn secret(&mut self, name: &str) -> Option<Secret> {
         let direct = self.string(name);
@@ -387,23 +403,17 @@ impl Loader<'_> {
                 "{ENV_PREFIX}AUTH_SERVICE_URL must be an http:// or https:// URL"
             ));
         }
-        let admin_url = admin_api_url(&service_url);
-        if admin_url.is_none() && admin_api_url(&issuer).is_some() {
+        let admin_url = self.string("AUTH_ADMIN_URL").map_or_else(
+            || service_url.clone(),
+            |url| url.trim_end_matches('/').to_owned(),
+        );
+        if !(admin_url.starts_with("https://") || admin_url.starts_with("http://")) {
             self.error(format!(
-                "{ENV_PREFIX}AUTH_SERVICE_URL (or the issuer) must end in /realms/<realm>"
+                "{ENV_PREFIX}AUTH_ADMIN_URL must be an http:// or https:// URL"
             ));
         }
-        let token_url = if admin_url.is_some() {
-            format!("{service_url}/protocol/openid-connect/token")
-        } else {
-            format!("{service_url}/oidc/token")
-        };
-        let admin_client = self.client("AUTH_ADMIN_CLIENT");
-        if admin_client.is_some() && admin_url.is_none() {
-            self.error(format!(
-                "{ENV_PREFIX}AUTH_ADMIN_CLIENT_ID: user management needs a Keycloak realm URL (…/realms/<realm>) as AUTH_SERVICE_URL or issuer until the Rauthy admin API is supported (E22-05)"
-            ));
-        }
+        let admin_api_key = self.admin_api_key();
+        let client_roles = self.client_roles();
         Some(AuthConfig {
             issuer,
             audience,
@@ -412,10 +422,57 @@ impl Loader<'_> {
             jwks_cache: Duration::from_secs(jwks_cache_secs),
             jwks_min_refresh: Duration::from_secs(jwks_min_refresh_secs),
             leeway: Duration::from_secs(leeway_secs),
-            token_url,
             admin_url,
-            admin_client,
+            admin_api_key,
+            client_roles,
         })
+    }
+
+    /// `AUTH_ADMIN_API_KEY` (or `_FILE`) as `<name>$<secret>`.
+    fn admin_api_key(&mut self) -> Option<AdminApiKey> {
+        let value = self.secret("AUTH_ADMIN_API_KEY")?;
+        match value.expose().split_once('$') {
+            Some((name, secret)) if !name.is_empty() && !secret.is_empty() => Some(AdminApiKey {
+                name: name.to_owned(),
+                secret: Secret::new(secret.to_owned()),
+            }),
+            _ => {
+                self.error(format!(
+                    "{ENV_PREFIX}AUTH_ADMIN_API_KEY must have the form <name>$<secret>"
+                ));
+                None
+            }
+        }
+    }
+
+    /// `AUTH_CLIENT_ROLES` as `client=role[+role],…`; an empty value means no service roles.
+    fn client_roles(&mut self) -> Vec<(String, Vec<String>)> {
+        let raw = self
+            .string_allow_empty("AUTH_CLIENT_ROLES")
+            .unwrap_or_else(|| DEFAULT_CLIENT_ROLES.to_owned());
+        let mut out = Vec::new();
+        for entry in raw.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+            match entry.split_once('=') {
+                Some((client, roles)) if !client.trim().is_empty() => {
+                    let roles: Vec<String> = roles
+                        .split('+')
+                        .map(|role| role.trim().to_owned())
+                        .filter(|role| !role.is_empty())
+                        .collect();
+                    if roles.is_empty() {
+                        self.error(format!(
+                            "{ENV_PREFIX}AUTH_CLIENT_ROLES: `{entry}` names no role"
+                        ));
+                    } else {
+                        out.push((client.trim().to_owned(), roles));
+                    }
+                }
+                _ => self.error(format!(
+                    "{ENV_PREFIX}AUTH_CLIENT_ROLES: expected client=role[+role], got `{entry}`"
+                )),
+            }
+        }
+        out
     }
 
     /// `<prefix>_ID` and `<prefix>_SECRET` (or `_SECRET_FILE`); both or neither.
@@ -553,12 +610,6 @@ impl Loader<'_> {
         }
         origins
     }
-}
-
-/// `https://<keycloak>/realms/<realm>` → `https://<keycloak>/admin/realms/<realm>`; `None` if it is no realm URL.
-fn admin_api_url(realm_url: &str) -> Option<String> {
-    let (root, realm) = realm_url.rsplit_once("/realms/")?;
-    (!realm.is_empty() && !realm.contains('/')).then(|| format!("{root}/admin/realms/{realm}"))
 }
 
 fn is_valid_bucket_name(name: &str) -> bool {
@@ -733,12 +784,12 @@ mod tests {
     fn auth_defaults_derive_from_the_issuer() {
         let source = TestSource::default()
             .with("DATABASE_URL", URL)
-            .with("AUTH_ISSUER", "https://id.example.com/realms/acme/");
+            .with("AUTH_ISSUER", "https://id.example.com/auth/v1/");
         let auth = Config::load(&source).unwrap().auth.unwrap();
-        assert_eq!(auth.issuer, "https://id.example.com/realms/acme");
+        assert_eq!(auth.issuer, "https://id.example.com/auth/v1");
         assert_eq!(auth.audience, "fedifinance-api");
         assert_eq!(auth.jwks_url, None, "keys are found through discovery");
-        assert_eq!(auth.service_url, "https://id.example.com/realms/acme");
+        assert_eq!(auth.service_url, "https://id.example.com/auth/v1");
         assert_eq!(auth.jwks_cache, Duration::from_secs(3600));
         assert_eq!(auth.jwks_min_refresh, Duration::from_secs(30));
         assert_eq!(auth.leeway, Duration::from_secs(30));
@@ -747,7 +798,7 @@ mod tests {
     #[test]
     fn auth_issuer_must_use_tls_except_on_localhost() {
         for (issuer, valid) in [
-            ("https://id.example.com/realms/a", true),
+            ("https://id.example.com/auth/v1", true),
             ("http://localhost:8081/realms/dev", true),
             ("http://127.0.0.1:8081/realms/dev", true),
             ("http://[::1]:8081/realms/dev", true),
@@ -767,7 +818,7 @@ mod tests {
     fn invalid_auth_settings_are_reported() {
         let source = TestSource::default()
             .with("DATABASE_URL", URL)
-            .with("AUTH_ISSUER", "https://id.example.com/realms/a")
+            .with("AUTH_ISSUER", "https://id.example.com/auth/v1")
             .with("AUTH_JWKS_URL", "ftp://keys")
             .with("AUTH_JWKS_CACHE_SECS", "0")
             .with("AUTH_LEEWAY_SECS", "3600");
@@ -776,90 +827,111 @@ mod tests {
     }
 
     #[test]
-    fn service_urls_derive_from_the_issuer_and_can_be_overridden() {
-        let source = TestSource::default()
-            .with("DATABASE_URL", URL)
-            .with("AUTH_ISSUER", "https://id.example.com/realms/acme");
-        let auth = Config::load(&source).unwrap().auth.unwrap();
-        assert_eq!(
-            auth.token_url,
-            "https://id.example.com/realms/acme/protocol/openid-connect/token"
-        );
-        assert_eq!(
-            auth.admin_url.as_deref(),
-            Some("https://id.example.com/admin/realms/acme")
-        );
-        assert!(auth.admin_client.is_none());
-
-        let source = source.with("AUTH_SERVICE_URL", "http://keycloak:8080/realms/acme/");
-        let auth = Config::load(&source).unwrap().auth.unwrap();
-        assert_eq!(
-            auth.token_url,
-            "http://keycloak:8080/realms/acme/protocol/openid-connect/token"
-        );
-        assert_eq!(
-            auth.admin_url.as_deref(),
-            Some("http://keycloak:8080/admin/realms/acme")
-        );
-    }
-
-    #[test]
-    fn rauthy_issuers_need_no_realm_url() {
+    fn service_url_and_admin_url_default_to_the_issuer_and_can_be_overridden() {
         let source = TestSource::default()
             .with("DATABASE_URL", URL)
             .with("AUTH_ISSUER", "https://acme.example.com/auth/v1/");
         let auth = Config::load(&source).unwrap().auth.unwrap();
         assert_eq!(auth.issuer, "https://acme.example.com/auth/v1");
         assert_eq!(auth.jwks_url, None);
-        assert_eq!(
-            auth.token_url,
-            "https://acme.example.com/auth/v1/oidc/token"
-        );
-        assert_eq!(auth.admin_url, None);
+        assert_eq!(auth.service_url, "https://acme.example.com/auth/v1");
+        assert_eq!(auth.admin_url, "https://acme.example.com/auth/v1");
 
-        let source = source.with("AUTH_SERVICE_URL", "http://rauthy:8080/auth/v1");
+        let source = source.with("AUTH_SERVICE_URL", "http://rauthy:8080/auth/v1/");
         let auth = Config::load(&source).unwrap().auth.unwrap();
         assert_eq!(auth.service_url, "http://rauthy:8080/auth/v1");
-        assert_eq!(auth.token_url, "http://rauthy:8080/auth/v1/oidc/token");
+        assert_eq!(auth.admin_url, "http://rauthy:8080/auth/v1");
 
-        let source = source
-            .with("AUTH_ADMIN_CLIENT_ID", "fedifinance-backend")
-            .with("AUTH_ADMIN_CLIENT_SECRET", "s3cret");
-        let err = Config::load(&source).unwrap_err();
-        assert!(err.to_string().contains("E22-05"), "{err}");
-    }
+        let source = source.with("AUTH_ADMIN_URL", "http://admin:8080/auth/v1");
+        let auth = Config::load(&source).unwrap().auth.unwrap();
+        assert_eq!(auth.admin_url, "http://admin:8080/auth/v1");
 
-    #[test]
-    fn service_url_must_name_a_realm() {
-        let source = TestSource::default()
-            .with("DATABASE_URL", URL)
-            .with("AUTH_ISSUER", "https://id.example.com/realms/acme")
-            .with("AUTH_SERVICE_URL", "http://keycloak:8080");
-        let err = Config::load(&source).unwrap_err();
-        assert!(err.to_string().contains("/realms/<realm>"), "{err}");
+        let err = Config::load(&source.with("AUTH_ADMIN_URL", "ftp://x")).unwrap_err();
+        assert!(err.to_string().contains("AUTH_ADMIN_URL"), "{err}");
     }
 
     fn with_issuer() -> TestSource {
         TestSource::default()
             .with("DATABASE_URL", URL)
-            .with("AUTH_ISSUER", "https://id.example.com/realms/acme")
+            .with("AUTH_ISSUER", "https://id.example.com/auth/v1")
     }
 
     #[test]
-    fn admin_client_needs_id_and_secret_and_hides_the_secret() {
-        let err = Config::load(&with_issuer().with("AUTH_ADMIN_CLIENT_ID", "fedifinance-backend"))
-            .unwrap_err();
-        assert!(err.to_string().contains("must be set together"), "{err}");
+    fn admin_api_key_is_split_into_name_and_secret_and_hidden() {
+        assert!(
+            Config::load(&with_issuer())
+                .unwrap()
+                .auth
+                .unwrap()
+                .admin_api_key
+                .is_none()
+        );
+
+        let source = with_issuer().with("AUTH_ADMIN_API_KEY", "fedifinance-backend$s3cret");
+        let key = Config::load(&source)
+            .unwrap()
+            .auth
+            .unwrap()
+            .admin_api_key
+            .unwrap();
+        assert_eq!(key.name, "fedifinance-backend");
+        assert_eq!(key.secret.expose(), "s3cret");
+        assert!(!format!("{key:?}").contains("s3cret"));
 
         let source = with_issuer()
-            .with("AUTH_ADMIN_CLIENT_ID", "fedifinance-backend")
-            .with("AUTH_ADMIN_CLIENT_SECRET_FILE", "/run/secrets/admin")
-            .with_file("/run/secrets/admin", "s3cret\n");
+            .with("AUTH_ADMIN_API_KEY_FILE", "/run/secrets/key")
+            .with_file("/run/secrets/key", "name$secret\n");
+        let key = Config::load(&source)
+            .unwrap()
+            .auth
+            .unwrap()
+            .admin_api_key
+            .unwrap();
+        assert_eq!((key.name.as_str(), key.secret.expose()), ("name", "secret"));
+
+        for invalid in ["nosecret", "$secret", "name$"] {
+            let err = Config::load(&with_issuer().with("AUTH_ADMIN_API_KEY", invalid)).unwrap_err();
+            assert!(
+                err.to_string().contains("<name>$<secret>"),
+                "{invalid}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn client_roles_default_to_the_ai_service_account() {
+        let auth = Config::load(&with_issuer()).unwrap().auth.unwrap();
+        assert_eq!(
+            auth.client_roles,
+            vec![("fedifinance-ai".to_owned(), vec!["ai-service".to_owned()])]
+        );
+
+        let source = with_issuer().with("AUTH_CLIENT_ROLES", "a=reader+clerk, b=owner");
         let auth = Config::load(&source).unwrap().auth.unwrap();
-        let client = auth.admin_client.unwrap();
-        assert_eq!(client.client_id, "fedifinance-backend");
-        assert_eq!(client.client_secret.expose(), "s3cret");
-        assert!(!format!("{client:?}").contains("s3cret"));
+        assert_eq!(
+            auth.client_roles,
+            vec![
+                (
+                    "a".to_owned(),
+                    vec!["reader".to_owned(), "clerk".to_owned()]
+                ),
+                ("b".to_owned(), vec!["owner".to_owned()]),
+            ]
+        );
+
+        let auth = Config::load(&with_issuer().with("AUTH_CLIENT_ROLES", ""))
+            .unwrap()
+            .auth
+            .unwrap();
+        assert!(auth.client_roles.is_empty(), "an empty value means none");
+
+        for invalid in ["nope", "a=", "=reader"] {
+            let err = Config::load(&with_issuer().with("AUTH_CLIENT_ROLES", invalid)).unwrap_err();
+            assert!(
+                err.to_string().contains("AUTH_CLIENT_ROLES"),
+                "{invalid}: {err}"
+            );
+        }
     }
 
     #[test]
