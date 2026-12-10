@@ -46,9 +46,9 @@ fn config() -> AuthConfig {
         jwks_cache: Duration::from_secs(3600),
         jwks_min_refresh: Duration::from_secs(30),
         leeway: Duration::from_secs(30),
-        token_url: format!("{ISSUER}/protocol/openid-connect/token"),
-        admin_url: Some("https://id.example.com/admin/realms/acme".to_owned()),
-        admin_client: None,
+        admin_url: ISSUER.to_owned(),
+        admin_api_key: None,
+        client_roles: Vec::new(),
     }
 }
 
@@ -726,6 +726,55 @@ async fn service_tokens_without_a_subject_are_identified_by_the_client() {
     let nameless = idp.sign(&rauthy_claims(json!({"sub": null, "azp": null})));
     assert!(matches!(
         reject(&verifier, &nameless).await,
+        AuthError::Invalid(_)
+    ));
+}
+
+#[tokio::test]
+async fn client_credentials_tokens_get_the_configured_service_roles() {
+    let idp = EdIdp::new("ed1");
+    let mut cfg = config();
+    cfg.issuer = "https://acme.example.com/auth/v1/".to_owned();
+    cfg.client_roles = vec![
+        ("fedifinance-ai".to_owned(), vec!["ai-service".to_owned()]),
+        ("typo".to_owned(), vec!["no-such-role".to_owned()]),
+    ];
+    let verifier = Verifier::with_source(&cfg, Arc::new(FakeKeys::new(Ok(idp.jwks()))));
+    let token = idp.sign(&rauthy_claims(
+        json!({"sub": null, "azp": "fedifinance-ai", "roles": []}),
+    ));
+    let identity = verifier.verify_at(&token, NOW).await.unwrap();
+    assert_eq!(identity.subject, "fedifinance-ai");
+    assert_eq!(
+        identity.roles.iter().collect::<Vec<_>>(),
+        [&Role::AiService]
+    );
+
+    // Unknown clients and unknown role names grant nothing; users keep the roles of their token.
+    for azp in ["someone-else", "typo"] {
+        let token = idp.sign(&rauthy_claims(
+            json!({"sub": null, "azp": azp, "roles": []}),
+        ));
+        let identity = verifier.verify_at(&token, NOW).await.unwrap();
+        assert!(identity.roles.is_empty(), "{azp}");
+    }
+    let user = idp.sign(&rauthy_claims(json!({"azp": "fedifinance-ai"})));
+    let identity = verifier.verify_at(&user, NOW).await.unwrap();
+    assert_eq!(
+        identity.roles.iter().collect::<Vec<_>>(),
+        [&Role::Accountant]
+    );
+}
+
+#[tokio::test]
+async fn tokens_for_the_ai_gateway_are_not_accepted_by_the_api() {
+    let idp = EdIdp::new("ed1");
+    let verifier = rauthy_verifier(&idp);
+    let token = idp.sign(&rauthy_claims(
+        json!({"sub": null, "azp": "fedifinance-backend-ai", "aud": "fedifinance-ai-gateway"}),
+    ));
+    assert!(matches!(
+        reject(&verifier, &token).await,
         AuthError::Invalid(_)
     ));
 }
