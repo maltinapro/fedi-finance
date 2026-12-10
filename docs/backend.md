@@ -278,6 +278,9 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
   RS256-Vektor (abgelaufen, falscher Issuer/Audience, manipuliert, Algorithmus-Verwechslung, Schlüsselrotation,
   Schlüsselabruf fehlgeschlagen, …), Rollenmatrix über HTTP und JWKS-Abruf gegen einen lokalen Server;
   `tests/realm.rs` prüft das Keycloak-Realm-Template gegen die Domain-Rollen.
+- `tests/rauthy.rs` läuft gegen das echte Rauthy-Image (Testcontainers, Docker, `bash`, `jq`, `curl`): Service- und
+  Benutzer-Tokens gegen den `Verifier`, Benutzerverwaltung über `RauthyAdmin`; Details in
+  [identity.md](identity.md#91-integrationstest-und-updates-e22-12).
 - Unit-Tests (Domain, Konfiguration, Fehlerformat, Pagination) laufen ohne Docker-Zugriff; die HTTP-Tests nutzen den Router
   direkt (`tower::ServiceExt::oneshot`).
 - Stammdaten: `infra/tests/masterdata.rs` (Versionierung, `as_of`, unveränderte Daten, Unveränderlichkeits-Trigger, Suche/Filter/Paging, gleichzeitige Schreiber) und `api/tests/masterdata.rs` (Rollenmatrix, Normalisierung und Validierung, Suche, Archivierung, Historie, Audit ohne Personendaten, Mandantenname); `infra/tests/{vat_checks,notifications}.rs` und `api/tests/imports.rs` (CSV-/PDFCraft-Import mit Vorschau, Duplikaten und Rechten, Export-Rundlauf, Steuerprofil, USt-IdNr.-Prüfung mit VIES-Stub, Benachrichtigungen).

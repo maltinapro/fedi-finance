@@ -25,6 +25,35 @@
       "matchManagers": ["github-actions", "docker-compose", "helm-values"],
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "infrastructure (actions, images)"
+    },
+    {
+      "description": "Rauthy is pre-1.0: every update (compose, test constant, later Helm values) is one reviewed PR, never merged automatically",
+      "matchPackageNames": ["ghcr.io/sebadob/rauthy"],
+      "groupName": "rauthy",
+      "automerge": false,
+      "pinDigests": true,
+      "labels": ["identity"],
+      "prBodyNotes": [
+        "**Rauthy is pre-1.0.** Read the release notes (https://github.com/sebadob/rauthy/releases) before merging: check config.toml options, bootstrap file format, admin API and token claims against `docs/identity.md`. The integration test `backend/crates/api/tests/rauthy.rs` runs against the real image."
+      ]
+    },
+    {
+      "description": "Mailpit (SMTP sink of the dev stack and of the Rauthy integration test): one PR for compose and the test constant",
+      "matchPackageNames": ["axllent/mailpit"],
+      "groupName": "mailpit",
+      "automerge": false,
+      "pinDigests": true
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Image constants of the Rauthy integration test (kept equal to deploy/dev/compose.yaml by the test itself)",
+      "managerFilePatterns": ["/^backend/crates/api/tests/rauthy\\.rs$/"],
+      "matchStrings": [
+        "const \\w+_IMAGE: &str =\\s*\"(?<depName>[^:\"@]+):(?<currentValue>[^@\"]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?\";"
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }

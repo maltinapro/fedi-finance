@@ -80,6 +80,9 @@ struct RauthyUser {
     user_expires: Option<i64>,
 }
 
+/// Rauthy insists on a name of 1 to 32 characters; users without a name get this placeholder.
+const NO_NAME: &str = "-";
+
 /// Roles that FediFinance assigns to people (not the AI service account, not Rauthy's own roles).
 fn is_managed(name: &str) -> bool {
     Role::from_name(name).is_some_and(|role| role != Role::AiService)
@@ -98,8 +101,8 @@ impl RauthyUser {
         ManagedUser {
             id: self.id,
             email: self.email,
-            first_name: self.given_name,
-            last_name: self.family_name,
+            first_name: self.given_name.filter(|name| name != NO_NAME),
+            last_name: self.family_name.filter(|name| name != NO_NAME),
             enabled: self.enabled,
             email_verified: self.email_verified,
             roles,
@@ -161,8 +164,8 @@ impl RauthyAdmin {
     pub async fn create_user(&self, new: &NewUser) -> Result<ManagedUser, AdminError> {
         let mut body = json!({
             "email": new.email,
-            "given_name": new.first_name.as_deref().unwrap_or(""),
-            "family_name": new.last_name.as_deref().unwrap_or(""),
+            "given_name": new.first_name.as_deref().unwrap_or(NO_NAME),
+            "family_name": new.last_name.as_deref().unwrap_or(NO_NAME),
             "language": "de",
             "roles": new.roles.iter().map(|role| role.as_str()).collect::<Vec<_>>(),
         });
@@ -306,6 +309,16 @@ mod tests {
         assert_eq!(user.roles, vec![Role::Owner, Role::Reader]);
         assert_eq!(user.access_expires_at, Some(1_893_456_000));
         assert!(user.enabled && user.email_verified);
+    }
+
+    #[test]
+    fn the_placeholder_name_is_not_shown() {
+        let user: RauthyUser = serde_json::from_value(
+            json!({ "id": "u1", "given_name": NO_NAME, "family_name": "B" }),
+        )
+        .unwrap();
+        let user = user.into_user();
+        assert_eq!((user.first_name, user.last_name), (None, Some("B".into())));
     }
 
     #[test]
