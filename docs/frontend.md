@@ -12,7 +12,7 @@ Umgesetzt in [E03](epics/E03-frontend.md).
 | Router | `react-router` mit echten Pfaden; Auth-Guard um die Shell (`RequireAuth`), Rechteprüfung pro Seite (`RequirePermission`) |
 | Server-State | TanStack Query (`/api/v1/me`, später alle Listen) |
 | API-Client | `openapi-fetch` über den generierten Typen `src/api/schema.d.ts` (`make openapi`); Fehler sind `ApiError` (RFC 9457) bzw. `NetworkError` |
-| Auth | `oidc-client-ts`: Authorization Code + PKCE gegen den Keycloak-Realm des Mandanten (öffentlicher Client `fedifinance-app`) |
+| Auth | `oidc-client-ts`: Authorization Code + PKCE gegen den Rauthy des Mandanten (öffentlicher Client `fedifinance-app`) |
 | i18n | Eigener Nachrichtenkatalog (`src/i18n/messages.ts`, de/en); der englische Katalog ist als `Record<MessageKey, string>` typisiert, fehlende Schlüssel brechen den Build |
 | Zahlen | Beträge sind Dezimal-Strings wie in der API (`src/lib/money.ts`, `BigInt`), nie `number`/Float |
 
@@ -41,10 +41,10 @@ gemeinsamen Paket mit.
 Das Bundle ist mandantenneutral. Die mandantenspezifischen Werte liegen in `/config.json` neben dem Bundle:
 
 ```json
-{ "authority": "https://id.example.com/realms/acme", "clientId": "fedifinance-app", "apiBaseUrl": "" }
+{ "authority": "https://acme.example.com/auth/v1", "clientId": "fedifinance-app", "apiBaseUrl": "" }
 ```
 
-- `authority`: Keycloak-Realm des Mandanten (OIDC-Issuer).
+- `authority`: Rauthy des Mandanten (OIDC-Issuer, z. B. `https://<mandant-domain>/auth/v1`).
 - `clientId`: öffentlicher Client (PKCE, kein Secret im Browser); im Realm-Template ist das `fedifinance-app`.
 - `apiBaseUrl`: leer = gleicher Ursprung wie die App (Reverse-Proxy bzw. Vite-Proxy); sonst die URL der API.
 
@@ -53,17 +53,17 @@ gemountete Datei (z. B. aus einer ConfigMap) ersetzt. Fehlt sie im Entwicklungsm
 
 ## Anmeldung
 
-1. Anonyme Besucher werden zu Keycloak weitergeleitet (Authorization Code + PKCE, `S256`); der Zielpfad reist im
+1. Anonyme Besucher werden zum Identity-Provider weitergeleitet (Authorization Code + PKCE, `S256`); der Zielpfad reist im
    OIDC-`state` mit und wird nur übernommen, wenn er ein Pfad derselben Herkunft ist (Schutz vor Open Redirect).
 2. `/auth/callback` löst den Code ein und springt zum Zielpfad. Schlägt das fehl, erscheint eine Fehlerseite mit Button –
-   keine automatische Weiterleitung, damit keine Schleife zwischen App und Keycloak entsteht.
+   keine automatische Weiterleitung, damit keine Schleife zwischen App und Identity-Provider entsteht.
 3. **Tokens liegen nur im Arbeitsspeicher**, nie in `localStorage`/`sessionStorage` (in `sessionStorage` steht nur der
    kurzlebige Login-Zustand während der Weiterleitung). Ein Neuladen der Seite meldet deshalb still über die
-   SSO-Sitzung von Keycloak neu an. Das Access-Token wird mit dem Refresh-Token erneuert (kein iframe).
+   SSO-Sitzung des Identity-Providers neu an. Das Access-Token wird mit dem Refresh-Token erneuert (kein iframe).
 4. Rollen und Rechte kommen **autoritativ von `GET /api/v1/me`**, nicht aus dem Token. `can('documents.read')` steuert,
    was die Oberfläche zeigt; durchgesetzt wird es immer vom Backend.
 5. Antwortet die API mit `401` und ist die Sitzung nicht erneuerbar, startet die App die Anmeldung neu.
-6. Abmelden beendet auch die Keycloak-Sitzung und landet auf `/signed-out`.
+6. Abmelden beendet auch die Sitzung des Identity-Providers und landet auf `/signed-out`.
 
 ## Navigation und Rechte
 
@@ -198,23 +198,23 @@ E2E-Tests, die die Startseite erwarten, setzen dieses Flag mit `deferSetup(page)
 ## Entwicklung
 
 ```sh
-make dev                  # Keycloak, Postgres, S3, … (deploy/dev)
+make dev                  # Rauthy, Postgres, S3, … (deploy/dev)
 make run                  # API auf localhost:8080
 cd frontend && npm run dev   # http://localhost:5173, /api wird an localhost:8080 weitergeleitet
 ```
 
-Anmeldung mit den Benutzern aus `deploy/dev/keycloak/dev-users.json`. Komponentenkatalog: `/dev/catalog` (nur im
+Anmeldung mit den Benutzern aus `deploy/dev/rauthy/users.json` (E-Mail `<name>@dev.localhost`). Komponentenkatalog: `/dev/catalog` (nur im
 Dev-Server). Tests: `npm test` (Vitest, `jsdom` pro Datei über `// @vitest-environment jsdom`), Lint: `npm run lint`
 (oxlint + Prettier).
 
 ## E2E-Tests und Screenshots (E03-08)
 
 Playwright (Chromium) testet gegen die echte Dev-Umgebung. Voraussetzung: `make dev` und `make run` im Repository-Root
-laufen (Keycloak :8081, API :8080); der Vite-Dev-Server wird bei Bedarf von Playwright gestartet. Dann in `frontend/`:
+laufen (Rauthy :8081, API :8080); der Vite-Dev-Server wird bei Bedarf von Playwright gestartet. Dann in `frontend/`:
 
 - `npx playwright install chromium` (einmalig), `npm run e2e` – Login-Smoke-Test (`e2e/smoke.e2e.ts`) und Layout-Test
   (`e2e/layout.e2e.ts`: kein Überlauf und keine umbrechende Kopfzeile bei 320–1440 px) und die Stammdaten-Seiten (`e2e/masterdata.e2e.ts`). Das Setup meldet `owner` einmal
-  an (`e2e/global-setup.ts`, Zustand in `.auth/`) und prüft vorab, ob Keycloak und API erreichbar sind.
+  an (`e2e/global-setup.ts`, Zustand in `.auth/`) und prüft vorab, ob Rauthy und API erreichbar sind.
 - `npm run screenshots` – Matrix 320/390/768/1440 px × DE/EN × Hell/Dunkel × alle Seiten nach
   `screenshots/<sprache>-<theme>-<breite>/<seite>.png` (nicht eingecheckt). Bei UI-Änderungen ansehen.
 - `npm run typecheck:e2e` prüft die Testdateien (`e2e/tsconfig.json`).
@@ -237,7 +237,7 @@ verglichen.
 
 `frontend/Dockerfile` baut das Bundle (Node) und liefert es mit `nginxinc/nginx-unprivileged` aus (Nutzer `nginx`, Port
 8080, SPA-Fallback auf `index.html`, `/healthz`, gehashte Assets ein Jahr gecacht, `index.html` und `config.json` nie).
-`security-headers.conf` setzt CSP (`default-src 'self'`; `connect-src` erlaubt HTTPS, weil der Keycloak-Issuer
+`security-headers.conf` setzt CSP (`default-src 'self'`; `connect-src` erlaubt HTTPS, weil der Issuer
 Konfiguration ist – im Betrieb auf dessen Ursprung einschränken), `frame-ancestors 'none'`, `nosniff`,
 `Referrer-Policy`. In der CI baut der Job `frontend-image` das Image und legt eine SBOM ab. Die Einbindung in das
 Helm-Chart folgt mit E12.

@@ -1,4 +1,4 @@
-# Local development stack: PostgreSQL, Keycloak, S3 (SeaweedFS), PDFCraft (+ Valkey).
+# Local development stack: PostgreSQL, Rauthy (+ Mailpit), S3 (SeaweedFS), PDFCraft (+ Valkey).
 # Start with `make dev` from the repository root. Credentials are for local development only.
 name: fedifinance-dev
 
@@ -19,20 +19,75 @@ services:
       timeout: 3s
       retries: 10
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
-    # Imports the realm "dev" rendered by `make dev` (deploy/keycloak, docs/identity.md); existing realms are kept
-    command: ["start-dev", "--import-realm"]
+  # Creates the database and role of the IdP next to the application database (idempotent, also for existing volumes)
+  rauthy-db-init:
+    image: pgvector/pgvector:pg17
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev}
+      PGHOST: postgres
+      PGUSER: fedifinance
+      PGPASSWORD: ${POSTGRES_PASSWORD:-fedifinance-dev}
+      RAUTHY_DB_PASSWORD: ${RAUTHY_DB_PASSWORD:-rauthy-dev}
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        psql -d fedifinance -v ON_ERROR_STOP=1 -v pw="$$RAUTHY_DB_PASSWORD" <<'SQL'
+        SELECT format('CREATE ROLE rauthy LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rauthy')
+        \gexec
+        SELECT 'CREATE DATABASE rauthy OWNER rauthy' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'rauthy')
+        \gexec
+        SQL
+
+  # One Rauthy per tenant (E22): lightweight identity provider with the Postgres of the tenant, see docs/identity.md.
+  # Configuration as code: deploy/rauthy/config.toml plus the bootstrap files rendered by `make dev` (dev-idp).
+  rauthy:
+    image: ghcr.io/sebadob/rauthy:0.38.2
+    depends_on:
+      rauthy-db-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    environment:
+      HIQLITE: "false"
+      PG_HOST: postgres
+      PG_USER: rauthy
+      PG_PASSWORD: ${RAUTHY_DB_PASSWORD:-rauthy-dev}
+      PG_DB_NAME: rauthy
+      PG_TLS: disable
+      HQL_NODE_ID: "1"
+      # Local-only secrets; every real tenant gets its own (docs/identity.md)
+      HQL_SECRET_RAFT: dev-raft-secret-0000
+      HQL_SECRET_API: dev-api-secret-0000
+      # Dummy dev key (base64 of "abcdefghijklmnopqrstuvwxyz012345"), never use outside localhost
+      ENC_KEYS: "dev1/YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU=" # gitleaks:allow
+      ENC_KEY_ACTIVE: dev1
+      PUB_URL: localhost:${RAUTHY_PORT:-8081}
+      LISTEN_SCHEME: http
+      RP_ID: localhost
+      RP_ORIGIN: http://localhost:${RAUTHY_PORT:-8081}
+      BOOTSTRAP_ADMIN_EMAIL: admin@localhost
+      BOOTSTRAP_ADMIN_PASSWORD_PLAIN: ${RAUTHY_ADMIN_PASSWORD:-admin-dev-password}
+      BOOTSTRAP_DIR: /app/bootstrap
+      BOOTSTRAP_RECONCILE: "true"
+      SMTP_URL: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS_MODE: danger-insecure
+      SMTP_FROM: "FediFinance <noreply@dev.localhost>"
     ports:
-      - "127.0.0.1:${KEYCLOAK_PORT:-8081}:8080"
+      - "127.0.0.1:${RAUTHY_PORT:-8081}:8080"
     volumes:
-      - keycloak-data:/opt/keycloak/data
-      - ./.generated:/opt/keycloak/data/import:ro
-      # FediFinance login theme (realm attribute "loginTheme"); theme changes are visible after a reload
-      - ../keycloak/themes/fedifinance:/opt/keycloak/themes/fedifinance:ro
+      - ../rauthy/config.toml:/app/config.toml:ro
+      - ./.generated/rauthy:/app/bootstrap:ro
+    # No healthcheck: the image is distroless (no shell, no curl); `make dev` waits for /auth/v1/health (wait-for-rauthy.sh)
+
+  # Catches all mails of the dev stack (invitations, password resets); UI on http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
   # S3-compatible object storage (SeaweedFS, Apache-2.0). Stands in for the backup target of E13;
   # the MinIO community images are no longer published.
@@ -81,6 +136,5 @@ services:
 
 volumes:
   postgres-data:
-  keycloak-data:
   s3-data:
   valkey-data:

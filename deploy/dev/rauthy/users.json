@@ -1,0 +1,105 @@
+[
+  {
+    "id": "devuserowner000000000000",
+    "email": "owner@dev.localhost",
+    "given_name": "Olivia",
+    "family_name": "Owner",
+    "language": "de",
+    "password": {
+      "Plain": "dev-password-1234"
+    },
+    "roles": [
+      "owner"
+    ],
+    "enabled": true,
+    "email_verified": true
+  },
+  {
+    "id": "devuseraccountant0000000",
+    "email": "accountant@dev.localhost",
+    "given_name": "Alex",
+    "family_name": "Accountant",
+    "language": "de",
+    "password": {
+      "Plain": "dev-password-1234"
+    },
+    "roles": [
+      "accountant"
+    ],
+    "enabled": true,
+    "email_verified": true
+  },
+  {
+    "id": "devuserclerk000000000000",
+    "email": "clerk@dev.localhost",
+    "given_name": "Chris",
+    "family_name": "Clerk",
+    "language": "de",
+    "password": {
+      "Plain": "dev-password-1234"
+    },
+    "roles": [
+      "clerk"
+    ],
+    "enabled": true,
+    "email_verified": true
+  },
+  {
+    "id": "devuserreader00000000000",
+    "email": "reader@dev.localhost",
+    "given_name": "Robin",
+    "family_name": "Reader",
+    "language": "de",
+    "password": {
+      "Plain": "dev-password-1234"
+    },
+    "roles": [
+      "reader"
+    ],
+    "enabled": true,
+    "email_verified": true
+  },
+  {
+    "id": "devusertaxadvisor0000000",
+    "email": "tax-advisor@dev.localhost",
+    "given_name": "Tara",
+    "family_name": "Advisor",
+    "language": "de",
+    "password": {
+      "Plain": "dev-password-1234"
+    },
+    "roles": [
+      "tax-advisor"
+    ],
+    "enabled": true,
+    "email_verified": true
+  },
+  {
+    "id": "devuserauditor0000000000",
+    "email": "auditor@dev.localhost",
+    "given_name": "Aiden",
+    "family_name": "Auditor",
+    "language": "de",
+    "password": {
+      "Plain": "dev-password-1234"
+    },
+    "roles": [
+      "auditor"
+    ],
+    "enabled": true,
+    "email_verified": true
+  },
+  {
+    "id": "devusernorole00000000000",
+    "email": "norole@dev.localhost",
+    "given_name": "Nora",
+    "family_name": "NoRole",
+    "language": "de",
+    "password": {
+      "Plain": "dev-password-1234"
+    },
+    "roles": [],
+    "enabled": true,
+    "email_verified": true
+  }
+]
