@@ -159,7 +159,7 @@ pub struct AiGatewayConfig {
 #[derive(Debug, Clone)]
 pub struct PdfCraftConfig {
     pub url: String,
-    /// PDFCraft API token (not a token of the identity provider), sent as a ******
+    /// PDFCraft API token (not a token of the identity provider), sent in the Authorization header.
     pub token: Secret,
 }
 
