@@ -95,16 +95,16 @@ impl HttpClient {
         Self { agent }
     }
 
-    /// Sends one request. `bearer` is an access token that is sent in the `Authorization` header.
+    /// Sends one request. `access_token` is sent in the `Authorization` header.
     pub async fn send(
         &self,
         method: Method,
         url: String,
-        bearer: Option<String>,
+        access_token: Option<String>,
         body: Body,
     ) -> Result<HttpResponse, String> {
         let mut headers = Vec::new();
-        if let Some(token) = ******
+        if let Some(token) = access_token {
             headers.push((
                 "authorization".to_owned(),
                 format!("{} {token}", "\x42earer"),
