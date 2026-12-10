@@ -76,11 +76,23 @@ Warum nicht die anderen:
   (Audience `fedifinance-api` per Admin-API), PDFCraft-Token. Die E2E-Tests melden sich über die Rauthy-Anmeldeseite an
   (E-Mail → Passwort, zwei Schritte); alle 21 Tests laufen grün, auch die rollenabhängige Navigation (`roles`-Claim, Audience
   über `default_aud`). `tests/idp_bootstrap.rs` ersetzt für Rauthy den Keycloak-Test `tests/realm.rs` (der bleibt bis E22-13).
-  `make dev-check-idp` ist bis E22-09 deaktiviert, `/api/v1/users` liefert bis E22-05 503.
-- [ ] **E22-05 Benutzerverwaltung über die Rauthy-Admin-API** (#164) – API-Key-Auth, Abbildung aller Operationen,
+  `make dev-check-idp` ist bis E22-09 deaktiviert, `/api/v1/users` lieferte bis E22-05 503.
+- [x] **E22-05 Benutzerverwaltung über die Rauthy-Admin-API** (#164) – API-Key-Auth, Abbildung aller Operationen,
   `access_expires_at` → `user_expires`. AK: alle Abläufe gegen Dev-Rauthy, Einladung in Mailpit, Minimalrechte.
-- [ ] **E22-06 Service-zu-Service-Auth** (#165) – Token-Endpunkt aus Discovery, Audience per `resource`, Rolle `ai-service`.
+  *Umsetzung:* `auth/admin.rs` (`RauthyAdmin`) ersetzt den Keycloak-Admin-Client; API-Key `fedifinance-backend` aus
+  `FEDIFINANCE_AUTH_ADMIN_API_KEY[_FILE]`, `PATCH` mit `put`/`del` für `enabled` und `roles` (nur die FediFinance-Rollen werden
+  ersetzt, Rauthys eigene und `ai-service` bleiben). Rauthys Liste hat weder Rollen noch Status und keine Suche: Backend liest
+  alle Benutzer (inkl. `206` + `x-continuation-token`), filtert/sortiert selbst und lädt die Seite im Detail. **API-Änderung:** kein
+  `username` mehr (Rauthy kennt keine Benutzernamen), `POST` liefert den Benutzer direkt (`send_invitation`, `invitation_sent`,
+  `CreatedUser` entfallen; Rauthy sendet die Einladung immer), `access_expires_at` nicht vor 2024-07-01 (422). Tests gegen ein
+  Fake-Rauthy (`tests/users.rs`); `make run` setzt den Key für den Dev-Stack.
+- [x] **E22-06 Service-zu-Service-Auth** (#165) – Token-Endpunkt aus Discovery, Audience per `resource`, Rolle `ai-service`.
   AK: KI-Token mit `ai-service`, Gateway-Token von der API abgelehnt.
+  *Umsetzung:* `TokenEndpoint` (Discovery beim ersten Gebrauch), `TokenProvider` sendet `resource` (Gateway:
+  `fedifinance-ai-gateway`); `provision.sh` trägt `allowed_resources`/`default_aud` für `fedifinance-app`/`fedifinance-ai` →
+  `fedifinance-api` und `fedifinance-backend-ai` → `fedifinance-ai-gateway` ein. Da Rauthys Client-Credentials-Tokens weder `sub`
+  noch `roles` haben, vergibt der Verifier Tokens ohne `sub` die Rollen ihres Clients (`azp`) aus `FEDIFINANCE_AUTH_CLIENT_ROLES`
+  (Standard `fedifinance-ai=ai-service`). Gegen Dev-Rauthy geprüft: KI-Token → `/api/v1/me` mit `ai-service`, Gateway-Token → 401.
 - [x] **E22-07 Frontend** (#166) – Logout, Benutzeranzeige, Link zur Kontoseite, CSP, E2E. AK: Login/Renew/Reload/Logout grün.
   *Umsetzung:* `config.json` zeigt auf `…/auth/v1`; Login, Reload (stille Anmeldung über das SSO-Cookie), Deep Link,
   rollenabhängige Navigation und Abmelden (`/signed-out`) laufen in den E2E-Tests gegen echtes Rauthy. Die Audience kommt

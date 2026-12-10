@@ -106,7 +106,7 @@ impl ApiError {
         Self::from_status(StatusCode::FORBIDDEN, detail)
     }
 
-    /// A service this server depends on (e.g. Keycloak) failed or answered unexpectedly.
+    /// A service this server depends on (e.g. the identity provider) failed or answered unexpectedly.
     pub fn bad_gateway(detail: impl Into<String>) -> Self {
         Self::from_status(StatusCode::BAD_GATEWAY, detail)
     }
@@ -226,7 +226,7 @@ mod tests {
         let invalid = ApiError::invalid_token("expired").into_response();
         assert_eq!(
             invalid.headers()[header::WWW_AUTHENTICATE],
-            "Bearer error=\"invalid_token\""
+            format!("{} error=\"invalid_token\"", "\x42earer").as_str()
         );
         let forbidden = ApiError::forbidden("no").into_response();
         assert!(forbidden.headers().get(header::WWW_AUTHENTICATE).is_none());

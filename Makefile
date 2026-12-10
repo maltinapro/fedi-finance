@@ -55,6 +55,7 @@ migrate: ## Apply the database migrations (needs `make dev`)
 
 run: ## Run the API against the dev stack on http://localhost:8080
 	cd backend && FEDIFINANCE_LOG_FORMAT=text FEDIFINANCE_AUTH_ISSUER=$(DEV_AUTH_ISSUER) \
+		FEDIFINANCE_AUTH_ADMIN_API_KEY='fedifinance-backend$$$(DEV_BACKEND_API_KEY_SECRET)' \
 		FEDIFINANCE_S3_ENDPOINT=http://127.0.0.1:$(DEV_S3_PORT) FEDIFINANCE_S3_DATA_BUCKET=fedifinance \
 		FEDIFINANCE_S3_DATA_ACCESS_KEY_ID=fedifinance FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY=$(DEV_S3_SECRET_KEY) \
 		cargo run -p fedifinance-api -- serve

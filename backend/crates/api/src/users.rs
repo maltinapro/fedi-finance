@@ -1,7 +1,7 @@
-//! User management (E02-08): list, invite, assign roles and deactivate users of the tenant's Keycloak realm.
+//! User management (E02-08, Rauthy since E22-05): list, invite, assign roles and deactivate users of the tenant.
 //!
 //! All endpoints require the permission `users.manage` (role `owner`). Every change is recorded in the audit log
-//! (without personal data: only the Keycloak user id and the roles).
+//! (without personal data: only the user id and the roles).
 
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ use crate::{
     AppState,
     auth::{
         Authenticated,
-        admin::{AdminError, KeycloakAdmin, ManagedUser, NewUser},
+        admin::{AdminError, MIN_ACCESS_EXPIRES_AT, ManagedUser, NewUser, RauthyAdmin},
     },
     error::{ApiError, FieldError, Problem},
     extract::{ApiJson, ApiQuery},
@@ -33,12 +33,11 @@ use crate::{
 const MAX_NAME_LEN: usize = 100;
 const MAX_EMAIL_LEN: usize = 254;
 
-/// A user of the tenant. Passwords and other credentials never leave Keycloak.
+/// A user of the tenant. Passwords and other credentials never leave the identity provider.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct User {
-    /// Keycloak user id (the `sub` claim of the user's tokens).
+    /// User id at the identity provider (the `sub` claim of the user's tokens).
     pub id: String,
-    pub username: String,
     pub email: Option<String>,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
@@ -55,7 +54,6 @@ impl From<ManagedUser> for User {
     fn from(user: ManagedUser) -> Self {
         Self {
             id: user.id,
-            username: user.username,
             email: user.email,
             first_name: user.first_name,
             last_name: user.last_name,
@@ -90,8 +88,6 @@ impl From<Page<User>> for UserPage {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateUser {
-    #[schema(example = "alex")]
-    pub username: String,
     #[schema(example = "alex@example.com")]
     pub email: String,
     pub first_name: Option<String>,
@@ -99,17 +95,8 @@ pub struct CreateUser {
     /// At least one role: `owner`, `accountant`, `clerk`, `reader`, `tax-advisor` or `auditor`.
     #[schema(example = json!(["clerk"]))]
     pub roles: Vec<String>,
-    /// End of a time-limited access (epoch seconds), e.g. for tax auditors.
+    /// End of a time-limited access (epoch seconds, not before 2024-07-01), e.g. for tax auditors.
     pub access_expires_at: Option<i64>,
-    /// Send an email to set the password and verify the address (default `true`; needs SMTP in the realm).
-    pub send_invitation: Option<bool>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct CreatedUser {
-    pub user: User,
-    /// Whether the invitation email was sent. The user is created either way.
-    pub invitation_sent: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -128,11 +115,11 @@ pub struct ListParams {
     pub page: Option<u32>,
     /// Items per page, 1 to 100 (default 25).
     pub per_page: Option<u32>,
-    /// Search term (username, name or email).
+    /// Search term (part of the email address or the name).
     pub search: Option<String>,
 }
 
-fn admin(state: &AppState) -> Result<&Arc<KeycloakAdmin>, ApiError> {
+fn admin(state: &AppState) -> Result<&Arc<RauthyAdmin>, ApiError> {
     state
         .admin
         .as_ref()
@@ -149,14 +136,24 @@ impl From<AdminError> for ApiError {
         match error {
             AdminError::NotFound => ApiError::not_found("the user does not exist"),
             AdminError::Conflict => {
-                ApiError::conflict("a user with this username or email address already exists")
+                ApiError::conflict("a user with this email address already exists")
             }
             AdminError::Rejected { status: 400, what } => {
-                tracing::warn!(what, "Keycloak rejected the user data");
+                tracing::warn!(what, "Rauthy rejected the user data");
                 ApiError::from_status(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "the identity provider rejected the user data",
                 )
+            }
+            AdminError::Rejected {
+                status: 401 | 403,
+                what,
+            } => {
+                tracing::error!(
+                    what,
+                    "Rauthy rejected the API key of the backend; check FEDIFINANCE_AUTH_ADMIN_API_KEY and its rights"
+                );
+                ApiError::bad_gateway("the identity provider could not process the request")
             }
             other => {
                 tracing::error!(error = %other, "user management request failed");
@@ -191,13 +188,6 @@ fn names(roles: &[Role]) -> Vec<&'static str> {
 
 fn validate_create(request: &CreateUser) -> Result<NewUser, ApiError> {
     let mut errors = Vec::new();
-    let username = request.username.trim();
-    if username.is_empty() || username.chars().count() > MAX_NAME_LEN {
-        errors.push(FieldError::new(
-            "username",
-            format!("must be between 1 and {MAX_NAME_LEN} characters"),
-        ));
-    }
     let email = request.email.trim();
     let valid_email = email.len() <= MAX_EMAIL_LEN
         && email.split_once('@').is_some_and(|(local, domain)| {
@@ -220,10 +210,13 @@ fn validate_create(request: &CreateUser) -> Result<NewUser, ApiError> {
             ));
         }
     }
-    if request.access_expires_at.is_some_and(|at| at <= 0) {
+    if request
+        .access_expires_at
+        .is_some_and(|at| at < MIN_ACCESS_EXPIRES_AT)
+    {
         errors.push(FieldError::new(
             "access_expires_at",
-            "must be a positive epoch timestamp (seconds)",
+            "must be an epoch timestamp (seconds) not before 2024-07-01",
         ));
     }
     let roles = parse_roles(&request.roles, &mut errors);
@@ -237,7 +230,6 @@ fn validate_create(request: &CreateUser) -> Result<NewUser, ApiError> {
             .filter(|name| !name.is_empty())
     };
     Ok(NewUser {
-        username: username.to_owned(),
         email: email.to_owned(),
         first_name: blank_to_none(&request.first_name),
         last_name: blank_to_none(&request.last_name),
@@ -261,7 +253,7 @@ async fn record(
     Ok(())
 }
 
-/// Lists the users of the tenant (ordered by username).
+/// Lists the users of the tenant (ordered by email address).
 #[utoipa::path(
     get,
     path = "/api/v1/users",
@@ -303,7 +295,7 @@ pub async fn list_users(
     Ok(Json(Page::new(items, page, total).into()))
 }
 
-/// Creates a user with its roles and, by default, sends an invitation email.
+/// Creates a user with its roles; the identity provider sends the invitation email.
 #[utoipa::path(
     post,
     path = "/api/v1/users",
@@ -311,12 +303,12 @@ pub async fn list_users(
     security(("bearer" = [])),
     request_body = CreateUser,
     responses(
-        (status = 201, description = "The user was created", body = CreatedUser),
+        (status = 201, description = "The user was created", body = User),
         (status = 401, description = "The access token is missing, invalid or expired",
             body = Problem, content_type = "application/problem+json"),
         (status = 403, description = "The permission users.manage is missing",
             body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "Username or email address already exists",
+        (status = 409, description = "The email address already exists",
             body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "Invalid values",
             body = Problem, content_type = "application/problem+json"),
@@ -330,22 +322,10 @@ pub async fn create_user(
     State(state): State<AppState>,
     Authenticated(identity): Authenticated,
     ApiJson(request): ApiJson<CreateUser>,
-) -> Result<(StatusCode, Json<CreatedUser>), ApiError> {
+) -> Result<(StatusCode, Json<User>), ApiError> {
     require_manage(&identity)?;
     let new = validate_create(&request)?;
-    let admin = admin(&state)?;
-    let user = admin.create_user(&new).await?;
-    let invitation_sent = if request.send_invitation.unwrap_or(true) {
-        match admin.send_invitation(&user.id).await {
-            Ok(()) => true,
-            Err(error) => {
-                tracing::warn!(%error, "the invitation email could not be sent");
-                false
-            }
-        }
-    } else {
-        false
-    };
+    let user = admin(&state)?.create_user(&new).await?;
     record(
         &state,
         &identity,
@@ -353,18 +333,11 @@ pub async fn create_user(
         &user.id,
         json!({
             "roles": names(&user.roles),
-            "invitation_sent": invitation_sent,
             "access_expires_at": user.access_expires_at,
         }),
     )
     .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(CreatedUser {
-            user: user.into(),
-            invitation_sent,
-        }),
-    ))
+    Ok((StatusCode::CREATED, Json(user.into())))
 }
 
 /// One user of the tenant.
@@ -373,7 +346,7 @@ pub async fn create_user(
     path = "/api/v1/users/{id}",
     tag = "users",
     security(("bearer" = [])),
-    params(("id" = String, Path, description = "Keycloak user id")),
+    params(("id" = String, Path, description = "User id")),
     responses(
         (status = 200, description = "The user", body = User),
         (status = 401, description = "The access token is missing, invalid or expired",
@@ -404,7 +377,7 @@ pub async fn get_user(
     path = "/api/v1/users/{id}",
     tag = "users",
     security(("bearer" = [])),
-    params(("id" = String, Path, description = "Keycloak user id")),
+    params(("id" = String, Path, description = "User id")),
     request_body = UpdateUser,
     responses(
         (status = 200, description = "The updated user", body = User),

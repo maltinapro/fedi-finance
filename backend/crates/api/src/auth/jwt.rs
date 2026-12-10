@@ -6,7 +6,8 @@
 //! (time-limited accounts such as tax auditors).
 //!
 //! Roles come from the `roles` claim (Rauthy). The Keycloak claim `realm_access.roles` is still read during the
-//! transition and merged in. Client-credentials tokens may carry no `sub` (Rauthy); they are identified by `azp`.
+//! transition and merged in. Client-credentials tokens carry neither `sub` nor `roles` (Rauthy); they are identified
+//! by `azp` and get the roles configured for that client (`AUTH_CLIENT_ROLES`, E22-06).
 
 use std::{
     sync::{Arc, RwLock},
@@ -102,6 +103,8 @@ struct KeyCache {
 pub struct Verifier {
     issuer: String,
     audience: String,
+    /// Roles of service accounts by client id (`azp`), see [`AuthConfig::client_roles`].
+    client_roles: Vec<(String, Vec<Role>)>,
     leeway: i64,
     cache_ttl: Duration,
     min_refresh: Duration,
@@ -124,9 +127,27 @@ impl Verifier {
     }
 
     pub fn with_source(config: &AuthConfig, source: Arc<dyn KeySource>) -> Self {
+        let client_roles = config
+            .client_roles
+            .iter()
+            .map(|(client, names)| {
+                let roles = names
+                    .iter()
+                    .filter_map(|name| {
+                        let role = Role::from_name(name);
+                        if role.is_none() {
+                            tracing::warn!(client, role = %name, "AUTH_CLIENT_ROLES names an unknown role");
+                        }
+                        role
+                    })
+                    .collect();
+                (client.clone(), roles)
+            })
+            .collect();
         Self {
             issuer: config.issuer.trim_end_matches('/').to_owned(),
             audience: config.audience.clone(),
+            client_roles,
             leeway: i64::try_from(config.leeway.as_secs()).unwrap_or(i64::MAX),
             cache_ttl: config.jwks_cache,
             min_refresh: config.jwks_min_refresh,
@@ -211,7 +232,17 @@ impl Verifier {
         if claims.access_expires_at.is_some_and(|limit| limit <= now) {
             return Err(AuthError::Expired);
         }
-        // Client-credentials tokens of Rauthy have no `sub`: the client takes its place.
+        // Client-credentials tokens of Rauthy have no `sub`: the client takes its place and brings the roles
+        // configured for it.
+        let service_roles: Vec<Role> = match (&claims.sub, &claims.azp) {
+            (None, Some(client)) => self
+                .client_roles
+                .iter()
+                .filter(|(id, _)| id == client)
+                .flat_map(|(_, roles)| roles.iter().copied())
+                .collect(),
+            _ => Vec::new(),
+        };
         let subject = claims
             .sub
             .or_else(|| claims.azp.clone())
@@ -228,6 +259,7 @@ impl Verifier {
                     .unwrap_or_default(),
             )
             .filter_map(|name| Role::from_name(&name))
+            .chain(service_roles)
             .collect();
         Ok(Identity {
             subject,

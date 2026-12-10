@@ -13,9 +13,9 @@ use crate::{
     AppState, app,
     auth::{
         Verifier,
-        admin::KeycloakAdmin,
+        admin::RauthyAdmin,
         http::HttpClient,
-        service::{Outbound, TokenProvider},
+        service::{Outbound, TokenEndpoint},
     },
     banner,
 };
@@ -64,7 +64,7 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         .with_auth(Arc::new(Verifier::new(auth)))
         .with_outbound(Arc::new(Outbound::new(
             &http,
-            &auth.token_url,
+            Arc::new(TokenEndpoint::from_config(http.clone(), auth)),
             &config.outbound,
         )));
     if let Some(url) = &config.outbound.vies_url {
@@ -82,15 +82,14 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             "FEDIFINANCE_S3_ENDPOINT is not set: logo and signature uploads are disabled"
         );
     }
-    if let (Some(client), Some(admin_url)) = (&auth.admin_client, &auth.admin_url) {
-        let tokens = TokenProvider::new(http.clone(), auth.token_url.clone(), client.clone());
-        state = state.with_admin(Arc::new(KeycloakAdmin::new(
+    if let Some(key) = &auth.admin_api_key {
+        state = state.with_admin(Arc::new(RauthyAdmin::new(
             http,
-            admin_url.clone(),
-            tokens,
+            auth.admin_url.clone(),
+            key,
         )));
     } else {
-        tracing::warn!("FEDIFINANCE_AUTH_ADMIN_CLIENT_ID is not set: user management is disabled");
+        tracing::warn!("FEDIFINANCE_AUTH_ADMIN_API_KEY is not set: user management is disabled");
     }
     let router = app(state, &config.http);
     let mut stopped_for_server = stopped.clone();

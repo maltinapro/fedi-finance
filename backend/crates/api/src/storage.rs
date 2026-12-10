@@ -172,6 +172,7 @@ impl Request<'_> {
             Method::Get => "GET",
             Method::Post => "POST",
             Method::Put => "PUT",
+            Method::Patch => "PATCH",
             Method::Delete => "DELETE",
         };
         let canonical_request = format!(

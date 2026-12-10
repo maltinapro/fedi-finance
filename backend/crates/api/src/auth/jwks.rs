@@ -219,17 +219,21 @@ impl DiscoveryKeySource {
     }
 }
 
-/// The key endpoint named by a discovery document, reachable under `service_url`.
-fn jwks_uri(document: &[u8], issuer: &str, service_url: &str) -> Result<String, String> {
-    #[derive(Deserialize)]
-    struct Discovery {
-        jwks_uri: Option<String>,
-    }
-    let discovery: Discovery = serde_json::from_slice(document)
+/// The endpoint `field` (e.g. `jwks_uri`, `token_endpoint`) named by a discovery document, reachable under
+/// `service_url`: addresses below the public `issuer` are rebased onto `service_url`, others are kept.
+pub fn discovered_endpoint(
+    document: &[u8],
+    field: &str,
+    issuer: &str,
+    service_url: &str,
+) -> Result<String, String> {
+    let discovery: serde_json::Value = serde_json::from_slice(document)
         .map_err(|error| format!("invalid discovery document: {error}"))?;
     let uri = discovery
-        .jwks_uri
-        .ok_or_else(|| "the discovery document has no jwks_uri".to_owned())?;
+        .get(field)
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| format!("the discovery document has no {field}"))?
+        .to_owned();
     let uri = match uri.strip_prefix(issuer) {
         Some(rest) if rest.starts_with('/') => format!("{service_url}{rest}"),
         _ => uri,
@@ -237,7 +241,9 @@ fn jwks_uri(document: &[u8], issuer: &str, service_url: &str) -> Result<String, 
     if uri.starts_with("https://") || uri.starts_with("http://") {
         Ok(uri)
     } else {
-        Err("jwks_uri of the discovery document is not an http(s) URL".to_owned())
+        Err(format!(
+            "{field} of the discovery document is not an http(s) URL"
+        ))
     }
 }
 
@@ -245,7 +251,7 @@ impl KeySource for DiscoveryKeySource {
     fn fetch(&self) -> BoxFuture<'_, Result<Vec<u8>, String>> {
         Box::pin(async move {
             let document = self.get(self.discovery_url()).await?;
-            let uri = jwks_uri(&document, &self.issuer, &self.service_url)?;
+            let uri = discovered_endpoint(&document, "jwks_uri", &self.issuer, &self.service_url)?;
             self.get(uri).await
         })
     }
@@ -259,8 +265,9 @@ mod tests {
     fn jwks_uri_is_rebased_onto_the_service_url() {
         let document = br#"{"jwks_uri":"https://id.example.com/auth/v1/oidc/certs"}"#;
         assert_eq!(
-            jwks_uri(
+            discovered_endpoint(
                 document,
+                "jwks_uri",
                 "https://id.example.com/auth/v1",
                 "http://rauthy:8080/auth/v1"
             )
@@ -268,8 +275,9 @@ mod tests {
             "http://rauthy:8080/auth/v1/oidc/certs"
         );
         assert_eq!(
-            jwks_uri(
+            discovered_endpoint(
                 document,
+                "jwks_uri",
                 "https://id.example.com/auth/v1",
                 "https://id.example.com/auth/v1"
             )
@@ -279,20 +287,64 @@ mod tests {
     }
 
     #[test]
+    fn the_token_endpoint_is_found_like_the_keys() {
+        let document = br#"{"jwks_uri":"https://i/a","token_endpoint":"https://id.example.com/auth/v1/oauth2/token"}"#;
+        assert_eq!(
+            discovered_endpoint(
+                document,
+                "token_endpoint",
+                "https://id.example.com/auth/v1",
+                "http://rauthy:8080/auth/v1"
+            )
+            .unwrap(),
+            "http://rauthy:8080/auth/v1/oauth2/token"
+        );
+        assert!(
+            discovered_endpoint(
+                br#"{"jwks_uri":"https://i/a"}"#,
+                "token_endpoint",
+                "https://i",
+                "http://s"
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn jwks_uri_outside_the_issuer_is_kept_and_bad_documents_fail() {
         let elsewhere = br#"{"jwks_uri":"https://keys.example.com/certs"}"#;
         assert_eq!(
-            jwks_uri(elsewhere, "https://id.example.com", "http://idp:8080").unwrap(),
+            discovered_endpoint(
+                elsewhere,
+                "jwks_uri",
+                "https://id.example.com",
+                "http://idp:8080"
+            )
+            .unwrap(),
             "https://keys.example.com/certs"
         );
         // A prefix match must end at a path boundary.
         let lookalike = br#"{"jwks_uri":"https://id.example.com.evil.test/certs"}"#;
         assert_eq!(
-            jwks_uri(lookalike, "https://id.example.com", "http://idp:8080").unwrap(),
+            discovered_endpoint(
+                lookalike,
+                "jwks_uri",
+                "https://id.example.com",
+                "http://idp:8080"
+            )
+            .unwrap(),
             "https://id.example.com.evil.test/certs"
         );
-        assert!(jwks_uri(b"{}", "https://i", "http://s").is_err());
-        assert!(jwks_uri(b"nope", "https://i", "http://s").is_err());
-        assert!(jwks_uri(br#"{"jwks_uri":"file:///keys"}"#, "https://i", "http://s").is_err());
+        assert!(discovered_endpoint(b"{}", "jwks_uri", "https://i", "http://s").is_err());
+        assert!(discovered_endpoint(b"nope", "jwks_uri", "https://i", "http://s").is_err());
+        assert!(
+            discovered_endpoint(
+                br#"{"jwks_uri":"file:///keys"}"#,
+                "jwks_uri",
+                "https://i",
+                "http://s"
+            )
+            .is_err()
+        );
     }
 }

@@ -60,8 +60,10 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` | `3600` | Gültigkeit des Schlüssel-Caches |
 | `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS` | `30` | Mindestabstand zwischen zwei Schlüsselabrufen (Schutz vor gefälschten `kid`) |
 | `FEDIFINANCE_AUTH_LEEWAY_SECS` | `30` | Toleranz für Zeitabweichungen bei `exp`/`nbf` (höchstens 300) |
-| `FEDIFINANCE_AUTH_SERVICE_URL` | `<issuer>` | Adresse des IdP für Server-zu-Server-Aufrufe (Discovery, Token- und Admin-API), z. B. clusterinterne URL; bei einem Keycloak-Issuer (`…/realms/<mandant>`) muss sie ebenfalls auf `/realms/<mandant>` enden. Der Hostname muss zum Issuer passen, weil Keycloak daraus die Audience der Admin-API ableitet |
-| `FEDIFINANCE_AUTH_ADMIN_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend` (Client Credentials) für die Benutzerverwaltung; ohne Angabe antworten `/api/v1/users` mit 503 |
+| `FEDIFINANCE_AUTH_SERVICE_URL` | `<issuer>` | Adresse des IdP für Server-zu-Server-Aufrufe (Discovery, Token-Endpunkt, Admin-API), z. B. clusterinterne URL; Adressen unterhalb des Issuers aus der Discovery werden darauf umgesetzt |
+| `FEDIFINANCE_AUTH_ADMIN_URL` | `<service url>` | Basis der Rauthy-Admin-API (`…/auth/v1`) |
+| `FEDIFINANCE_AUTH_ADMIN_API_KEY` (`…_FILE`) | – | API-Key `<name>$<geheimnis>` (Rauthy, Minimalrechte: Users lesen/anlegen/ändern, Roles lesen) für die Benutzerverwaltung; ohne Angabe antworten `/api/v1/users` mit 503 |
+| `FEDIFINANCE_AUTH_CLIENT_ROLES` | `fedifinance-ai=ai-service` | Rollen von Dienst-Clients: Tokens ohne `sub` (Client Credentials) erhalten die Rollen ihres Clients (`azp`); Format `client=rolle[+rolle],…`, leer = keine |
 | `FEDIFINANCE_AI_GATEWAY_URL` | – | Basis-URL des AI-Gateways (E14); braucht `FEDIFINANCE_AUTH_ISSUER` |
 | `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |
 | `FEDIFINANCE_VIES_URL` | – (Abfrage aus) | VIES-REST-Endpunkt `…/rest-api/check-vat-number` für die USt-IdNr.-Prüfung (E04-07), z. B. `https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number` |
@@ -81,8 +83,8 @@ in Logs (`Debug` ist maskiert).
 - **Fehlerformat:** RFC 9457 Problem Details (`application/problem+json`) für alle Fehler, auch 404, 405, 408, 413, 422,
   500 und 503. Felder: `type` (`urn:fedifinance:problem:<slug>`), `title`, `status`, `detail`, optional `errors`
   (je Feld `field` und `message`). Interne Fehler (500) enthalten nie die Ursache; sie steht nur im Log.
-- **Authentifizierung/Autorisierung:** Fachliche Endpunkte verlangen ein Keycloak-Access-Token (`Authorization:
-  Bearer <access-token>`); der Extraktor `Authenticated` liefert die `Identity` (Subject, Rollen), Use-Cases prüfen mit
+- **Authentifizierung/Autorisierung:** Fachliche Endpunkte verlangen ein Keycloak-Access-Token (Header `Authorization`
+  mit dem Schema `Bearer` und dem Token); der Extraktor `Authenticated` liefert die `Identity` (Subject, Rollen), Use-Cases prüfen mit
   `identity.require(Permission::…)`; 401 mit `WWW-Authenticate`, 403 nennt die fehlende Berechtigung, 503 wenn Keycloak
   nie erreichbar war. Details, Rollenmatrix und Realm: [identity.md](identity.md). Betriebsendpunkte und
   `/api/v1/version` bleiben offen.
@@ -305,4 +307,3 @@ Webpki-Root-Daten (Lizenz CDLA-Permissive-2.0, nicht in der Allowlist), und Zeit
 Für die Token-Prüfung gilt dasselbe: Signaturen prüft `ring` (ohnehin über rustls im Abhängigkeitsbaum), kein
 `jsonwebtoken` (zöge `rsa`, RUSTSEC-2023-0071, bzw. aws-lc mit nicht erlaubter OpenSSL-Lizenz). Der JWKS-Abruf nutzt
 `ureq` mit rustls/ring und den Systemzertifikaten (`rustls-native-certs`), nicht die Webpki-Root-Daten.
-
