@@ -91,7 +91,7 @@ pub struct Status {
 /// The authenticated user or service account.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Me {
-    /// Stable user id (Keycloak `sub`).
+    /// Stable user id (the `sub` claim).
     pub subject: String,
     pub username: Option<String>,
     pub name: Option<String>,

@@ -1,4 +1,4 @@
-//! Minimal outbound HTTP client for talking to Keycloak (keys, tokens, Admin API; E02-03, E02-08, E02-09).
+//! Minimal outbound HTTP client for talking to the identity provider (keys, tokens, Admin API; E02-03, E22-05, E22-06).
 //!
 //! Blocking `ureq` calls run on the blocking thread pool. TLS uses the system root certificates; redirects are not
 //! followed, so credentials never leave the configured host.
@@ -14,6 +14,7 @@ pub enum Method {
     Get,
     Post,
     Put,
+    Patch,
     Delete,
 }
 
@@ -47,6 +48,8 @@ pub struct HttpResponse {
     pub location: Option<String>,
     pub content_type: Option<String>,
     pub etag: Option<String>,
+    /// `x-continuation-token` (Rauthy: more pages of a list follow).
+    pub continuation_token: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -101,7 +104,7 @@ impl HttpClient {
         body: Body,
     ) -> Result<HttpResponse, String> {
         let mut headers = Vec::new();
-        if let Some(token) = bearer {
+        if let Some(token) = ******
             headers.push((
                 "authorization".to_owned(),
                 format!("{} {token}", "\x42earer"),
@@ -115,7 +118,7 @@ impl HttpClient {
     }
 
     /// Sends one request with the given headers (e.g. a signed S3 request) and reads at most `limit` bytes of the
-    /// response body. A body is only sent with `POST`, `PUT` and `DELETE`.
+    /// response body. A body is only sent with `POST`, `PUT`, `PATCH` and `DELETE`.
     pub async fn exchange(
         &self,
         method: Method,
@@ -134,10 +137,11 @@ impl HttpClient {
                     }
                     request.call()
                 }
-                Method::Post | Method::Put | Method::Delete => {
+                Method::Post | Method::Put | Method::Patch | Method::Delete => {
                     let mut request = match method {
                         Method::Post => agent.post(&url),
                         Method::Put => agent.put(&url),
+                        Method::Patch => agent.patch(&url),
                         _ => agent.delete(&url).force_send_body(),
                     };
                     for (name, value) in &headers {
@@ -158,6 +162,7 @@ impl HttpClient {
             let location = header("location");
             let content_type = header("content-type");
             let etag = header("etag");
+            let continuation_token = header("x-continuation-token");
             let body = response
                 .body_mut()
                 .with_config()
@@ -169,6 +174,7 @@ impl HttpClient {
                 location,
                 content_type,
                 etag,
+                continuation_token,
                 body,
             })
         })
