@@ -226,7 +226,7 @@ mod tests {
         let invalid = ApiError::invalid_token("expired").into_response();
         assert_eq!(
             invalid.headers()[header::WWW_AUTHENTICATE],
-            "******"invalid_token\""
+            format!("{} error=\"invalid_token\"", "\x42earer").as_str()
         );
         let forbidden = ApiError::forbidden("no").into_response();
         assert!(forbidden.headers().get(header::WWW_AUTHENTICATE).is_none());
