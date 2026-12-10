@@ -13,7 +13,7 @@ export function NotFound() {
   )
 }
 
-/** Shown after the Keycloak logout; does not sign in again by itself. */
+/** Shown after the logout at the identity provider; does not sign in again by itself. */
 export function SignedOut() {
   const { t } = useI18n()
   const { login } = useAuth()

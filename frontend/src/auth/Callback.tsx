@@ -4,7 +4,7 @@ import { EmptyState, Button } from '../design'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useAuth } from './AuthProvider.tsx'
 
-/** Target of the redirect from Keycloak: redeems the authorization code, then continues at the stored path. */
+/** Target of the redirect from the identity provider: redeems the authorization code, then continues at the stored path. */
 export function Callback() {
   const { completeLogin, login } = useAuth()
   const { t } = useI18n()
@@ -26,7 +26,7 @@ export function Callback() {
     }
   }, [completeLogin, navigate])
 
-  // No automatic retry: a failing callback would otherwise loop between the app and Keycloak.
+  // No automatic retry: a failing callback would otherwise loop between the app and the provider.
   if (failed) {
     return (
       <main className="page-center">

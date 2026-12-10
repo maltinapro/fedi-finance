@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { deferSetup, loginAs, setPreferences } from './login.ts'
 
-// Each test signs in on its own: the point is the real Keycloak round trip (code + PKCE) and `GET /api/v1/me`.
+// Each test signs in on its own: the point is the real Rauthy round trip (code + PKCE) and `GET /api/v1/me`.
 test.describe('login smoke test', () => {
   test.beforeEach(async ({ page }) => {
     await setPreferences(page, { lang: 'en', theme: 'light' })

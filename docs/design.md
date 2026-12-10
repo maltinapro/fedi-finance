@@ -113,7 +113,7 @@ Belegarten übernommen. Ergänzungen:
 
 ### 3.1 Anmeldeseite (Rauthy)
 
-Die Anmeldung ist Rauthys eigene Oberfläche ([identity.md](identity.md) §2b). Übernommen:
+Die Anmeldung ist Rauthys eigene Oberfläche ([identity.md](identity.md) §2a). Übernommen:
 
 - **Farben** hell/dunkel aus den M3-Tokens (Primary `#4A2FB0`/`#CABEFF`, Surface, On-Surface, On-Surface-Variant, Error)
   über Rauthys Theme (`theme.json`); Rauthy rechnet in HSL, die Werte sind gerundet.

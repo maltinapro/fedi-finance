@@ -20,14 +20,14 @@
 
 ## Ressourcen je Mandant
 
-Identity (E22): Statt eines anteiligen zentralen Keycloak läuft je Mandant ein Rauthy im Namespace. Messwerte aus E22-01/E22-04
+Identity (E22): Je Mandant läuft ein Rauthy im Namespace (statt eines zentralen Identity-Dienstes, vgl. [decisions.md](decisions.md) Nr. 6). Messwerte aus E22-01/E22-04
 (Rauthy 0.38.2, Postgres-Backend, Dev-Stack):
 
-| Baustein | vorher (Keycloak, ein Realm je Mandant) | nachher (Rauthy je Mandant) |
-| --- | --- | --- |
-| Identity-Dienst | zentral ca. 0,5–1 GB (JVM) für alle Mandanten, dazu eigene Keycloak-DB; je Mandant anteilig, aber gemeinsamer Ausfall und gemeinsame Updates | Ruhe ca. **43 MiB**; Spitze bei Anmeldungen +2 × 64 MiB (Argon2id, `max_hash_threads = 2`, [identity.md](identity.md) §6) → Request 64 MiB, **Limit 256 MiB** |
-| Branding-Sidecar (nginx) | – (Keycloak-Theme im Keycloak) | ca. 4 MiB → Request 16 MiB, Limit 32 MiB |
-| Datenbank | eigene Keycloak-DB | Datenbank `rauthy` im CNPG-Cluster des Mandanten (wenige MB), im Barman-Backup enthalten |
+| Baustein | Rauthy je Mandant |
+| --- | --- |
+| Identity-Dienst | Ruhe ca. **43 MiB**; Spitze bei Anmeldungen +2 × 64 MiB (Argon2id, `max_hash_threads = 2`, [identity.md](identity.md) §6) → Request 64 MiB, **Limit 256 MiB** |
+| Branding-Sidecar (nginx) | ca. 4 MiB → Request 16 MiB, Limit 32 MiB |
+| Datenbank | Datenbank `rauthy` im CNPG-Cluster des Mandanten (wenige MB), im Barman-Backup enthalten |
 
 Die übrigen Bausteine (Backend, Frontend, Postgres, PDFCraft-Anteil) legt E12-11 in Profilen fest.
 

@@ -1,13 +1,9 @@
 # Identity, Login, SSO, Rollen & Rechte
 
-> **Umstieg (E22):** Entschieden ist **ein Rauthy je Mandanten-Namespace** statt eines zentralen Keycloak
-> ([decisions.md](decisions.md) Nr. 6, [E22](epics/E22-identity-rauthy.md)). Die Token-Prüfung (Abschnitt 3) ist bereits
-> IdP-neutral; Dev-Stack (E22-04), Benutzerverwaltung (E22-05), Service-Auth (E22-06), Anmeldeseite (E22-08), SSO
-> (E22-09) und Sicherheitsrichtlinien (E22-10) laufen bereits gegen Rauthy. Realm als Code (§2a) beschreibt bis E22-13 noch Keycloak.
-
-Umsetzung von Epic [E02](epics/E02-identity-rollen.md). Anmeldung über **Keycloak** (OIDC, Authorization Code Flow mit PKCE),
-das Backend prüft die Access-Tokens selbst (JWKS) und erzwingt ein Rollen-/Rechtemodell. Das Backend speichert keine
-Passwörter und kennt keine Sitzungen: Identität und Rollen kommen ausschließlich aus dem Token.
+Umsetzung von Epic [E02](epics/E02-identity-rollen.md) und [E22](epics/E22-identity-rauthy.md). Anmeldung über **Rauthy**
+(OIDC, Authorization Code Flow mit PKCE), das Backend prüft die Access-Tokens selbst (JWKS) und erzwingt ein
+Rollen-/Rechtemodell. Das Backend speichert keine Passwörter und kennt keine Sitzungen: Identität und Rollen kommen
+ausschließlich aus dem Token.
 
 ## 1. Topologie (Entscheidung)
 
@@ -17,22 +13,12 @@ Namespace des Mandanten und werden mit ihm gesichert, wiederhergestellt, exporti
 Issuer (`FEDIFINANCE_AUTH_ISSUER=https://<mandant-domain>/auth/v1`) an seinen IdP gebunden. Begründung, Vergleich und
 Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
 
-**Übergang (gilt bis E22-13): ein Keycloak im Cluster, ein Realm je Mandant.**
+Warum ein IdP je Mandant: Ausfall, Update oder Kompromittierung trifft nur einen Mandanten, und Backup, Restore, Export und
+Offboarding umfassen auch die Benutzer. Rauthy braucht dafür nur ca. 43 MiB RAM im Ruhezustand
+([operations.md](operations.md)). Ein Token eines anderen Mandanten hat einen anderen `iss` und wird abgelehnt. Wer SAML
+verlangt, braucht eine SAML→OIDC-Brücke oder (Rückfall) Zitadel; das Backend ändert sich dadurch nicht (nur der Issuer).
 
-- Der Mandant (Namespace, siehe [architecture.md](architecture.md)) ist über den **Issuer** an seinen Realm gebunden:
-  `FEDIFINANCE_AUTH_ISSUER=https://<keycloak>/realms/<mandant>`. Ein Token eines anderen Realms hat einen anderen
-  `iss` und wird abgelehnt; Benutzer, Rollen, Passwörter, IdP-Anbindungen und MFA sind je Realm getrennt.
-- Warum nicht ein Keycloak je Mandant: Keycloak ist ressourcenhungrig (JVM, eigene DB), ein gemeinsamer Betrieb mit
-  Backup (CloudNativePG/Velero, [operations.md](operations.md)) und Updates ist deutlich günstiger; die Isolation, die
-  für Buchhaltungsdaten zählt, liegt in den Realms und in den Mandanten-Datenbanken, nicht im Identity-Dienst. Der
-  Realm-Admin (Master-Realm) ist reiner Betreiberzugang und gehört nicht zum Mandanten.
-- Rückfall: Wer vollständige Isolation verlangt, betreibt einen eigenen Keycloak; das Backend ändert sich dadurch nicht
-  (nur der Issuer).
-
-## 2. Konfiguration als Code (Rauthy, E22-04)
-
-> Seit E22-04 ist Rauthy der Identity-Provider der Dev-Umgebung. Die Keycloak-Abschnitte weiter unten (Realm, Admin-API,
-> Dienst-Clients, IdP-Brokering) sind der Stand vor E22 und werden mit E22-08, E22-09 und E22-13 ersetzt bzw. entfernt.
+## 2. Konfiguration als Code (Rauthy)
 
 `deploy/rauthy/` enthält die Vorlage eines Mandanten:
 
@@ -44,10 +30,10 @@ Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
 | `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern, AuthProviders lesen/anlegen/ändern, Secrets ändern (Passwort-Richtlinie; liest keine Secrets); nur zum Einrichten von Audience, Branding, Richtlinien und SSO, im Betrieb entfernen oder mit kurzem `exp`) |
 | `render-bootstrap.sh <mandant> <app-url> <out-dir>` | setzt `@APP_URL@` ein und schreibt das Bootstrap-Verzeichnis; optional `USERS_FILE` (nur Entwicklung) und feste Secrets (`AI_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET`, `BACKEND_API_KEY_SECRET`, `PROVISION_KEY_SECRET`; alphanumerisch, Client-Secrets genau 64 Zeichen, API-Key-Secrets mindestens 64), sonst `generate` |
 | `provision.sh <base-url>` | trägt idempotent über die Admin-API `allowed_resources` und `default_aud` an den Clients ein, damit Access-Tokens die richtige Audience tragen (`fedifinance-app` und `fedifinance-ai` → `fedifinance-api`, `fedifinance-backend-ai` → `fedifinance-ai-gateway`), und setzt die Passwort-Richtlinie (§6) |
-| `apply-branding.sh <base-url>` | setzt idempotent über die Admin-API Theme (M3-Farben hell/dunkel aus `branding/theme.json`), Logo und Favicon der Clients `fedifinance-app` und `rauthy` (Kontoseite, E-Mails), siehe 2b |
+| `apply-branding.sh <base-url>` | setzt idempotent über die Admin-API Theme (M3-Farben hell/dunkel aus `branding/theme.json`), Logo und Favicon der Clients `fedifinance-app` und `rauthy` (Kontoseite, E-Mails), siehe 2a |
 | `apply-idp.sh <base-url> <provider.json>` | legt einen externen OIDC-Anbieter (SSO) idempotent an, siehe 5. |
 | `idp/generic-oidc.example.json` | Vorlage eines externen OIDC-Anbieters mit Regel Gruppe → Rolle |
-| `branding/` | `theme.json`, `login.css` (Zusatz-CSS mit Logo-Sticker als Wasserzeichen) und `nginx.conf.template` (Branding-Proxy vor Rauthy), siehe 2b |
+| `branding/` | `theme.json`, `login.css` (Zusatz-CSS mit Logo-Sticker als Wasserzeichen) und `nginx.conf.template` (Branding-Proxy vor Rauthy), siehe 2a |
 
 Ein Test (`backend/crates/api/tests/idp_bootstrap.rs`) hält die Bootstrap-Rollen und die Rollen des Backends deckungsgleich
 und prüft die Sicherheitseigenschaften der Clients (öffentlicher Web-Client nur mit Code + PKCE, Dienst-Clients nur
@@ -58,7 +44,7 @@ fragt `/auth/v1/health` von außen ab). `PG_TLS` muss gesetzt sein (`disable`, `
 gleicht Rollen und Clients ab (ohne zu löschen und ohne `allowed_resources`/`default_aud` zu überschreiben); Benutzer, API-Keys und
 Auth-Provider werden nur auf leerer Datenbank angelegt. Generierte Secrets liest `rauthy bootstrap get` aus.
 
-## 2b. Anmeldeseite, Sprache und E-Mails (Rauthy, E22-08)
+## 2a. Anmeldeseite, Sprache und E-Mails (Rauthy, E22-08)
 
 Rauthys Anmelde-, Konto- und Passwortseiten sehen aus wie FediFinance ([design.md](design.md) §3) und sind standardmäßig
 deutsch. Drei Bausteine, alle als Code:
@@ -97,51 +83,6 @@ Die Kontoseite (`<issuer>/account`: Passwort, MFA, Passkeys, Sitzungen) erreicht
 Menü. Screenshots der Anmeldeseite: `npm run screenshots` schreibt `frontend/screenshots/login/<lang>-<theme>-<breite>.png`;
 `frontend/e2e/branding.e2e.ts` prüft Stylesheet, Wasserzeichen und Sprache.
 
-## 2a. Realm als Code (Keycloak, Stand vor E22)
-
-`deploy/keycloak/realm.template.json` ist die Vorlage eines Realms (Platzhalter `@REALM@`, `@APP_URL@`, **keine**
-Benutzer, **keine** Secrets). `deploy/keycloak/render-realm.sh <realm> <app-url>` setzt sie ein und schreibt einen
-Keycloak-Import auf stdout:
-
-```
-deploy/keycloak/render-realm.sh f1 https://f1.example.com > f1.json   # Import: kc.sh start --import-realm bzw. Admin-API
-```
-
-Optional per Umgebungsvariablen: `USERS_FILE` (Benutzer, nur Entwicklung), `IDP_FILE` (externer IdP, siehe 5.),
-`AI_CLIENT_SECRET`, `BACKEND_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET` (feste Secrets der Dienst-Clients, nur Entwicklung; sonst
-erzeugt Keycloak welche, die das Provisioning in das Secret des Mandanten übernimmt) und `DEFAULT_TOTP=false` (siehe 6.). Der Import ist
-idempotent nur für neue Realms (Keycloak überspringt vorhandene); spätere Änderungen für bestehende Realms spielt das
-Provisioning (E12-01) per Admin-API bzw. `keycloak-config-cli` mit derselben Vorlage ein. Ein Test
-(`backend/crates/api/tests/realm.rs`) hält Realm-Rollen und Backend-Rollen deckungsgleich.
-
-### Clients
-
-| Client | Typ | Zweck |
-| --- | --- | --- |
-| `fedifinance-app` | öffentlich, Authorization Code + **PKCE (S256)** | Web-App im Browser; Implicit und Direct-Access-Grants sind aus; Redirect-URIs nur unter der App-URL; Audience-Mapper `fedifinance-api`; Claim `access_expires_at` |
-| `fedifinance-api` | bearer-only | Resource Server (Audience der Tokens), meldet niemanden an |
-| `fedifinance-ai` | vertraulich, Client Credentials | Dienstkonto des KI-Assistenten (Rolle `ai-service`), Audience-Mapper `fedifinance-api` |
-| `fedifinance-backend` | vertraulich, Client Credentials | Dienstkonto des Backends für die Keycloak-Admin-API (Benutzerverwaltung): nur `query-users`, `view-users`, `manage-users`, `view-realm` aus `realm-management`, keine FediFinance-Rolle; Scope `kc-admin-api` |
-| `fedifinance-backend-ai` | vertraulich, Client Credentials | Dienstkonto des Backends für Aufrufe des AI-Gateways: keine Rollen, Token mit Audience `fedifinance-ai-gateway` |
-| `fedifinance-ai-gateway` | bearer-only | Resource Server (Audience) des AI-Gateways |
-
-Der Browser hält kein Client-Secret. Access-Tokens leben 5 Minuten, Refresh-Tokens werden rotiert
-(`revokeRefreshToken`).
-
-### Login-Theme
-
-> Abgelöst durch das Rauthy-Branding (2b, E22-08); das Keycloak-Theme wird mit E22-13 entfernt.
-
-Die Anmeldeseite nutzte das Keycloak-Theme `fedifinance` (`deploy/keycloak/themes/fedifinance/login/`, Kind des
-klassischen Themes `keycloak`, nur CSS und Logo, keine Templates). Es übernimmt die Farben und Formen aus
-`docs/design.md` (M3-Tokens, hell/dunkel per `prefers-color-scheme`, Pill-Buttons, Karte mit 28 px Radius), zeigt
-Maskottchen und Wortmarke im Kopf und das Logo als schräg gestellten, leicht unscharfen „Sticker“ im Hintergrund.
-Die Realm-Vorlage setzt `"loginTheme": "fedifinance"`; der Dev-Stack bindet das Verzeichnis nach
-`/opt/keycloak/themes/fedifinance` ein. Fehlt das Theme, fällt Keycloak mit einer Warnung auf das Standard-Theme
-zurück. Ein bestehender Dev-Realm wird nicht neu importiert: `make dev-reset && make dev` oder das Theme in der
-Admin-Konsole unter *Realm settings → Themes* setzen. Für Produktion bringt das Keycloak-Image bzw. der Helm-Chart
-das Theme mit (E12).
-
 ## 3. Token-Prüfung im Backend
 
 Access-Token im Header `Authorization` (Schema `Bearer`) an `/api/v1/*`. Das Backend (`backend/crates/api/src/auth/`) prüft in dieser
@@ -159,13 +100,13 @@ nur OIDC-Standards.
 
 - **JWKS-Cache:** Schlüssel werden beim ersten Zugriff geladen und für `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` gehalten.
   Unbekannte `kid` (Schlüsselrotation) lösen höchstens einen Abruf je `FEDIFINANCE_AUTH_JWKS_MIN_REFRESH_SECS` aus, damit
-  gefälschte `kid`s keinen Abrufsturm erzeugen. Schlägt ein Abruf fehl, gelten die bekannten Schlüssel weiter; Keycloak
+  gefälschte `kid`s keinen Abrufsturm erzeugen. Schlägt ein Abruf fehl, gelten die bekannten Schlüssel weiter; wurde der IdP
   nie erreicht → 503 (nicht 401).
 - **Fehler:** 401 (Problem Details, `WWW-Authenticate`) ohne Angabe, *warum* das Token ungültig ist; abgelaufen und
   befristeter Zugang melden „expired“. 403 nennt die fehlende Berechtigung. 503, wenn die Authentifizierung nicht
   verfügbar ist.
 - **Claims → Benutzerkontext (`Identity`):** `sub`, `preferred_username`, `name`, `email`, Rollen aus
-  `roles` (Rauthy) und `realm_access.roles` (Keycloak, Übergang; die Vereinigung zählt). Unbekannte Rollen (z. B. `offline_access`) werden ignoriert, Benutzer ohne bekannte Rolle sind
+  dem Claim `roles` (flache Liste im Root des Tokens). Unbekannte Rollen (z. B. `offline_access`) werden ignoriert, Benutzer ohne bekannte Rolle sind
   gültig, haben aber keine Rechte.
 - `GET /api/v1/me` liefert Identität, Rollen und Berechtigungen des Tokens (Grundlage für das Frontend).
 - `serve` startet nur mit `FEDIFINANCE_AUTH_ISSUER` (Konfiguration siehe [backend.md](backend.md#konfiguration)).
@@ -202,21 +143,22 @@ vorbereiten, aber weder ausstellen noch buchen); **reader** Lesezugriff; **tax-a
 und exportieren); **auditor** Betriebsprüfer (lesen, exportieren, Audit-Log; zeitlich befristet, siehe unten);
 **ai-service** technisches Konto der KI (nur Lesezugriff auf Fachdaten, nie Schreibrechte).
 
-Grundsätze: Rechte kommen nur aus Rollen (die Keycloak-Standardrolle `default-roles-*` gibt keine Fachrechte); keine Rolle
+Grundsätze: Rechte kommen nur aus Rollen (Rauthys eigene Rollen, z. B. `rauthy_admin`, geben keine Fachrechte); keine Rolle
 darf gebuchte Daten ändern (GoBD, Korrekturen nur per Stornobuchung); Steuerberater und Betriebsprüfer sehen die
 Daten, ändern sie aber nicht. Mehrere Rollen addieren ihre Rechte. Ressourcenbezogene Einschränkungen (z. B. nur
 bestimmte Konten oder Zeiträume für Prüfer) sind noch nicht modelliert und kommen bei Bedarf mit den Fach-Epics.
 
 ### Befristeter Zugang (Betriebsprüfer)
 
-Ein Benutzerattribut `access_expires_at` (Unix-Sekunden, nur von Admins setzbar, im Realm als Benutzerprofil-Attribut
-deklariert) wird als gleichnamiger Claim ins Access-Token übernommen. Das Backend weist Tokens ab diesem Zeitpunkt ab
-(401, „expired“) – unabhängig von der Token-Lebensdauer. Zusätzlich sollte der Benutzer in Keycloak deaktiviert
-werden; das Attribut ist die Absicherung, falls das vergessen wird.
+Ein Benutzer kann ein Ablaufdatum haben (API-Feld `access_expires_at`, in Rauthy `user_expires`; nur Admins, nur beim Anlegen,
+siehe §8). Rauthy erzwingt es nativ: ab dem Zeitpunkt sind Sitzungen und Refresh-Tokens ungültig und Anmeldungen werden
+abgelehnt (ein Scheduler prüft stündlich, `SCHED_USER_EXP`); ein bereits ausgestelltes Access-Token lebt höchstens 5 Minuten.
+Das Token trägt keinen Ablauf-Claim. Enthält ein Token dennoch einen Claim `access_expires_at` (Unix-Sekunden, z. B. aus einem
+Claim-Mapping), weist das Backend es ab diesem Zeitpunkt ab (401, „expired“) – unabhängig von der Token-Lebensdauer.
 
 ## 5. SSO / externe Identity Provider (Rauthy, E22-09)
 
-Externe OIDC-Anbieter eines Unternehmens (Microsoft Entra ID, Google Workspace, Okta, ein anderes Keycloak/Rauthy, …)
+Externe OIDC-Anbieter eines Unternehmens (Microsoft Entra ID, Google Workspace, Okta, ein anderes Rauthy, …)
 hängen als **Upstream-Provider** am Rauthy des Mandanten. Benutzer wählen auf der Anmeldeseite den Anbieter (oder die
 App leitet mit `idp_hint=<provider-id>` direkt weiter), melden sich dort an und erhalten von Rauthy ein Token mit denselben
 Claims wie lokale Benutzer. Das Backend kennt externe IdPs nicht.
@@ -271,14 +213,14 @@ ungeprüft, insbesondere Microsoft Entra ID: `groups` enthält Objekt-IDs statt 
 
 ## 6. MFA, Passwörter, Sitzungen (Rauthy, E22-10)
 
-Alle Werte stehen als Code in `deploy/rauthy/` (`config.toml`, `bootstrap/clients.json`, `provision.sh`). Abbildung der
-bisherigen Keycloak-Vorgaben (E02-07):
+Alle Werte stehen als Code in `deploy/rauthy/` (`config.toml`, `bootstrap/clients.json`, `provision.sh`). Vorgaben aus E02-07
+und ihre Umsetzung:
 
-| Vorgabe (bisher Keycloak) | Rauthy | Wo | Bewertung |
+| Vorgabe | Rauthy | Wo | Anmerkung (Abweichung von der Vorgabe) |
 | --- | --- | --- | --- |
 | MFA: TOTP-Pflicht für neue Benutzer, WebAuthn möglich | `force_mfa: true` am Client `fedifinance-app`: jeder Benutzer braucht einen **Passkey** (WebAuthn/FIDO2). Dev-Stack: `FORCE_MFA=false` (E2E-Tests ohne Passkey). Admin-Oberfläche: `admin_force_mfa = true` | `clients.json`, `render-bootstrap.sh`, `config.toml [mfa]` | Abweichung: Rauthy kennt kein TOTP per Authenticator-App, nur Passkeys (stärker, phishing-resistent) und E-Mail-OTP; E-Mail-OTP bleibt aus (`[otp] enable = false`). Wer keinen Passkey nutzen kann, braucht einen Sicherheitsschlüssel oder ein Gerät mit Plattform-Passkey |
 | Passwort ≥ 12 Zeichen, nicht der Benutzername, Historie 5 | Passwort-Richtlinie: min. 12, max. 128 Zeichen, nicht eines der letzten 5, keine Zeichenklassen-Pflicht, kein Ablauf (NIST SP 800-63B) | `provision.sh` (Admin-API `PUT /password_policy`, Richtlinie liegt in der DB) | gleichwertig; „nicht der Benutzername“ entfällt, weil Rauthy keine Benutzernamen kennt |
-| Brute-Force: temporäre Sperre nach 5 Fehlversuchen bis 15 min, keine dauerhafte Sperre | Je Quell-IP: jede fehlgeschlagene Anmeldung antwortet verzögert (wachsend), Sperre der IP nach 7 Fehlversuchen 1 min, 10 → 10 min, 15 → 15 min, 20 → 1 h, ab 25 → 1 Tag; Erkennung von Credential Stuffing (15 verschiedene Kombinationen in 3 h → 24 h); kein Konto wird gesperrt | Rauthy-Standard | gleichwertig, keine dauerhafte Aussperrung eines Kontos. Abweichung: Sperre wirkt je IP, hinter einem gemeinsamen NAT trifft sie alle Benutzer dieser IP (bis 1 Tag). Voraussetzung ist die echte Client-IP: `proxy_mode` + Branding-Proxy (`X-Real-IP`), der Ingress muss `X-Real-IP` setzen (§2b) |
+| Brute-Force: temporäre Sperre nach 5 Fehlversuchen bis 15 min, keine dauerhafte Sperre | Je Quell-IP: jede fehlgeschlagene Anmeldung antwortet verzögert (wachsend), Sperre der IP nach 7 Fehlversuchen 1 min, 10 → 10 min, 15 → 15 min, 20 → 1 h, ab 25 → 1 Tag; Erkennung von Credential Stuffing (15 verschiedene Kombinationen in 3 h → 24 h); kein Konto wird gesperrt | Rauthy-Standard | gleichwertig, keine dauerhafte Aussperrung eines Kontos. Abweichung: Sperre wirkt je IP, hinter einem gemeinsamen NAT trifft sie alle Benutzer dieser IP (bis 1 Tag). Voraussetzung ist die echte Client-IP: `proxy_mode` + Branding-Proxy (`X-Real-IP`), der Ingress muss `X-Real-IP` setzen (§2a) |
 | Sitzung: Leerlauf 30 min, max. 10 h | `session_timeout = '30m'`, `session_lifetime = '10h'` | `config.toml [lifetimes]` | gleichwertig |
 | Access-Token 5 min, Refresh-Rotation | `access_token_lifetime: 300` je Client; Refresh-Tokens rotieren bei jeder Verwendung (altes nur 5 s Gnadenfrist), leben 30 min über ihr Access-Token hinaus (`refresh_token_lifetime = '30m'`) | `clients.json`, `config.toml` | gleichwertig. Rauthy begrenzt eine Refresh-Kette nicht auf die Sitzungsdauer; die App beendet die Sitzung deshalb selbst, wenn `auth_time` des ID-Tokens älter als 10 h ist (`MAX_SESSION_SECONDS`, `frontend/src/auth/AuthProvider.tsx`) |
 | Selbstregistrierung aus, Benutzername nicht änderbar | `[user_registration] enable = false`; E-Mail-Änderung über die Kontoseite nur mit Bestätigung an die neue Adresse | `config.toml` | gleichwertig |
@@ -356,8 +298,7 @@ Rauthy, mit dem API-Key `fedifinance-backend` (nicht mit dem Token des Aufrufers
 | `GET /api/v1/users/{id}` | ein Benutzer |
 | `PATCH /api/v1/users/{id}` | `enabled` (deaktivieren/reaktivieren) und/oder `roles` (ersetzt die FediFinance-Rollen; andere Rollen, z. B. Rauthys eigene, und `ai-service` bleiben) |
 
-Rauthy kennt keine Benutzernamen: ein Benutzer wird über seine E-Mail-Adresse identifiziert (das Feld `username` und die Antwortfelder
-`invitation_sent`/`CreatedUser` des Keycloak-Stands entfallen; `POST` liefert direkt den Benutzer). Rauthys Liste enthält weder
+Rauthy kennt keine Benutzernamen: ein Benutzer wird über seine E-Mail-Adresse identifiziert (es gibt kein Feld `username`; `POST` liefert direkt den Benutzer, die Einladung sendet Rauthy immer). Rauthys Liste enthält weder
 Rollen noch Status und kann nicht suchen; das Backend liest deshalb alle Benutzer (bei mehr als der Seitengröße von Rauthy seitenweise
 über `x-continuation-token`), filtert und sortiert selbst und lädt nur die Benutzer der angefragten Seite im Detail.
 
@@ -373,7 +314,7 @@ Mailpit). Die Oberfläche folgt mit E03.
 
 `make dev` rendert das Bootstrap-Verzeichnis (`deploy/rauthy/render-bootstrap.sh dev http://localhost:5173`, Benutzer aus
 `deploy/dev/rauthy/users.json`) nach `deploy/dev/.generated/rauthy/`, startet Postgres, Rauthy mit Branding-Proxy
-(`rauthy-branding`, 2b) und Mailpit, wartet auf `/auth/v1/health` und führt `deploy/rauthy/provision.sh` und
+(`rauthy-branding`, 2a) und Mailpit, wartet auf `/auth/v1/health` und führt `deploy/rauthy/provision.sh` und
 `deploy/rauthy/apply-branding.sh` aus. Rauthy läuft unter <http://localhost:8081/auth/v1> (Ruhe-RAM
 ca. 43 MiB mit dem Postgres-Backend), Mailpit (Einladungs- und Passwort-Mails) unter <http://localhost:8025>. `make run` setzt
 `FEDIFINANCE_AUTH_ISSUER=http://localhost:8081/auth/v1` (Discovery liefert die JWKS und den Token-Endpunkt) und `FEDIFINANCE_AUTH_ADMIN_API_KEY` (API-Key `fedifinance-backend`). Änderungen an den Bootstrap-Dateien wirken
@@ -404,7 +345,7 @@ Helm-Values (E12-17) in dieselbe Gruppe. Lizenz und Herkunft: `decisions.md` (Ä
 
 ## 10. Offen
 
-- Benutzer-Oberfläche für `/api/v1/users` (E03) und Einladungs-SMTP je Realm (Provisioning E12); bis dahin Aufruf per API
+- Benutzer-Oberfläche für `/api/v1/users` (E03) und Einladungs-SMTP je Mandant (Provisioning E12); bis dahin Aufruf per API
   oder Rauthy-Admin-Oberfläche.
 - Der AI-Gateway (E14) und der PDFCraft-Client (E07) nutzen `AppState.outbound`; ihre Aufrufe entstehen mit den Epics.
 - Test gegen einen echten Drittanbieter (Google, Microsoft Entra ID, …) – bisher nur gegen einen zweiten Rauthy (5.); es gibt

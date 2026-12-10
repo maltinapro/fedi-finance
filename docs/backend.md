@@ -54,7 +54,7 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_CORS_ALLOWED_ORIGINS` | leer | Kommagetrennte erlaubte Origins; leer = keine Cross-Origin-Zugriffe |
 | `FEDIFINANCE_JOBS_WORKER_ENABLED` | `true` | Job-Worker im Prozess starten |
 | `FEDIFINANCE_JOBS_POLL_INTERVAL_SECS` | `5` | Abfrageintervall des Workers |
-| `FEDIFINANCE_AUTH_ISSUER` | – (Pflicht für `serve`) | Issuer des Identity-Providers des Mandanten (Rauthy: `https://<mandant-domain>/auth/v1`, Keycloak im Übergang: `https://…/realms/<mandant>`); nur `https` (`http` nur für localhost); ein abschließendes `/` wird beim Vergleich ignoriert |
+| `FEDIFINANCE_AUTH_ISSUER` | – (Pflicht für `serve`) | Issuer des Identity-Providers des Mandanten (Rauthy: `https://<mandant-domain>/auth/v1`); nur `https` (`http` nur für localhost); ein abschließendes `/` wird beim Vergleich ignoriert |
 | `FEDIFINANCE_AUTH_AUDIENCE` | `fedifinance-api` | Erwartete Audience der Access-Tokens |
 | `FEDIFINANCE_AUTH_JWKS_URL` | OIDC-Discovery (`jwks_uri`) | Abrufadresse der Signaturschlüssel; nur setzen, wenn die Discovery nicht genutzt werden soll |
 | `FEDIFINANCE_AUTH_JWKS_CACHE_SECS` | `3600` | Gültigkeit des Schlüssel-Caches |
@@ -83,10 +83,10 @@ in Logs (`Debug` ist maskiert).
 - **Fehlerformat:** RFC 9457 Problem Details (`application/problem+json`) für alle Fehler, auch 404, 405, 408, 413, 422,
   500 und 503. Felder: `type` (`urn:fedifinance:problem:<slug>`), `title`, `status`, `detail`, optional `errors`
   (je Feld `field` und `message`). Interne Fehler (500) enthalten nie die Ursache; sie steht nur im Log.
-- **Authentifizierung/Autorisierung:** Fachliche Endpunkte verlangen ein Keycloak-Access-Token (Header `Authorization`
+- **Authentifizierung/Autorisierung:** Fachliche Endpunkte verlangen ein Access-Token des IdPs (Rauthy) (Header `Authorization`
   mit dem Schema `Bearer` und dem Token); der Extraktor `Authenticated` liefert die `Identity` (Subject, Rollen), Use-Cases prüfen mit
-  `identity.require(Permission::…)`; 401 mit `WWW-Authenticate`, 403 nennt die fehlende Berechtigung, 503 wenn Keycloak
-  nie erreichbar war. Details, Rollenmatrix und Realm: [identity.md](identity.md). Betriebsendpunkte und
+  `identity.require(Permission::…)`; 401 mit `WWW-Authenticate`, 403 nennt die fehlende Berechtigung, 503 wenn der IdP
+  nie erreichbar war. Details und Rollenmatrix: [identity.md](identity.md). Betriebsendpunkte und
   `/api/v1/version` bleiben offen.
 - **Eingaben:** Die Extraktoren `ApiJson` und `ApiQuery` liefern fehlerhafte Eingaben als Problem Details.
 - **Pagination:** Query-Parameter `page` (ab 1) und `per_page` (Standard 25, höchstens 100); ungültige Werte ergeben 422 mit
@@ -277,7 +277,7 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
 - Authentifizierung (`tests/auth.rs`, ohne Docker): Verifier mit selbst erzeugten ES256-Schlüsseln und einem festen
   RS256-Vektor (abgelaufen, falscher Issuer/Audience, manipuliert, Algorithmus-Verwechslung, Schlüsselrotation,
   Schlüsselabruf fehlgeschlagen, …), Rollenmatrix über HTTP und JWKS-Abruf gegen einen lokalen Server;
-  `tests/realm.rs` prüft das Keycloak-Realm-Template gegen die Domain-Rollen.
+  `tests/idp_bootstrap.rs` prüft das Rauthy-Bootstrap (`deploy/rauthy/bootstrap`) gegen die Domain-Rollen.
 - `tests/rauthy.rs` läuft gegen das echte Rauthy-Image (Testcontainers, Docker, `bash`, `jq`, `curl`): Service- und
   Benutzer-Tokens gegen den `Verifier`, Benutzerverwaltung über `RauthyAdmin`; Details in
   [identity.md](identity.md#91-integrationstest-und-updates-e22-12).

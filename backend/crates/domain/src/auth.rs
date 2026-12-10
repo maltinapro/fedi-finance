@@ -1,12 +1,12 @@
 //! Roles, permissions and the authenticated identity (E02-04, E02-05).
 //!
-//! Keycloak assigns *roles* (realm roles, see `deploy/keycloak/realm.template.json`); the backend never checks roles
+//! The identity provider assigns *roles* (see `deploy/rauthy/bootstrap/roles.json`); the backend never checks roles
 //! directly but asks whether the identity holds a *permission*. The role → permission matrix lives here and is the
 //! single source of truth for the documentation in `docs/identity.md` (a test keeps both in sync).
 
 use std::{collections::BTreeSet, fmt};
 
-/// A role a user or service account can hold. The identifier is the name of the Keycloak realm role.
+/// A role a user or service account can hold. The identifier is the name of the role at the identity provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
     /// Business owner / administrator of the tenant.
@@ -35,7 +35,7 @@ impl Role {
         Role::AiService,
     ];
 
-    /// Name of the Keycloak realm role.
+    /// Name of the role at the identity provider.
     pub const fn as_str(self) -> &'static str {
         match self {
             Role::Owner => "owner",
@@ -48,7 +48,7 @@ impl Role {
         }
     }
 
-    /// Parses the name of a realm role; `None` for roles this application does not know (e.g. Keycloak's own).
+    /// Parses the name of a role; `None` for roles this application does not know (e.g. the provider's own).
     pub fn from_name(name: &str) -> Option<Role> {
         Role::ALL.into_iter().find(|role| role.as_str() == name)
     }
@@ -209,12 +209,12 @@ pub struct Forbidden(pub Permission);
 /// An authenticated user or service account, derived from a validated access token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
-    /// Stable user id (`sub` claim, the Keycloak user id).
+    /// Stable user id (`sub` claim, the provider's user id).
     pub subject: String,
     pub username: Option<String>,
     pub name: Option<String>,
     pub email: Option<String>,
-    /// Known roles only; unknown realm roles are dropped.
+    /// Known roles only; unknown roles are dropped.
     pub roles: BTreeSet<Role>,
 }
 
