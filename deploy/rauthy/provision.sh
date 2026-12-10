@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Sets the audience of the app client after the first start (idempotent). The bootstrap JSON of Rauthy cannot carry
-# "allowed_resources", so the app client gets it through the Admin API with the API key "fedifinance-provision":
-# the SPA sends resource=fedifinance-api, and Rauthy then issues access tokens with aud=fedifinance-api (E22-01).
+# Sets the audiences of the clients after the first start (idempotent). The bootstrap JSON of Rauthy cannot carry
+# "allowed_resources", so the clients get them through the Admin API with the API key "fedifinance-provision": the
+# client sends resource=<audience> and Rauthy then issues access tokens with aud=<audience> (E22-01, E22-06).
 #
 #   PROVISION_KEY_SECRET=<secret> provision.sh <issuer-base-url>     e.g. http://localhost:8081
 #
-# Optional: AUDIENCE (default fedifinance-api), CLIENT_ID (default fedifinance-app).
+#   fedifinance-app         -> fedifinance-api          (the SPA calls the API)
+#   fedifinance-ai          -> fedifinance-api          (the AI assistant calls the API as service account, role ai-service)
+#   fedifinance-backend-ai  -> fedifinance-ai-gateway   (the backend calls the AI gateway; the API must not accept it)
 set -euo pipefail
 
 if [ "$#" -ne 1 ] || [ -z "${PROVISION_KEY_SECRET:-}" ]; then
@@ -13,16 +15,20 @@ if [ "$#" -ne 1 ] || [ -z "${PROVISION_KEY_SECRET:-}" ]; then
   exit 2
 fi
 base=${1%/}/auth/v1
-client=${CLIENT_ID:-fedifinance-app}
-audience=${AUDIENCE:-fedifinance-api}
 auth="Authorization: API-Key fedifinance-provision\$${PROVISION_KEY_SECRET}"
 
-current=$(curl -fsS -H "$auth" "$base/clients/$client")
-if jq -e --arg a "$audience" '(.allowed_resources // []) | index($a)' <<<"$current" >/dev/null; then
-  echo "client $client already allows the resource $audience"
-  exit 0
-fi
+set_audience() {
+  local client=$1 audience=$2 current body
+  current=$(curl -fsS -H "$auth" "$base/clients/$client")
+  if jq -e --arg a "$audience" '(.allowed_resources // []) | index($a)' <<<"$current" >/dev/null; then
+    echo "client $client already allows the resource $audience"
+    return
+  fi
+  body=$(jq --arg a "$audience" '.allowed_resources = ((.allowed_resources // []) + [$a] | unique) | .default_aud = [$a]' <<<"$current")
+  curl -fsS -X PUT -H "$auth" -H 'Content-Type: application/json' -d "$body" "$base/clients/$client" >/dev/null
+  echo "client $client now allows the resource $audience"
+}
 
-body=$(jq --arg a "$audience" '.allowed_resources = ((.allowed_resources // []) + [$a] | unique) | .default_aud = [$a]' <<<"$current")
-curl -fsS -X PUT -H "$auth" -H 'Content-Type: application/json' -d "$body" "$base/clients/$client" >/dev/null
-echo "client $client now allows the resource $audience"
+set_audience fedifinance-app fedifinance-api
+set_audience fedifinance-ai fedifinance-api
+set_audience fedifinance-backend-ai fedifinance-ai-gateway
