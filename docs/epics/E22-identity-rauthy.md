@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-10 fertig) · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-11 fertig) · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -135,8 +135,16 @@ Warum nicht die anderen:
   statt je Konto, „nicht der Benutzername“ entfällt; die 10-h-Grenze für Refresh-Ketten setzt die App über `auth_time` durch.
   Stichproben (Richtlinie, Fehlversuche → 429 nach 7, Leerlauf, JWK-Rotation) bestanden. Offen (§10): Login-Ereignisse ins
   Audit-Log (E17), MFA-Pflicht für Prüfer mit der Steuerberatung klären.
-- [ ] **E22-11 Betriebsplanung** (#170) – E12/E13/E17, operations.md, storage.md auf Rauthy je Namespace, RAM-Budget.
+- [x] **E22-11 Betriebsplanung** (#170) – E12/E13/E17, operations.md, storage.md auf Rauthy je Namespace, RAM-Budget.
   AK: Keycloak nur noch als Historie.
+  *Umsetzung:* E12: DoD „Rauthy-Instanz des Mandanten“, Keycloak aus E12-01 gestrichen, Provisioning-Schritte in E12-07,
+  Secret-Rotation in E12-09, Multi-Arch-Prüfliste in E12-16 und **neues Issue E12-17 „Rauthy im Mandanten-Chart“**
+  (StatefulSet 1 Replik, Branding-Sidecar, Ingress `/auth`, CNPG-Datenbank, Secrets per `lookup`, Probes, Limit 256 MiB,
+  securityContext, PDB, NetworkPolicy, Post-Install-Hook). E13: Rauthy-DB im Barman-Backup (E13-03, Restore-Konsistenz),
+  Benutzerliste ohne Hashes im Export (E13-04), Löschung beim Offboarding (E13-09). E17: Rauthy-Metriken (Port 9090,
+  `metrics_enable` jetzt in `config.toml`), Events im Logging, neues Issue E17-11 (Alerts, Update-Strategie pre-1.0).
+  `operations.md` mit Tabelle „Ressourcen je Mandant“ (Rauthy ca. 43 MiB Ruhe, Limit 256 MiB; Sidecar ca. 4 MiB),
+  `storage.md` und `architecture.md` ohne Keycloak außer als Historie.
 - [ ] **E22-12 Integrationstest und Update-Strategie** (#171) – Testcontainers-Test gegen echten Rauthy, Renovate-Gruppe
   ohne Automerge, Digest-Pinning. AK: Test in CI grün.
 - [ ] **E22-13 Keycloak entfernen, Doku abschließen** (#172) – `deploy/keycloak`, Fallbacks, Makefile, alle Docs.

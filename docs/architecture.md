@@ -68,7 +68,7 @@ frontend/       TypeScript-Frontend (src/design/ = aus PDFCraft übernommenes De
 ai/             AI-Gateway, Evaluierung, Trainingspipeline
 deploy/helm/    Helm-Charts (fedifinance, Cluster-Basis)
 deploy/keycloak/ Keycloak-Realm als Code (Vorlage, Render-Skript, IdP-Beispiel; wird in E22 durch `deploy/rauthy/` ersetzt), siehe identity.md
-deploy/dev/     Dev-Umgebung (docker compose: Postgres, Keycloak, S3, Valkey, PDFCraft)
+deploy/dev/     Dev-Umgebung (docker compose: Postgres, Rauthy + Branding-Proxy + Partner-IdP, Mailpit, S3, Valkey, PDFCraft)
 docs/           Dokumentation und Epics
 assets/         Logo etc.
 ```

@@ -6,17 +6,30 @@
 - Chart `fedifinance` (Backend, Frontend, AI-Gateway, DB-Cluster-CR, PVCs, Ingress, NetworkPolicy, ServiceAccount, Secret-Referenzen;
   PDFCraft optional im Namespace mit `pdfcraft.enabled`, sonst geteilter Dienst über `pdfcraft.url`, siehe [pdfcraft.md](pdfcraft.md#4-betrieb)).
 - Neuer Kunde = neuer Helm-Release im Namespace `tenant-<id>`: `helm install tenant-<id> deploy/helm/fedifinance -n tenant-<id> -f values-<id>.yaml`.
-  Ein Provisioning-Skript/Operator legt Namespace, Quota, Keycloak-Realm, Domain/Zertifikat und Release an.
-- Cluster-Basis (einmalig): **k3s** (mind. 3 Server-Nodes, eingebettetes etcd), **SeaweedFS** als S3-Dienst und **CloudNativePG** auf lokalen SSDs der Nodes, die ihre Daten selbst replizieren (siehe [storage.md](storage.md#6-cluster-storage)), Ingress-Controller, cert-manager, Keycloak, Velero, Monitoring (Prometheus/Grafana/Loki),
+  Ein Provisioning-Skript/Operator legt Namespace, Quota, Domain/Zertifikat und Release an; der Release bringt die Rauthy-Instanz des Mandanten mit (Identity je Namespace, [identity.md](identity.md), E12-17).
+- Cluster-Basis (einmalig): **k3s** (mind. 3 Server-Nodes, eingebettetes etcd), **SeaweedFS** als S3-Dienst und **CloudNativePG** auf lokalen SSDs der Nodes, die ihre Daten selbst replizieren (siehe [storage.md](storage.md#6-cluster-storage)), Ingress-Controller, cert-manager, Velero, Monitoring (Prometheus/Grafana/Loki),
   PDFCraft + Valkey (geteilt, ohne Ingress; Image `ghcr.io/maltinapro/pdfcraft-backend`, Version gepinnt), später GPU Operator.
 - Alle Komponenten Open Source.
 
 ## Mandanten-Lebenszyklus
 
-1. Anlegen: Namespace, Quotas, Keycloak-Realm, DB, Storage, PDFCraft-Token (Secret), Helm-Release, DNS/Zertifikat, Initial-Admin.
+1. Anlegen: Namespace, Quotas, DB, Storage, PDFCraft-Token (Secret), Rauthy-Secrets und Bootstrap (`deploy/rauthy/render-bootstrap.sh`), Helm-Release (mit Rauthy), DNS/Zertifikat; danach Branding (`apply-branding.sh`), ggf. SSO (`apply-idp.sh`) und der Inhaber als erster Benutzer (Einladungs-Mail), siehe E12-07.
 2. Betrieb: Upgrades per `helm upgrade` (DB-Migrationen als Job), gestaffelte Rollouts.
 3. Export: Archiv mit allen Daten (siehe unten).
 4. Offboarding: Export bereitstellen, Aufbewahrungsfristen beachten, Namespace + Volumes + Backups gemäß Konzept löschen; die Archiv-Buckets mit Object Lock bleiben bis Fristende bestehen ([storage.md](storage.md#7-mandanten-offboarding-und-dsgvo)).
+
+## Ressourcen je Mandant
+
+Identity (E22): Statt eines anteiligen zentralen Keycloak läuft je Mandant ein Rauthy im Namespace. Messwerte aus E22-01/E22-04
+(Rauthy 0.38.2, Postgres-Backend, Dev-Stack):
+
+| Baustein | vorher (Keycloak, ein Realm je Mandant) | nachher (Rauthy je Mandant) |
+| --- | --- | --- |
+| Identity-Dienst | zentral ca. 0,5–1 GB (JVM) für alle Mandanten, dazu eigene Keycloak-DB; je Mandant anteilig, aber gemeinsamer Ausfall und gemeinsame Updates | Ruhe ca. **43 MiB**; Spitze bei Anmeldungen +2 × 64 MiB (Argon2id, `max_hash_threads = 2`, [identity.md](identity.md) §6) → Request 64 MiB, **Limit 256 MiB** |
+| Branding-Sidecar (nginx) | – (Keycloak-Theme im Keycloak) | ca. 4 MiB → Request 16 MiB, Limit 32 MiB |
+| Datenbank | eigene Keycloak-DB | Datenbank `rauthy` im CNPG-Cluster des Mandanten (wenige MB), im Barman-Backup enthalten |
+
+Die übrigen Bausteine (Backend, Frontend, Postgres, PDFCraft-Anteil) legt E12-11 in Profilen fest.
 
 ## Node-Plattform
 
@@ -50,7 +63,7 @@ Entscheidungen (11/2026), Begründung der Storage-Seite in [storage.md](storage.
 | Ebene | Werkzeug | Inhalt | Ziel (Offsite) | Rhythmus / RPO |
 | --- | --- | --- | --- | --- |
 | Kubernetes-Objekte | **Velero** (nur Objekte, kein Volume-Backup; optional Kopia-Dateibackup für einzelne nicht reproduzierbare PVCs, die kein hostPath-Volume sind) | Manifeste, CRs (CloudNativePG, Helm-Release-Werte), Secrets | Bucket `velero` | täglich (Nacht), RPO 24 h |
-| PostgreSQL (Mandanten-DBs, Keycloak-DB, SeaweedFS-Filer-Metastore) | CloudNativePG: Barman-Cloud-Plugin, fortlaufende WAL-Archivierung, Basis-Backup täglich | Datenbanken, PITR | Bucket `postgres` | RPO ≤ 5 min (`archive_timeout` 5 min) |
+| PostgreSQL (Mandanten-DBs inkl. Rauthy-DB, SeaweedFS-Filer-Metastore) | CloudNativePG: Barman-Cloud-Plugin, fortlaufende WAL-Archivierung, Basis-Backup täglich | Datenbanken, PITR | Bucket `postgres` | RPO ≤ 5 min (`archive_timeout` 5 min) |
 | Dokumentenarchiv | **Archiv-Replikator** (CronJob des Backends, siehe unten) | `archive`-Bucket (PDFs/XML/Snapshots mit Retention) und `data/uploads/` | Bucket je Mandant mit Object Lock | RPO ≤ 15 min nach Freigabe, Alarm bei > 1 h Rückstand |
 | Reine Daten | Logischer Export (E13-04), unabhängig von Kubernetes | Portable Sicherung | auf Anforderung | – |
 | Cluster-Steuerung | k3s-etcd-Snapshots (S3-Upload), Cluster-Konfiguration per GitOps/Velero | Cluster-Zustand | Bucket `cluster` | täglich |

@@ -20,6 +20,8 @@ http_workers = 1
 # Note: proxy_mode also makes Rauthy publish an https issuer; the plain-http dev stack turns it off (PROXY_MODE=false).
 proxy_mode = true
 trusted_proxies = ['127.0.0.1/32']
+# Prometheus metrics on a separate port (9090), reachable only for monitoring (NetworkPolicy, E17)
+metrics_enable = true
 
 [bootstrap]
 bootstrap_dir = '/app/bootstrap'
