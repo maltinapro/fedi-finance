@@ -403,7 +403,7 @@ impl TryFrom<&Version> for Company {
 pub struct Tenant {
     /// Name of the company; empty until the company is configured (the UI then shows the product name).
     pub display_name: Option<String>,
-    /// Where the logo is downloaded (with the bearer token); empty without logo (the UI then shows the product logo).
+    /// Where the logo is downloaded (authenticated; send the Authorization header); empty without logo (the UI then shows the product logo).
     #[schema(example = "/api/v1/tenant/logo?v=9f86d081884c7d65")]
     pub logo_url: Option<String>,
 }

@@ -75,9 +75,9 @@ async fn harness_with(vies: Option<Arc<Vies>>) -> Harness {
         jwks_cache: Duration::from_secs(3600),
         jwks_min_refresh: Duration::from_secs(30),
         leeway: Duration::from_secs(30),
-        token_url: String::new(),
-        admin_url: None,
-        admin_client: None,
+        admin_url: String::new(),
+        admin_api_key: None,
+        client_roles: Vec::new(),
     };
     let verifier = Verifier::with_source(&config, Arc::new(Keys(jwks.to_string().into_bytes())));
     let mut state = AppState::new(db.pool.clone()).with_auth(Arc::new(verifier));

@@ -381,10 +381,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Lists the users of the tenant (ordered by username). */
+    /** Lists the users of the tenant (ordered by email address). */
     get: operations['list_users']
     put?: never
-    /** Creates a user with its roles and, by default, sends an invitation email. */
+    /** Creates a user with its roles; the identity provider sends the invitation email. */
     post: operations['create_user']
     delete?: never
     options?: never
@@ -662,7 +662,7 @@ export interface components {
     CreateUser: {
       /**
        * Format: int64
-       * @description End of a time-limited access (epoch seconds), e.g. for tax auditors.
+       * @description End of a time-limited access (epoch seconds, not before 2024-07-01), e.g. for tax auditors.
        */
       access_expires_at?: number | null
       /** @example alex@example.com */
@@ -676,15 +676,6 @@ export interface components {
        *     ]
        */
       roles: string[]
-      /** @description Send an email to set the password and verify the address (default `true`; needs SMTP in the realm). */
-      send_invitation?: boolean | null
-      /** @example alex */
-      username: string
-    }
-    CreatedUser: {
-      /** @description Whether the invitation email was sent. The user is created either way. */
-      invitation_sent: boolean
-      user: components['schemas']['User']
     }
     /**
      * @description Preferred format for e-invoices to this partner (E07, E10).
@@ -778,7 +769,7 @@ export interface components {
        *     ]
        */
       roles: string[]
-      /** @description Stable user id (Keycloak `sub`). */
+      /** @description Stable user id (the `sub` claim). */
       subject: string
       username?: string | null
     }
@@ -1003,7 +994,7 @@ export interface components {
       /** @description Name of the company; empty until the company is configured (the UI then shows the product name). */
       display_name?: string | null
       /**
-       * @description Where the logo is downloaded (with the bearer token); empty without logo (the UI then shows the product logo).
+       * @description Where the logo is downloaded (authenticated; send the Authorization header); empty without logo (the UI then shows the product logo).
        * @example /api/v1/tenant/logo?v=9f86d081884c7d65
        */
       logo_url?: string | null
@@ -1019,7 +1010,7 @@ export interface components {
        */
       roles?: string[] | null
     }
-    /** @description A user of the tenant. Passwords and other credentials never leave Keycloak. */
+    /** @description A user of the tenant. Passwords and other credentials never leave the identity provider. */
     User: {
       /**
        * Format: int64
@@ -1031,7 +1022,7 @@ export interface components {
       /** @description Disabled users cannot log in. */
       enabled: boolean
       first_name?: string | null
-      /** @description Keycloak user id (the `sub` claim of the user's tokens). */
+      /** @description User id at the identity provider (the `sub` claim of the user's tokens). */
       id: string
       last_name?: string | null
       /**
@@ -1040,7 +1031,6 @@ export interface components {
        *     ]
        */
       roles: string[]
-      username: string
     }
     /** @description One page of users. */
     UserPage: {
@@ -2565,7 +2555,7 @@ export interface operations {
         page?: number
         /** @description Items per page, 1 to 100 (default 25). */
         per_page?: number
-        /** @description Search term (username, name or email). */
+        /** @description Search term (part of the email address or the name). */
         search?: string
       }
       header?: never
@@ -2640,7 +2630,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CreatedUser']
+          'application/json': components['schemas']['User']
         }
       }
       /** @description The access token is missing, invalid or expired */
@@ -2661,7 +2651,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem']
         }
       }
-      /** @description Username or email address already exists */
+      /** @description The email address already exists */
       409: {
         headers: {
           [name: string]: unknown
@@ -2704,7 +2694,7 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Keycloak user id */
+        /** @description User id */
         id: string
       }
       cookie?: never
@@ -2772,7 +2762,7 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Keycloak user id */
+        /** @description User id */
         id: string
       }
       cookie?: never

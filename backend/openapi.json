@@ -1938,7 +1938,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Lists the users of the tenant (ordered by username).",
+        "summary": "Lists the users of the tenant (ordered by email address).",
         "operationId": "list_users",
         "parameters": [
           {
@@ -1966,7 +1966,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Search term (username, name or email).",
+            "description": "Search term (part of the email address or the name).",
             "required": false,
             "schema": {
               "type": "string"
@@ -2035,7 +2035,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Creates a user with its roles and, by default, sends an invitation email.",
+        "summary": "Creates a user with its roles; the identity provider sends the invitation email.",
         "operationId": "create_user",
         "requestBody": {
           "content": {
@@ -2053,7 +2053,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreatedUser"
+                  "$ref": "#/components/schemas/User"
                 }
               }
             }
@@ -2079,7 +2079,7 @@
             }
           },
           "409": {
-            "description": "Username or email address already exists",
+            "description": "The email address already exists",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2137,7 +2137,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "Keycloak user id",
+            "description": "User id",
             "required": true,
             "schema": {
               "type": "string"
@@ -2222,7 +2222,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "Keycloak user id",
+            "description": "User id",
             "required": true,
             "schema": {
               "type": "string"
@@ -3008,7 +3008,6 @@
       "CreateUser": {
         "type": "object",
         "required": [
-          "username",
           "email",
           "roles"
         ],
@@ -3019,7 +3018,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "End of a time-limited access (epoch seconds), e.g. for tax auditors."
+            "description": "End of a time-limited access (epoch seconds, not before 2024-07-01), e.g. for tax auditors."
           },
           "email": {
             "type": "string",
@@ -3046,33 +3045,6 @@
             "example": [
               "clerk"
             ]
-          },
-          "send_invitation": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Send an email to set the password and verify the address (default `true`; needs SMTP in the realm)."
-          },
-          "username": {
-            "type": "string",
-            "example": "alex"
-          }
-        }
-      },
-      "CreatedUser": {
-        "type": "object",
-        "required": [
-          "user",
-          "invitation_sent"
-        ],
-        "properties": {
-          "invitation_sent": {
-            "type": "boolean",
-            "description": "Whether the invitation email was sent. The user is created either way."
-          },
-          "user": {
-            "$ref": "#/components/schemas/User"
           }
         }
       },
@@ -3291,7 +3263,7 @@
           },
           "subject": {
             "type": "string",
-            "description": "Stable user id (Keycloak `sub`)."
+            "description": "Stable user id (the `sub` claim)."
           },
           "username": {
             "type": [
@@ -3844,7 +3816,7 @@
               "string",
               "null"
             ],
-            "description": "Where the logo is downloaded (with the bearer token); empty without logo (the UI then shows the product logo).",
+            "description": "Where the logo is downloaded (authenticated; send the Authorization header); empty without logo (the UI then shows the product logo).",
             "example": "/api/v1/tenant/logo?v=9f86d081884c7d65"
           }
         }
@@ -3876,10 +3848,9 @@
       },
       "User": {
         "type": "object",
-        "description": "A user of the tenant. Passwords and other credentials never leave Keycloak.",
+        "description": "A user of the tenant. Passwords and other credentials never leave the identity provider.",
         "required": [
           "id",
-          "username",
           "enabled",
           "email_verified",
           "roles"
@@ -3914,7 +3885,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Keycloak user id (the `sub` claim of the user's tokens)."
+            "description": "User id at the identity provider (the `sub` claim of the user's tokens)."
           },
           "last_name": {
             "type": [
@@ -3930,9 +3901,6 @@
             "example": [
               "accountant"
             ]
-          },
-          "username": {
-            "type": "string"
           }
         }
       },
@@ -4125,7 +4093,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Access token issued by the tenant's Keycloak realm (Authorization Code + PKCE)."
+        "description": "Access token issued by the tenant's identity provider (Authorization Code + PKCE)."
       }
     }
   },
