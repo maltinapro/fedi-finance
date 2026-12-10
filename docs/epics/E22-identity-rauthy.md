@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-11 fertig) · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-12 fertig) · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -145,8 +145,23 @@ Warum nicht die anderen:
   `metrics_enable` jetzt in `config.toml`), Events im Logging, neues Issue E17-11 (Alerts, Update-Strategie pre-1.0).
   `operations.md` mit Tabelle „Ressourcen je Mandant“ (Rauthy ca. 43 MiB Ruhe, Limit 256 MiB; Sidecar ca. 4 MiB),
   `storage.md` und `architecture.md` ohne Keycloak außer als Historie.
-- [ ] **E22-12 Integrationstest und Update-Strategie** (#171) – Testcontainers-Test gegen echten Rauthy, Renovate-Gruppe
+- [x] **E22-12 Integrationstest und Update-Strategie** (#171) – Testcontainers-Test gegen echten Rauthy, Renovate-Gruppe
   ohne Automerge, Digest-Pinning. AK: Test in CI grün.
+  *Umsetzung:* `backend/crates/api/tests/rauthy.rs` startet je Test Mailpit, Postgres (Modul aus `testcontainers-modules`) und
+  das Rauthy-Image (`GenericImage`) mit dem echten Bootstrap (`render-bootstrap.sh`, Dev-Benutzer) und `provision.sh`.
+  Fälle: Service-Token (Client Credentials) → `Verifier` (Discovery, EdDSA, `aud`, `azp` als Subjekt, Rolle `ai-service`,
+  falscher Issuer/falsche Audience); Benutzer-Token per Password-Grant an einem nur im Test angelegten Client
+  `fedifinance-test` (Rollen im Root-Claim, Rollenwechsel mit `set_roles`); `RauthyAdmin` (Anlegen mit `user_expires`,
+  Duplikat = Konflikt, Suche, Rollen ersetzen, Einladungsmail in Mailpit, Deaktivieren/Aktivieren). Die Image-Referenzen
+  stehen als Konstanten im Test; `images_match_the_dev_stack` gleicht sie mit `deploy/dev/compose.yaml` ab und verlangt
+  den Digest. Laufzeit ca. 10 s für alle Fälle (parallel), Argon2 per Umgebungsvariable klein. Der Test läuft im
+  bestehenden Rust-Job (`cargo test --workspace`; Docker, `jq`, `bash` und `curl` sind auf `ubuntu-latest` vorhanden).
+  Gefunden und behoben: Rauthy lehnt leere Namen ab (1–32 Zeichen), `RauthyAdmin::create_user` sendet für fehlende Namen
+  jetzt den Platzhalter `-` (wird beim Lesen wieder ausgeblendet). Rauthy startet nicht ohne erreichbares SMTP-Relay,
+  daher Mailpit im Test. Die Container sprechen über die Standard-Bridge per IP (mehrere benutzerdefinierte Netze je Test
+  sind nicht auf jedem Docker-Host erreichbar). Renovate: eine Gruppe `rauthy` (Compose, Testkonstante, später Helm-Values;
+  Custom-Manager für die `*_IMAGE`-Konstanten), kein Automerge, `pinDigests`, Label `identity`, Hinweis auf die Release Notes
+  im PR-Text; Mailpit als eigene Gruppe. Kontrolle: eine absichtlich falsche Audience lässt den Test scheitern.
 - [ ] **E22-13 Keycloak entfernen, Doku abschließen** (#172) – `deploy/keycloak`, Fallbacks, Makefile, alle Docs.
   AK: `git grep -i keycloak` nur Historie, `make check` grün.
 

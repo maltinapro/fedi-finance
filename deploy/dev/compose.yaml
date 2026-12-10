@@ -46,7 +46,7 @@ services:
   # One Rauthy per tenant (E22): lightweight identity provider with the Postgres of the tenant, see docs/identity.md.
   # Configuration as code: deploy/rauthy/config.toml plus the bootstrap files rendered by `make dev` (dev-idp).
   rauthy:
-    image: ghcr.io/sebadob/rauthy:0.38.2
+    image: ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d
     depends_on:
       rauthy-db-init:
         condition: service_completed_successfully
@@ -118,7 +118,7 @@ services:
   # Browser and Rauthy both reach it as http://partner.localhost:8082 (browsers resolve *.localhost to 127.0.0.1, the
   # containers use the network alias); a separate host name keeps its cookies apart from the tenant's Rauthy.
   rauthy-partner:
-    image: ghcr.io/sebadob/rauthy:0.38.2
+    image: ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d
     depends_on:
       rauthy-db-init:
         condition: service_completed_successfully
@@ -161,7 +161,7 @@ services:
 
   # Catches all mails of the dev stack (invitations, password resets); UI on http://localhost:8025
   mailpit:
-    image: axllent/mailpit:v1.29
+    image: axllent/mailpit:v1.29@sha256:757f22b56c1da03570afdb3d259effe5091018008a81bbedc8158cee7e16fdbc
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 

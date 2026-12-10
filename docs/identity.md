@@ -390,6 +390,18 @@ rauthy`), hängt der Proxy am alten Namespace; dann `docker compose up -d --forc
 
 `make dev-check-idp` testet die Anmeldung über den Partner-IdP (5.).
 
+### 9.1 Integrationstest und Updates (E22-12)
+
+Rauthy ist pre-1.0, ein Update darf FediFinance nicht unbemerkt brechen. `backend/crates/api/tests/rauthy.rs` (Teil von
+`make test`; Docker, `bash`, `jq` und `curl` nötig) startet Mailpit, Postgres und das echte Rauthy-Image mit dem Bootstrap aus
+`deploy/rauthy/` und prüft: Service-Token → `Verifier`, Benutzer-Token mit Rollen (Password-Grant an einem nur im Test
+angelegten Client `fedifinance-test`), `RauthyAdmin` (Anlegen mit `user_expires`, Suche, Rollen ersetzen, Deaktivieren,
+Einladungsmail). Rauthy startet nur mit erreichbarem SMTP-Relay, daher Mailpit. Das Image steht als Konstante im Test und
+muss `deploy/dev/compose.yaml` entsprechen (`images_match_the_dev_stack`); beide sind per Digest gepinnt. Renovate
+(`renovate.json`) aktualisiert Rauthy an allen Stellen in **einer** Gruppe, ohne Automerge, mit Label `identity` und dem
+Hinweis, vor dem Merge die Release Notes zu lesen (Konfiguration, Bootstrap-Format, Admin-API, Claims). Später kommen die
+Helm-Values (E12-17) in dieselbe Gruppe. Lizenz und Herkunft: `decisions.md` (Änderungsprotokoll 10.12.2026).
+
 ## 10. Offen
 
 - Benutzer-Oberfläche für `/api/v1/users` (E03) und Einladungs-SMTP je Realm (Provisioning E12); bis dahin Aufruf per API
