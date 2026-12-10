@@ -1,0 +1,18 @@
+[
+  {
+    "id": "company-sso",
+    "name": "FediFinance (dev tenant)",
+    "secret": { "Plain": "devpartnerssoclientsecret000000000000000000000000000000000000000" },
+    "redirect_uris": ["http://localhost:8081/auth/v1/providers/callback"],
+    "enabled": true,
+    "flows_enabled": ["authorization_code"],
+    "access_token_alg": "RS256",
+    "id_token_alg": "RS256",
+    "auth_code_lifetime": 60,
+    "access_token_lifetime": 300,
+    "scopes": ["openid", "profile", "email", "groups"],
+    "default_scopes": ["openid", "profile", "email", "groups"],
+    "challenges": ["S256"],
+    "force_mfa": false
+  }
+]

@@ -2,8 +2,8 @@
 
 > **Umstieg (E22):** Entschieden ist **ein Rauthy je Mandanten-Namespace** statt eines zentralen Keycloak
 > ([decisions.md](decisions.md) Nr. 6, [E22](epics/E22-identity-rauthy.md)). Die Token-Prüfung (Abschnitt 3) ist bereits
-> IdP-neutral; Dev-Stack (E22-04), Benutzerverwaltung (E22-05), Service-Auth (E22-06) und Anmeldeseite (E22-08) laufen bereits
-> gegen Rauthy. Realm als Code und IdP-Brokering beschreiben bis zu den Sub-Issues E22-09 bis E22-13 noch Keycloak.
+> IdP-neutral; Dev-Stack (E22-04), Benutzerverwaltung (E22-05), Service-Auth (E22-06), Anmeldeseite (E22-08) und SSO
+> (E22-09) laufen bereits gegen Rauthy. Realm als Code und Richtlinien (§6) beschreiben bis E22-10 bzw. E22-13 noch Keycloak.
 
 Umsetzung von Epic [E02](epics/E02-identity-rollen.md). Anmeldung über **Keycloak** (OIDC, Authorization Code Flow mit PKCE),
 das Backend prüft die Access-Tokens selbst (JWKS) und erzwingt ein Rollen-/Rechtemodell. Das Backend speichert keine
@@ -41,10 +41,12 @@ Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
 | `config.toml` | Basiskonfiguration (Postgres-Backend, `bootstrap_dir`, `reconcile`, keine Selbstregistrierung); Secrets und Mandantenwerte (`PUB_URL`, `PG_*`, `ENC_KEYS`, `HQL_SECRET_*`, SMTP) kommen aus der Umgebung |
 | `bootstrap/roles.json` | die Rollen aus `fedifinance_domain::auth::Role` |
 | `bootstrap/clients.json` | `fedifinance-app` (öffentlich, Code + PKCE `S256`, EdDSA, Access-Token 5 min), `fedifinance-ai` und `fedifinance-backend-ai` (vertraulich, nur `client_credentials`, generierte Secrets) |
-| `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern; nur zum Einrichten der Audience, im Betrieb entfernen oder mit kurzem `exp`) |
+| `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern, AuthProviders lesen/anlegen/ändern; nur zum Einrichten von Audience, Branding und SSO, im Betrieb entfernen oder mit kurzem `exp`) |
 | `render-bootstrap.sh <mandant> <app-url> <out-dir>` | setzt `@APP_URL@` ein und schreibt das Bootstrap-Verzeichnis; optional `USERS_FILE` (nur Entwicklung) und feste Secrets (`AI_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET`, `BACKEND_API_KEY_SECRET`, `PROVISION_KEY_SECRET`; alphanumerisch, Client-Secrets genau 64 Zeichen, API-Key-Secrets mindestens 64), sonst `generate` |
 | `provision.sh <base-url>` | trägt idempotent über die Admin-API `allowed_resources` und `default_aud` an den Clients ein, damit Access-Tokens die richtige Audience tragen: `fedifinance-app` und `fedifinance-ai` → `fedifinance-api`, `fedifinance-backend-ai` → `fedifinance-ai-gateway` |
 | `apply-branding.sh <base-url>` | setzt idempotent über die Admin-API Theme (M3-Farben hell/dunkel aus `branding/theme.json`), Logo und Favicon der Clients `fedifinance-app` und `rauthy` (Kontoseite, E-Mails), siehe 2b |
+| `apply-idp.sh <base-url> <provider.json>` | legt einen externen OIDC-Anbieter (SSO) idempotent an, siehe 5. |
+| `idp/generic-oidc.example.json` | Vorlage eines externen OIDC-Anbieters mit Regel Gruppe → Rolle |
 | `branding/` | `theme.json`, `login.css` (Zusatz-CSS mit Logo-Sticker als Wasserzeichen) und `nginx.conf.template` (Branding-Proxy vor Rauthy), siehe 2b |
 
 Ein Test (`backend/crates/api/tests/idp_bootstrap.rs`) hält die Bootstrap-Rollen und die Rollen des Backends deckungsgleich
@@ -212,33 +214,60 @@ deklariert) wird als gleichnamiger Claim ins Access-Token übernommen. Das Backe
 (401, „expired“) – unabhängig von der Token-Lebensdauer. Zusätzlich sollte der Benutzer in Keycloak deaktiviert
 werden; das Attribut ist die Absicherung, falls das vergessen wird.
 
-## 5. SSO / externe Identity Provider
+## 5. SSO / externe Identity Provider (Rauthy, E22-09)
 
-Externe IdPs hängen als **Identity Brokering** am Realm; Benutzer melden sich beim externen Anbieter an und erhalten
-von Keycloak ein Token mit denselben Claims wie lokale Benutzer. Das Backend kennt externe IdPs nicht.
+Externe OIDC-Anbieter eines Unternehmens (Microsoft Entra ID, Google Workspace, Okta, ein anderes Keycloak/Rauthy, …)
+hängen als **Upstream-Provider** am Rauthy des Mandanten. Benutzer wählen auf der Anmeldeseite den Anbieter (oder die
+App leitet mit `idp_hint=<provider-id>` direkt weiter), melden sich dort an und erhalten von Rauthy ein Token mit denselben
+Claims wie lokale Benutzer. Das Backend kennt externe IdPs nicht.
 
-`deploy/keycloak/idp/generic-oidc.example.json` zeigt die Konfiguration eines generischen OIDC-Anbieters (Google,
-Microsoft Entra ID, GitHub über OIDC-Brücke, anderer Keycloak, …) samt Mapper, der eine Gruppe des IdPs auf eine
-FediFinance-Rolle abbildet:
+**Als Code:** `deploy/rauthy/idp/generic-oidc.example.json` beschreibt einen Anbieter, `deploy/rauthy/apply-idp.sh` legt
+ihn idempotent an bzw. aktualisiert ihn (gleicher `name`) über die Admin-API (API-Key `fedifinance-provision`, Rechte
+`AuthProviders` lesen/anlegen/ändern, nie löschen):
 
 ```
-cp deploy/keycloak/idp/generic-oidc.example.json /tmp/idp.json   # URLs, clientId, clientSecret anpassen
-IDP_FILE=/tmp/idp.json deploy/keycloak/render-realm.sh f1 https://f1.example.com > f1.json
+cp deploy/rauthy/idp/generic-oidc.example.json company-sso.json   # metadata_url, client_id, Regeln anpassen
+PROVISION_KEY_SECRET=… IDP_CLIENT_SECRET=… deploy/rauthy/apply-idp.sh https://f1.example.com company-sso.json
 ```
 
-Hinweise: Das Client-Secret gehört nicht ins Repository (Secret des Mandanten-Namespace). Für SAML-Anbieter nimmt man
-`providerId: saml`. Ohne Mapper bekommen externe Benutzer **keine** Rolle und damit keine Rechte; Rollen vergibt der
-Inhaber (E02-08) oder ein Mapper (`oidc-role-idp-mapper` für Claims/Gruppen, `hardcoded-role` für eine feste
-Standardrolle). `trustEmail` bleibt aus, solange der IdP die E-Mail-Adresse nicht verlässlich verifiziert. 
+- `metadata_url` ist das Discovery-Dokument des Anbieters; die Endpunkte ermittelt Rauthy daraus (`/providers/lookup`),
+  Werte in der Datei haben Vorrang. Das Client-Secret steht nie in der Datei, sondern kommt aus `IDP_CLIENT_SECRET`
+  (Secret des Mandanten-Namespace); ohne Secret ist der Client öffentlich (nur PKCE). Beim Anbieter wird als Redirect-URI
+  `<issuer>/providers/callback` eingetragen, z. B. `https://f1.example.com/auth/v1/providers/callback`.
+- Scopes `openid profile email`, dazu `groups`, falls der Anbieter Gruppen nur damit liefert.
+- **Rollen nur über Regeln:** `claim_mappings` bilden Werte aus dem ID-Token auf FediFinance-Rollen ab, z. B.
+  `{"claim_path": "$.groups[*]", "claim_value": "finance", "typ": "role", "target": "accountant"}` (Wert exakt,
+  `^präfix` oder `~regex`, höchstens 32 Regeln, die Rolle muss existieren). Ohne passende Regel bekommt ein externer
+  Benutzer **keine** Rolle und damit keine Rechte. Rauthy wertet die Regeln bei jeder Anmeldung neu aus und entzieht
+  dabei eine zugeordnete Rolle, wenn keine Regel mehr passt – auch wenn der Inhaber dieselbe Rolle von Hand vergeben hat.
+  Rollen, die keine Regel des Anbieters nennt, bleiben unberührt; für sie gilt die Benutzerverwaltung (§8).
+- `auto_onboarding: true`: Die erste Anmeldung legt den Benutzer an. `auto_link: false`: Ein vorhandener lokaler Benutzer
+  mit derselben E-Mail wird nicht automatisch verknüpft (Schutz vor Kontoübernahme über einen fremden Anbieter).
+- Die E-Mail gilt nur als bestätigt, wenn der Anbieter `email_verified: true` liefert.
+- Abmelden beendet nur die Sitzung bei FediFinance/Rauthy, nicht die beim Anbieter.
 
-**Test (E02-06):** `make dev` importiert zusätzlich den Realm `partner-idp` (`deploy/dev/keycloak/partner-idp-realm.json`) als
-Stellvertreter eines externen OIDC-Anbieters und bindet ihn als `company-sso` an den Realm `dev`
-(`deploy/dev/keycloak/dev-idp.json`, Gruppe `finance` → Rolle `accountant`). `make dev-check-idp` (Skript
-`deploy/dev/check-idp.sh`, braucht `make run`) durchläuft wie ein Browser den Authorization-Code-Flow mit PKCE über den
-IdP und prüft, dass `partner.finance` die Rolle `accountant` erhält, `partner.other` (Gruppe `marketing`) keine, und dass
-`GET /api/v1/me` das Token akzeptiert. Gegen Keycloak 26.8.2 erfolgreich. **Grenze:** ein zweiter Keycloak ist kein
-Drittanbieter – Eigenheiten von Google, Microsoft Entra ID oder GitHub (Claim-Namen, Gruppen-Claims, Scopes) sind damit
-nicht abgedeckt und müssen beim ersten echten Anbieter geprüft werden; dort ist meist nur `generic-oidc.example.json` anzupassen.
+**MFA externer Benutzer:** Erzwingt der Anbieter selbst MFA, setzt man je Mandant `mfa_claim_path`/`mfa_claim_value`
+(z. B. `$.amr[*]` und `mfa`, wenn der Anbieter `amr` liefert); Rauthy wertet die Anmeldung dann als MFA-geprüft und der
+Benutzer muss lokal nichts einrichten. Ohne diese Angabe gilt die lokale MFA-Pflicht des Clients `fedifinance-app`
+(`force_mfa`, §6): externe Benutzer richten dann zusätzlich einen Passkey bzw. TOTP bei Rauthy ein (konservativer Standard).
+
+**Grenzen:** nur OIDC (auch OAuth-Anbieter wie GitHub), **kein SAML**. Bei SAML-Bedarf siehe
+[decisions.md](decisions.md) Nr. 6 (Rückfall Zitadel oder SAML→OIDC-Brücke). Rauthy bezeichnet Upstream-Provider selbst
+noch als Beta.
+
+**Test (Dev-Stack):** `make dev` startet zusätzlich `rauthy-partner` (zweite Rauthy-Instanz unter
+<http://partner.localhost:8082>, Bootstrap in `deploy/dev/rauthy-partner/`, Benutzer `partner.finance@partner.localhost`
+in Gruppe `finance` und `partner.other@partner.localhost` in Gruppe `marketing`, Passwort `dev-password-1234`) und bindet
+ihn mit `apply-idp.sh` als `company-sso` an (`deploy/dev/rauthy/company-sso.json`, `finance` → `accountant`). Browser und
+Rauthy erreichen den Partner unter demselben Namen (Browser lösen `*.localhost` auf 127.0.0.1 auf, die Container über einen
+Netzwerk-Alias); der eigene Hostname trennt seine Cookies von denen des Mandanten-Rauthy. Der Dev-Rauthy darf dafür
+unverschlüsseltes HTTP zu Upstream-Anbietern (`HTTP_DANGER_UNENCRYPTED`, nur lokal). `make dev-check-idp` (Playwright,
+`frontend/e2e/sso.e2e.ts`, braucht `make run`; läuft auch in CI mit `npm run e2e`) meldet sich über App → Rauthy →
+„company-sso“ → Partner an und prüft: `partner.finance` hat die Rolle `accountant`, `partner.other` keine, `GET /api/v1/me`
+akzeptiert beide Tokens. **Grenze:** Ein zweiter Rauthy ist kein Drittanbieter. Eigenheiten echter Anbieter sind
+ungeprüft, insbesondere Microsoft Entra ID: `groups` enthält Objekt-IDs statt Namen (Regel auf die ID schreiben oder
+„Gruppen als Rollen“ bzw. App-Rollen im `roles`-Claim nutzen) und bei vielen Gruppen fehlt der Claim ganz
+(Gruppen-Overage, `_claim_names`); Google liefert ohne Workspace-Erweiterung keine Gruppen.
 
 ## 6. MFA, Passwörter, Sitzungen
 
@@ -323,14 +352,15 @@ Makefile-Variablen `DEV_*_SECRET` (nur lokal).
 `rauthy-branding` teilt sich den Netzwerk-Namespace mit `rauthy`: Wird nur `rauthy` neu gestartet (`docker compose restart
 rauthy`), hängt der Proxy am alten Namespace; dann `docker compose up -d --force-recreate rauthy-branding` (bzw. `make dev`).
 
-Noch offen in der Dev-Umgebung: `make dev-check-idp` (SSO über einen externen IdP) kommt mit E22-09 zurück.
+`make dev-check-idp` testet die Anmeldung über den Partner-IdP (5.).
 
 ## 10. Offen
 
 - Benutzer-Oberfläche für `/api/v1/users` (E03) und Einladungs-SMTP je Realm (Provisioning E12); bis dahin Aufruf per API
   oder Rauthy-Admin-Oberfläche.
 - Der AI-Gateway (E14) und der PDFCraft-Client (E07) nutzen `AppState.outbound`; ihre Aufrufe entstehen mit den Epics.
-- Test gegen einen echten Drittanbieter (Google, Microsoft Entra ID, …) – bisher nur gegen einen zweiten Keycloak (5.).
+- Test gegen einen echten Drittanbieter (Google, Microsoft Entra ID, …) – bisher nur gegen einen zweiten Rauthy (5.); es gibt
+  noch kein Testkonto.
 - Ressourcenbezogene Rechte und Audit-Log-Einträge für Anmeldungen (Keycloak-Events → Backend) folgen mit den Fach-Epics.
 - Mandantenlogo (`/api/v1/tenant/logo`, E04-13) auf der Anmeldeseite: technisch als Client-Logo über die Admin-API
   (`PUT /auth/v1/clients/fedifinance-app/logo`) möglich; offen ist, ob es das Produktlogo ersetzt oder ergänzt und wer es bei einer Änderung neu überträgt.

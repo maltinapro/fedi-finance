@@ -11,6 +11,8 @@ DEV_AI_CLIENT_SECRET ?= devaiclientsecret000000000000000000000000000000000000000
 DEV_BACKEND_AI_CLIENT_SECRET ?= devbackendaiclientsecret0000000000000000000000000000000000000000
 DEV_BACKEND_API_KEY_SECRET ?= devbackendapikeysecret000000000000000000000000000000000000000000
 DEV_PROVISION_KEY_SECRET ?= devprovisionkeysecret0000000000000000000000000000000000000000000
+# Client secret of "company-sso" at the test partner IdP (deploy/dev/rauthy-partner/clients.json)
+DEV_PARTNER_SSO_SECRET ?= devpartnerssoclientsecret000000000000000000000000000000000000000
 # SeaweedFS of the dev stack (bucket "data" of docs/storage.md is the dev bucket "fedifinance")
 DEV_S3_PORT ?= 9000
 DEV_S3_SECRET_KEY ?= fedifinance-dev
@@ -31,11 +33,13 @@ dev-idp: ## Render the Rauthy bootstrap files (deploy/rauthy) for the dev tenant
 		PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) \
 		bash deploy/rauthy/render-bootstrap.sh dev http://localhost:5173 deploy/dev/.generated/rauthy
 
-dev: dev-idp ## Start the dev stack (Postgres, Rauthy + branding, Mailpit, S3, Valkey, PDFCraft) and create the PDFCraft token
+dev: dev-idp ## Start the dev stack (Postgres, Rauthy + branding + partner IdP, Mailpit, S3, Valkey, PDFCraft) and create the PDFCraft token
 	$(COMPOSE) up -d --wait
 	cd deploy/dev && RAUTHY_PORT=$(DEV_RAUTHY_PORT) bash ./wait-for-rauthy.sh
 	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) bash deploy/rauthy/provision.sh http://localhost:$(DEV_RAUTHY_PORT)
 	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) bash deploy/rauthy/apply-branding.sh http://localhost:$(DEV_RAUTHY_PORT)
+	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) IDP_CLIENT_SECRET=$(DEV_PARTNER_SSO_SECRET) \
+		bash deploy/rauthy/apply-idp.sh http://localhost:$(DEV_RAUTHY_PORT) deploy/dev/rauthy/company-sso.json
 	cd deploy/dev && ./init-pdfcraft-token.sh
 
 dev-down: ## Stop the dev stack (data is kept)
@@ -48,8 +52,8 @@ dev-reset: ## Stop the dev stack and delete all its data and the PDFCraft token
 dev-check: ## Smoke test: PDFCraft /health and POST /v1/invoices
 	cd deploy/dev && ./check-pdfcraft.sh
 
-dev-check-idp: ## External IdP login test (Keycloak-based, to be replaced by a Rauthy test in E22-09)
-	@echo "dev-check-idp tested the Keycloak IdP brokering; the Rauthy variant follows with E22-09 (docs/epics/E22-identity-rauthy.md)" >&2; exit 1
+dev-check-idp: ## SSO test: login through the partner IdP, group -> role (needs `make dev`, `make run`; Playwright)
+	cd frontend && CI= npx playwright test e2e/sso.e2e.ts
 
 migrate: ## Apply the database migrations (needs `make dev`)
 	cd backend && cargo run -q -p fedifinance-api -- migrate

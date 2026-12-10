@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-08 fertig) · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-09 fertig) · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -113,8 +113,18 @@ Warum nicht die anderen:
   über `EMAIL_SUB_PREFIX` (Provisioning). In der App führt **Mein Konto** zur Rauthy-Kontoseite (aus E22-07).
   Tests: `frontend/e2e/branding.e2e.ts`, Screenshots `frontend/e2e/login.shot.ts` (de/en × hell/dunkel × 390/1440).
   Offen (identity.md §10): Mandantenlogo auf der Anmeldeseite.
-- [ ] **E22-09 SSO mit externen OIDC-Anbietern** (#168) – IdP als Code, zweite Rauthy-Instanz als Test-IdP, `make
+- [x] **E22-09 SSO mit externen OIDC-Anbietern** (#168) – IdP als Code, zweite Rauthy-Instanz als Test-IdP, `make
   dev-check-idp` als Playwright-Test, MFA externer Benutzer, SAML-Grenze. AK: Gruppe → Rolle getestet.
+  *Umsetzung:* siehe `docs/identity.md` §5. Entgegen der Spike-Annahme dürfen API-Keys in 0.38.2 Upstream-Provider
+  verwalten (`AccessGroup::AuthProviders`): `fedifinance-provision` bekommt AuthProviders lesen/anlegen/ändern, und
+  `deploy/rauthy/apply-idp.sh <base-url> <provider.json>` legt einen Anbieter idempotent an (Endpunkte per Discovery,
+  Secret nur aus `IDP_CLIENT_SECRET`, Vorlage `deploy/rauthy/idp/generic-oidc.example.json`, `auto_link` aus). Dev-Stack:
+  `rauthy-partner` (http://partner.localhost:8082, Gruppen `finance`/`marketing`) als `company-sso`, Regel `finance` →
+  `accountant`. `make dev-check-idp` = Playwright `frontend/e2e/sso.e2e.ts` (auch in CI): `partner.finance` → `accountant`,
+  `partner.other` → keine Rolle, `/api/v1/me` 200; `deploy/dev/check-idp.sh` gelöscht. MFA externer Benutzer über
+  `mfa_claim_path`/`mfa_claim_value` je Mandant, sonst lokale Pflicht. Grenzen dokumentiert (kein SAML, Abmelden nur
+  lokal, Regeln entziehen gemappte Rollen bei jeder Anmeldung). Offen: Test gegen einen echten Drittanbieter (kein
+  Testkonto), Eigenheiten von Entra ID sind in §5 beschrieben.
 - [ ] **E22-10 Sicherheitsrichtlinien** (#169) – MFA, Passwörter, Brute-Force, Sitzungen, `ENC_KEYS`, Argon2, Login-Events.
   AK: Abbildungstabelle, Stichproben.
 - [ ] **E22-11 Betriebsplanung** (#170) – E12/E13/E17, operations.md, storage.md auf Rauthy je Namespace, RAM-Budget.
@@ -137,7 +147,7 @@ Benutzern und API-Key. **Go für Rauthy.**
 | Client Credentials | Token **ohne `sub` und ohne `roles`**, `aud` und `azp` = Client-ID → Subjekt über `azp` (E22-03); wie ein Dienstkonto die Rolle `ai-service` bekommt, klärt E22-06 |
 | Audience | Rauthy setzt `aud` auf die Client-ID. Eine feste Audience `fedifinance-api` geht über RFC 8707 (`resource`): der Client braucht `allowed_resources` (und optional `default_aud`), sonst `invalid_target`. Das Bootstrap-JSON ignoriert diese Felder, die Admin-API (`PUT /auth/v1/clients/{id}`) nimmt sie an → Provisionierung per API-Key in E22-04, die SPA sendet `resource=fedifinance-api` |
 | Bootstrap-JSON | Clients brauchen `auth_code_lifetime` und `redirect_uris` (auch leer); `challenges` nicht leer (sonst weglassen); Secret `{"Plain": …}` (Clients genau 64 Zeichen, sonst Panic beim Start; API-Keys ≥ 64) oder `null` (öffentlicher Client); Benutzer-IDs `^[a-zA-Z0-9]{24}$`; API-Key `{"name","secret":{"Plain":…},"access":[{"group","access_rights"}]}`. Benutzer nur bei leerer DB, Clients, Gruppen, Rollen und Scopes mit `BOOTSTRAP_RECONCILE=true` abgeglichen |
-| Admin-API | Header `Authorization: API-Key <name>$<secret>`, `GET /auth/v1/users`, `/users/{id}`, `/clients/{id}` funktionieren; API-Keys dürfen laut Doku keine Upstream-Provider verwalten (→ E22-09) |
+| Admin-API | Header `Authorization: API-Key <name>$<secret>`, `GET /auth/v1/users`, `/users/{id}`, `/clients/{id}` funktionieren; API-Keys dürfen laut Doku keine Upstream-Provider verwalten – in 0.38.2 doch (`AuthProviders`, geprüft in E22-09) |
 | Befristete Benutzer | `user_expires` (Bootstrap und API); Rauthy erzwingt es nativ (Sitzungen und Refresh-Tokens ungültig, Scheduler `SCHED_USER_EXP`, Standard 1 h); das Token trägt keinen Ablauf-Claim, das Backend behält die Prüfung `access_expires_at` optional bei |
 | Weitere | Deutsche Oberfläche, MFA/Passkeys, Upstream-OIDC mit Claim→Rolle, Branding: laut Dokumentation vorhanden, praktisch geprüft in E22-08/09/10 |
 

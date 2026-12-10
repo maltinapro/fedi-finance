@@ -12,8 +12,8 @@
 #   AI_CLIENT_SECRET, BACKEND_AI_CLIENT_SECRET
 #                              fixed secrets of the clients fedifinance-ai / fedifinance-backend-ai (development only)
 #   BACKEND_API_KEY_SECRET     fixed secret of the API key "fedifinance-backend" (development only)
-#   PROVISION_KEY_SECRET       enables the API key "fedifinance-provision" (clients read/update) that sets the
-#                              audience of the app client after the first start (provision.sh); omitted otherwise
+#   PROVISION_KEY_SECRET       enables the API key "fedifinance-provision" (clients read/update, auth providers
+#                              read/create/update) for provision.sh, apply-branding.sh and apply-idp.sh; omitted otherwise
 #   PROVISION_KEY_EXP          optional Unix timestamp at which that key expires (production: a few minutes)
 # Without a fixed secret Rauthy generates one on the first start ("generate"; Rauthy's encrypted bootstrap container).
 set -euo pipefail

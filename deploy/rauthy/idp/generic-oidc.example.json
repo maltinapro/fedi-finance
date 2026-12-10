@@ -1,0 +1,14 @@
+{
+  "name": "company-sso",
+  "metadata_url": "https://sso.example.com/.well-known/openid-configuration",
+  "client_id": "fedifinance",
+  "scope": "openid profile email groups",
+  "auto_onboarding": true,
+  "auto_link": false,
+  "hide_login": false,
+  "mfa_claim_path": null,
+  "mfa_claim_value": null,
+  "claim_mappings": [
+    { "claim_path": "$.groups[*]", "claim_value": "finance", "typ": "role", "target": "accountant" }
+  ]
+}
