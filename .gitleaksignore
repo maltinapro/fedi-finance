@@ -1,3 +1,4 @@
 # False positives (fingerprint per commit). Only dummy keys of the local dev stack belong here.
 # deploy/dev/compose.yaml: dummy Rauthy ENC_KEYS (marked gitleaks:allow in later commits)
 6b0ccbe574dab7d08e4c4468630df2bf9b640c2e:deploy/dev/compose.yaml:generic-api-key:64
+eddbc989407022dec988b9e464358a27034392b9:deploy/dev/compose.yaml:generic-api-key:64
