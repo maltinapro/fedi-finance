@@ -1,0 +1,146 @@
+/*
+ * FediFinance look for Rauthy's public pages (login, account, password reset); served and injected by the branding
+ * proxy (nginx.conf.template). Colours come from Rauthy's theme (theme.json, set by apply-branding.sh); this file only
+ * adds what the theme API cannot express: backdrop, logo sticker as watermark, card and button shapes, wordmark.
+ * Values follow the Material Design 3 tokens of frontend/src/design/tokens.css (docs/design.md).
+ */
+/* All selectors start with main.public-page.ui-shell to win over Rauthy's scoped rules. */
+main.public-page.ui-shell {
+  --ff-wordmark: #1d0e69;
+  --ff-outline: #797585;
+  --ff-outline-variant: #c9c4d6;
+  --ff-card: rgb(247 241 253 / 86%);
+  --ff-backdrop-1: #efe9ff;
+  --ff-backdrop-2: #ffe9e2;
+  --ff-shadow: rgb(28 27 34 / 12%);
+  --ff-sticker-opacity: 0.16;
+  --ff-font: Inter, 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ff-font-brand: 'Fredoka Variable', Fredoka, Nunito, var(--ff-font);
+  /* Rauthy's own component variables (.ui-shell): MD3 outline and 48 px touch targets */
+  --ui-outline: var(--ff-outline);
+  --ui-field-height: 3rem;
+  --ui-button-height: 3rem;
+  --ui-button-min-height: 3rem;
+}
+
+body.theme-dark main.public-page.ui-shell {
+  --ff-wordmark: #e6e0ec;
+  --ff-outline: #938e9f;
+  --ff-outline-variant: #484553;
+  --ff-card: rgb(28 27 34 / 82%);
+  --ff-backdrop-1: #1f1a33;
+  --ff-backdrop-2: #2a1a1f;
+  --ff-shadow: rgb(0 0 0 / 40%);
+  --ff-sticker-opacity: 0.07;
+}
+
+@media (prefers-color-scheme: dark) {
+  body:not(.theme-light) main.public-page.ui-shell {
+    --ff-wordmark: #e6e0ec;
+    --ff-outline: #938e9f;
+    --ff-outline-variant: #484553;
+    --ff-card: rgb(28 27 34 / 82%);
+    --ff-backdrop-1: #1f1a33;
+    --ff-backdrop-2: #2a1a1f;
+    --ff-shadow: rgb(0 0 0 / 40%);
+    --ff-sticker-opacity: 0.07;
+  }
+}
+
+/* Page: soft tonal backdrop. */
+main.public-page.ui-shell {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 18%, var(--ff-backdrop-1), transparent 55%),
+    radial-gradient(circle at 88% 82%, var(--ff-backdrop-2), transparent 50%),
+    hsl(var(--bg));
+  font-family: var(--ff-font);
+}
+
+/* The FediFinance logo as a sticker in the background: tilted, slightly blurred and faded; purely decorative. */
+main.public-page.ui-shell::before {
+  position: fixed;
+  z-index: -1;
+  right: -8vmin;
+  bottom: -12vmin;
+  width: min(78vmin, 720px);
+  aspect-ratio: 1;
+  background: url('/auth/branding/logo.svg') no-repeat center / contain;
+  content: '';
+  filter: blur(2px) drop-shadow(0 18px 32px rgb(29 14 105 / 30%));
+  opacity: var(--ff-sticker-opacity);
+  pointer-events: none;
+  transform: rotate(-14deg);
+}
+
+/* Card: MD3 surface with a large radius, slightly translucent over the sticker. */
+main.public-page.ui-shell .public-card {
+  border: 1px solid var(--ff-outline-variant);
+  border-radius: 28px;
+  background: var(--ff-card);
+  box-shadow: 0 8px 32px var(--ff-shadow);
+  backdrop-filter: blur(8px);
+}
+
+/* Client name under the logo as the wordmark of the app shell. */
+main.public-page.ui-shell .public-card h2 {
+  color: var(--ff-wordmark);
+  font-family: var(--ff-font-brand);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Outlined text fields. */
+main.public-page.ui-shell input.ui-text-input {
+  border-radius: 8px;
+}
+
+main.public-page.ui-shell input.ui-text-input:focus {
+  border-color: hsl(var(--action));
+  outline: 2px solid hsl(var(--action));
+  outline-offset: -1px;
+}
+
+/* Buttons: filled primary and outlined secondary, fully rounded (MD3). */
+main.public-page.ui-shell .public-card button.admin-control {
+  border-radius: 9999px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+main.public-page.ui-shell .preferences button.admin-control {
+  border-radius: 9999px;
+}
+
+@media (max-width: 600px) {
+  main.public-page.ui-shell .public-card {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  main.public-page.ui-shell::before {
+    right: -24vmin;
+    bottom: -10vmin;
+    width: 92vmin;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  main.public-page.ui-shell .public-card {
+    background: hsl(var(--bg));
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  main.public-page.ui-shell::before {
+    display: none;
+  }
+}

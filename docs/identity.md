@@ -2,8 +2,8 @@
 
 > **Umstieg (E22):** Entschieden ist **ein Rauthy je Mandanten-Namespace** statt eines zentralen Keycloak
 > ([decisions.md](decisions.md) Nr. 6, [E22](epics/E22-identity-rauthy.md)). Die Token-Prüfung (Abschnitt 3) ist bereits
-> IdP-neutral; Dev-Stack (E22-04), Benutzerverwaltung (E22-05) und Service-Auth (E22-06) laufen bereits gegen Rauthy. Realm als
-> Code, Login-Theme und IdP-Brokering beschreiben bis zu den Sub-Issues E22-08 bis E22-13 noch Keycloak.
+> IdP-neutral; Dev-Stack (E22-04), Benutzerverwaltung (E22-05), Service-Auth (E22-06) und Anmeldeseite (E22-08) laufen bereits
+> gegen Rauthy. Realm als Code und IdP-Brokering beschreiben bis zu den Sub-Issues E22-09 bis E22-13 noch Keycloak.
 
 Umsetzung von Epic [E02](epics/E02-identity-rollen.md). Anmeldung über **Keycloak** (OIDC, Authorization Code Flow mit PKCE),
 das Backend prüft die Access-Tokens selbst (JWKS) und erzwingt ein Rollen-/Rechtemodell. Das Backend speichert keine
@@ -44,6 +44,8 @@ Spike-Ergebnisse: [E22](epics/E22-identity-rauthy.md).
 | `bootstrap/api_keys.json` | `fedifinance-backend` (Users lesen/anlegen/ändern, Roles lesen) und `fedifinance-provision` (Clients lesen/ändern; nur zum Einrichten der Audience, im Betrieb entfernen oder mit kurzem `exp`) |
 | `render-bootstrap.sh <mandant> <app-url> <out-dir>` | setzt `@APP_URL@` ein und schreibt das Bootstrap-Verzeichnis; optional `USERS_FILE` (nur Entwicklung) und feste Secrets (`AI_CLIENT_SECRET`, `BACKEND_AI_CLIENT_SECRET`, `BACKEND_API_KEY_SECRET`, `PROVISION_KEY_SECRET`; alphanumerisch, Client-Secrets genau 64 Zeichen, API-Key-Secrets mindestens 64), sonst `generate` |
 | `provision.sh <base-url>` | trägt idempotent über die Admin-API `allowed_resources` und `default_aud` an den Clients ein, damit Access-Tokens die richtige Audience tragen: `fedifinance-app` und `fedifinance-ai` → `fedifinance-api`, `fedifinance-backend-ai` → `fedifinance-ai-gateway` |
+| `apply-branding.sh <base-url>` | setzt idempotent über die Admin-API Theme (M3-Farben hell/dunkel aus `branding/theme.json`), Logo und Favicon der Clients `fedifinance-app` und `rauthy` (Kontoseite, E-Mails), siehe 2b |
+| `branding/` | `theme.json`, `login.css` (Zusatz-CSS mit Logo-Sticker als Wasserzeichen) und `nginx.conf.template` (Branding-Proxy vor Rauthy), siehe 2b |
 
 Ein Test (`backend/crates/api/tests/idp_bootstrap.rs`) hält die Bootstrap-Rollen und die Rollen des Backends deckungsgleich
 und prüft die Sicherheitseigenschaften der Clients (öffentlicher Web-Client nur mit Code + PKCE, Dienst-Clients nur
@@ -53,6 +55,45 @@ Eigenheiten von Rauthy 0.38.2: Das Image ist distroless (keine Shell, kein Healt
 fragt `/auth/v1/health` von außen ab). `PG_TLS` muss gesetzt sein (`disable`, `prefer`, `require`). `BOOTSTRAP_RECONCILE`
 gleicht Rollen und Clients ab (ohne zu löschen und ohne `allowed_resources`/`default_aud` zu überschreiben); Benutzer, API-Keys und
 Auth-Provider werden nur auf leerer Datenbank angelegt. Generierte Secrets liest `rauthy bootstrap get` aus.
+
+## 2b. Anmeldeseite, Sprache und E-Mails (Rauthy, E22-08)
+
+Rauthys Anmelde-, Konto- und Passwortseiten sehen aus wie FediFinance ([design.md](design.md) §3) und sind standardmäßig
+deutsch. Drei Bausteine, alle als Code:
+
+1. **Theme über die Admin-API** (`deploy/rauthy/apply-branding.sh`, API-Key `fedifinance-provision`): Rauthy kennt je Client
+   nur Farben (HSL), Radius und Logo/Favicon. `branding/theme.json` enthält die M3-Tokens aus
+   `frontend/src/design/tokens.css` für hell und dunkel (Primary, Surface, On-Surface, Error). Gesetzt wird es für
+   `fedifinance-app` (Anmeldung) und `rauthy` (Kontoseite; daraus nimmt Rauthy auch die Farben der E-Mails). Als Logo dient
+   der Maskottchen-Ausschnitt von `assets/logo.svg` (wie in der Kopfzeile der App). `make dev` ruft das Skript nach
+   `provision.sh` auf, das Provisioning eines Mandanten (E12) ebenso.
+2. **Branding-Proxy** (`deploy/rauthy/branding/nginx.conf.template`): Rauthy erlaubt kein eigenes CSS. Ein nginx
+   (`nginx-unprivileged`) läuft im selben Netzwerk-Namespace wie Rauthy (Dev: `network_mode: service:rauthy`, Cluster:
+   Sidecar im Rauthy-Pod), nimmt alle Anfragen an, fügt in Rauthys HTML-Seiten `<link rel="stylesheet"
+   href="/auth/branding/login.css">` ein (`sub_filter`, nicht in der Admin-Oberfläche) und liefert `login.css` und
+   `logo.svg` unter `/auth/branding/` aus. Rauthys CSP (`style-src 'self'`, `img-src 'self'`) erlaubt das, weil beides vom
+   selben Origin kommt. `login.css` ergänzt, was das Theme nicht kann: das FediFinance-Logo als **schräg gestellten,
+   leicht unscharfen Sticker im Hintergrund (Wasserzeichen)**, tonalen Hintergrund, Karte mit 28 px Radius,
+   Pill-Buttons, 48-px-Bedienelemente und die Wortmarke. Weil alle Anfragen über den Proxy kommen, läuft Rauthy im
+   `proxy_mode` mit `trusted_proxies = ['127.0.0.1/32']`; der Proxy gibt die Client-IP als `X-Real-IP` weiter (vom
+   Ingress, sonst seine Gegenstelle). `proxy_mode` lässt Rauthy zugleich einen `https`-Issuer veröffentlichen; der Dev-Stack
+   (reines `http` auf `localhost`) schaltet ihn deshalb mit `PROXY_MODE=false` ab.
+3. **Sprache:** `config.toml` beschränkt die Auswahl auf Deutsch und Englisch (`[i18n]`). Rauthy wählt die Sprache über
+   das Cookie `locale`, sonst über `Accept-Language`, und fällt auf Englisch zurück. Die App setzt `locale` auf ihre
+   eigene Sprache (Standard Deutsch, `frontend/src/i18n/I18nProvider.tsx`), dadurch erscheint die Anmeldung in der
+   Sprache der App; das Cookie gilt für die ganze Site (im Betrieb derselbe Origin, im Dev-Stack `localhost`).
+   Neue Benutzer legt das Backend mit `language: de` an.
+
+**E-Mails** (Einladung = `password_new`, Passwort zurücksetzen = `password_reset`): Texte im FediFinance-Ton (du) für
+`de` und `en` stehen als `[[templates]]` in `config.toml`. Rauthy setzt Überschrift und Betreff aus diesen Texten und
+`EMAIL_SUB_PREFIX` zusammen; das Provisioning setzt `EMAIL_SUB_PREFIX` auf `FediFinance · <Firmenname>` (Dev:
+`COMPANY_NAME`, Standard „Dev-Mandant GmbH“), weitere personenbezogene Daten enthalten die Vorlagen nicht. Absender ist
+`SMTP_FROM`. Grenzen: Das HTML-Gerüst der Mails und die Button-Texte sind in Rauthy fest eingebaut; die Mail nimmt
+die Farben des `rauthy`-Themes.
+
+Die Kontoseite (`<issuer>/account`: Passwort, MFA, Passkeys, Sitzungen) erreicht man in der App über **Mein Konto** im
+Menü. Screenshots der Anmeldeseite: `npm run screenshots` schreibt `frontend/screenshots/login/<lang>-<theme>-<breite>.png`;
+`frontend/e2e/branding.e2e.ts` prüft Stylesheet, Wasserzeichen und Sprache.
 
 ## 2a. Realm als Code (Keycloak, Stand vor E22)
 
@@ -87,7 +128,9 @@ Der Browser hält kein Client-Secret. Access-Tokens leben 5 Minuten, Refresh-Tok
 
 ### Login-Theme
 
-Die Anmeldeseite nutzt das Keycloak-Theme `fedifinance` (`deploy/keycloak/themes/fedifinance/login/`, Kind des
+> Abgelöst durch das Rauthy-Branding (2b, E22-08); das Keycloak-Theme wird mit E22-13 entfernt.
+
+Die Anmeldeseite nutzte das Keycloak-Theme `fedifinance` (`deploy/keycloak/themes/fedifinance/login/`, Kind des
 klassischen Themes `keycloak`, nur CSS und Logo, keine Templates). Es übernimmt die Farben und Formen aus
 `docs/design.md` (M3-Tokens, hell/dunkel per `prefers-color-scheme`, Pill-Buttons, Karte mit 28 px Radius), zeigt
 Maskottchen und Wortmarke im Kopf und das Logo als schräg gestellten, leicht unscharfen „Sticker“ im Hintergrund.
@@ -264,8 +307,9 @@ Mailpit). Die Oberfläche folgt mit E03.
 ## 9. Lokale Entwicklung
 
 `make dev` rendert das Bootstrap-Verzeichnis (`deploy/rauthy/render-bootstrap.sh dev http://localhost:5173`, Benutzer aus
-`deploy/dev/rauthy/users.json`) nach `deploy/dev/.generated/rauthy/`, startet Postgres, Rauthy und Mailpit, wartet auf
-`/auth/v1/health` und führt `deploy/rauthy/provision.sh` aus. Rauthy läuft unter <http://localhost:8081/auth/v1> (Ruhe-RAM
+`deploy/dev/rauthy/users.json`) nach `deploy/dev/.generated/rauthy/`, startet Postgres, Rauthy mit Branding-Proxy
+(`rauthy-branding`, 2b) und Mailpit, wartet auf `/auth/v1/health` und führt `deploy/rauthy/provision.sh` und
+`deploy/rauthy/apply-branding.sh` aus. Rauthy läuft unter <http://localhost:8081/auth/v1> (Ruhe-RAM
 ca. 43 MiB mit dem Postgres-Backend), Mailpit (Einladungs- und Passwort-Mails) unter <http://localhost:8025>. `make run` setzt
 `FEDIFINANCE_AUTH_ISSUER=http://localhost:8081/auth/v1` (Discovery liefert die JWKS und den Token-Endpunkt) und `FEDIFINANCE_AUTH_ADMIN_API_KEY` (API-Key `fedifinance-backend`). Änderungen an den Bootstrap-Dateien wirken
 für Rollen und Clients nach einem Neustart (`reconcile`), für Benutzer und API-Keys nach `make dev-reset`.
@@ -276,6 +320,9 @@ E-Mail-Adresse und danach das Passwort. Admin-Oberfläche: <http://localhost:808
 `RAUTHY_ADMIN_PASSWORD`, siehe `deploy/dev/.env.example`). Die Secrets der Dienst-Clients und API-Keys stehen als
 Makefile-Variablen `DEV_*_SECRET` (nur lokal).
 
+`rauthy-branding` teilt sich den Netzwerk-Namespace mit `rauthy`: Wird nur `rauthy` neu gestartet (`docker compose restart
+rauthy`), hängt der Proxy am alten Namespace; dann `docker compose up -d --force-recreate rauthy-branding` (bzw. `make dev`).
+
 Noch offen in der Dev-Umgebung: `make dev-check-idp` (SSO über einen externen IdP) kommt mit E22-09 zurück.
 
 ## 10. Offen
@@ -285,5 +332,7 @@ Noch offen in der Dev-Umgebung: `make dev-check-idp` (SSO über einen externen I
 - Der AI-Gateway (E14) und der PDFCraft-Client (E07) nutzen `AppState.outbound`; ihre Aufrufe entstehen mit den Epics.
 - Test gegen einen echten Drittanbieter (Google, Microsoft Entra ID, …) – bisher nur gegen einen zweiten Keycloak (5.).
 - Ressourcenbezogene Rechte und Audit-Log-Einträge für Anmeldungen (Keycloak-Events → Backend) folgen mit den Fach-Epics.
+- Mandantenlogo (`/api/v1/tenant/logo`, E04-13) auf der Anmeldeseite: technisch als Client-Logo über die Admin-API
+  (`PUT /auth/v1/clients/fedifinance-app/logo`) möglich; offen ist, ob es das Produktlogo ersetzt oder ergänzt und wer es bei einer Änderung neu überträgt.
 - Rechtliche/organisatorische Prüfung: Zugriff von Betriebsprüfern (§ 147 Abs. 6 AO, Datenzugriff) durch Steuerberatung
   bestätigen lassen.

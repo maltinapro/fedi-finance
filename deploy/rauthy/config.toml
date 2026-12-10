@@ -15,8 +15,11 @@ node_id = 1
 scheme = 'http'
 # Memory: each worker costs RAM, one is enough for a tenant.
 http_workers = 1
-# TLS terminates at the ingress; the real client IP comes from the proxy (set TRUSTED_PROXIES per environment).
-proxy_mode = false
+# TLS terminates at the ingress. Every request reaches Rauthy through the branding proxy next to it (127.0.0.1,
+# deploy/rauthy/branding), which passes the client IP on in X-Real-IP (from the ingress, else its peer).
+# Note: proxy_mode also makes Rauthy publish an https issuer; the plain-http dev stack turns it off (PROXY_MODE=false).
+proxy_mode = true
+trusted_proxies = ['127.0.0.1/32']
 
 [bootstrap]
 bootstrap_dir = '/app/bootstrap'
@@ -33,4 +36,59 @@ session_timeout = '90m'
 refresh_token_lifetime = '2d'
 
 [email]
+# Overridden per tenant by EMAIL_SUB_PREFIX ("FediFinance · <Firma>")
 sub_prefix = 'FediFinance'
+
+[i18n]
+# German first, English selectable (docs/identity.md). Without a `locale` cookie (the app sets it to its own
+# language) Rauthy follows the browser's Accept-Language and falls back to English.
+filter_lang_common = ['de', 'en']
+filter_lang_admin = ['de', 'en']
+
+# E-mails in the FediFinance tone (E22-08). Rauthy writes "<header> <sub_prefix>" as heading and
+# "<sub_prefix> - <subject>" as subject; EMAIL_SUB_PREFIX carries the company name of the tenant
+# ("FediFinance · <Firma>", set at provisioning). The button labels are fixed in Rauthy.
+[[templates]]
+lang = 'de'
+typ = 'password_new'
+subject = 'Dein Zugang'
+header = 'Willkommen bei'
+# The leading line break separates heading and text in the plain-text part (Rauthy trims after the heading).
+text = "\nDu wurdest zu FediFinance eingeladen, der Buchhaltung deines Unternehmens. Lege jetzt dein Passwort fest; danach kannst du dich jederzeit anmelden."
+click_link = 'Über den Link unten legst du dein Passwort fest.'
+validity = 'Aus Sicherheitsgründen ist der Link nur kurze Zeit gültig. Ist er abgelaufen, bitte die Person, die dich eingeladen hat, um eine neue Einladung.'
+expires = 'Gültig bis:'
+footer = 'Du hast diese Einladung nicht erwartet? Dann kannst du die E-Mail einfach ignorieren.'
+
+[[templates]]
+lang = 'de'
+typ = 'password_reset'
+subject = 'Passwort zurücksetzen'
+header = 'Neues Passwort für'
+click_link = 'Über den Link unten legst du ein neues Passwort fest.'
+validity = 'Aus Sicherheitsgründen ist der Link nur kurze Zeit gültig.'
+expires = 'Gültig bis:'
+footer = 'Du hast das nicht angefordert? Dann ignoriere diese E-Mail; dein Passwort bleibt unverändert.'
+button_text_request_new = 'Neuen Link anfordern'
+
+[[templates]]
+lang = 'en'
+typ = 'password_new'
+subject = 'Your access'
+header = 'Welcome to'
+text = "\nYou have been invited to FediFinance, the bookkeeping of your company. Set your password now; afterwards you can sign in at any time."
+click_link = 'Use the link below to set your password.'
+validity = 'For security reasons the link is only valid for a short time. If it has expired, ask the person who invited you for a new invitation.'
+expires = 'Valid until:'
+footer = 'Did not expect this invitation? Then simply ignore this e-mail.'
+
+[[templates]]
+lang = 'en'
+typ = 'password_reset'
+subject = 'Reset your password'
+header = 'New password for'
+click_link = 'Use the link below to set a new password.'
+validity = 'For security reasons the link is only valid for a short time.'
+expires = 'Valid until:'
+footer = 'Did not request this? Then ignore this e-mail; your password stays unchanged.'
+button_text_request_new = 'Request a new link'

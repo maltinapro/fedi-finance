@@ -14,6 +14,7 @@ const USER = { expired: false, expires_in: 3600 } as unknown as User
 function fakeManager(user: User | null) {
   const unloaded = new Set<() => void>()
   const manager = {
+    settings: { authority: 'https://id.example.com/auth/v1' },
     events: {
       addUserLoaded: () => undefined,
       removeUserLoaded: () => undefined,

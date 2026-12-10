@@ -55,7 +55,9 @@ vi.mock('../api/ApiProvider.tsx', () => ({
   }),
 }))
 
-vi.mock('../auth/AuthProvider.tsx', () => ({ useAuth: () => ({ logout }) }))
+vi.mock('../auth/AuthProvider.tsx', () => ({
+  useAuth: () => ({ logout, accountUrl: 'https://id.example.com/auth/v1/account' }),
+}))
 vi.mock('../auth/Access.tsx', async () => {
   const { accessOf } = await import('../auth/permissions.ts')
   return {
@@ -143,6 +145,7 @@ describe('Shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'English' }))
     expect(document.documentElement.lang).toBe('en')
     expect(localStorage.getItem('fedifinance.lang')).toBe('en')
+    expect(document.cookie).toContain('locale=en')
     expect(screen.getByRole('link', { name: 'Home' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Dark' }))
@@ -159,6 +162,9 @@ describe('Shell', () => {
     expect(screen.getByText('Ada Lovelace')).toBeTruthy()
     expect(screen.getByText(/Inhaber/)).toBeTruthy()
     expect(screen.queryByText(/offline_access/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Mein Konto' }).getAttribute('href')).toBe(
+      'https://id.example.com/auth/v1/account',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }))
     expect(logout).toHaveBeenCalled()
   })

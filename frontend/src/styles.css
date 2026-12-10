@@ -395,6 +395,12 @@ h1 {
   gap: var(--space-2);
 }
 
+/* Menu entries that leave the app (Rauthy's account page) are links */
+a.ui-menu-item {
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
 .page-center {
   display: grid;
   min-height: 100dvh;

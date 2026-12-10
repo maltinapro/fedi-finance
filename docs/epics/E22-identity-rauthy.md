@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-04 und E22-07 fertig) · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-08 fertig) · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -100,7 +100,19 @@ Warum nicht die anderen:
   `username`, sonst `email` (Rauthy-Tokens ohne `preferred_username`); Keycloak-Wortlaut in Kommentaren ersetzt. Die
   CSP erlaubt wie bisher HTTPS für den Issuer (`connect-src`); ein Kontolink ist noch nicht eingebaut (Rauthy-Kontoseite
   `…/auth/v1/account`) und wandert mit dem Login-Branding nach E22-08.
-- [ ] **E22-08 Login-Branding, Sprache, E-Mails** (#167) – M3-Farben, Logo, Deutsch, Mail-Vorlagen als Code. AK: Screenshots.
+- [x] **E22-08 Login-Branding, Sprache, E-Mails** (#167) – M3-Farben, Logo, Deutsch, Mail-Vorlagen als Code. AK: Screenshots.
+  *Umsetzung:* siehe `docs/identity.md` §2b und `docs/design.md` §3.1. Rauthys Theme-API kennt nur Farben, Radius, Logo
+  und Favicon: `deploy/rauthy/apply-branding.sh` setzt sie (API-Key `fedifinance-provision`) für `fedifinance-app` und
+  `rauthy` (Kontoseite, Mail-Farben) aus `branding/theme.json` und dem Maskottchen-Ausschnitt von `assets/logo.svg`; `make
+  dev` ruft es auf. Eigenes CSS erlaubt Rauthy nicht, deshalb hängt ein nginx-**Branding-Proxy** (Sidecar im selben
+  Netzwerk-Namespace, `branding/nginx.conf.template`) `login.css` in Rauthys Seiten ein: **FediFinance-Logo als schräger,
+  unscharfer Sticker im Hintergrund (Wasserzeichen)**, tonaler Hintergrund, Karte mit 28 px Radius, Pill-Buttons,
+  48-px-Bedienelemente. Rauthy läuft dafür im `proxy_mode` (Trusted Proxy `127.0.0.1/32`, im Dev-Stack aus, weil Rauthy
+  damit einen `https`-Issuer veröffentlicht). Sprache: Auswahl `de`/`en`, die App setzt das Cookie `locale` auf ihre
+  Sprache. E-Mail-Texte (Einladung, Passwort zurücksetzen; de/en, Du-Ton) als `[[templates]]` in `config.toml`, Firmenname
+  über `EMAIL_SUB_PREFIX` (Provisioning). In der App führt **Mein Konto** zur Rauthy-Kontoseite (aus E22-07).
+  Tests: `frontend/e2e/branding.e2e.ts`, Screenshots `frontend/e2e/login.shot.ts` (de/en × hell/dunkel × 390/1440).
+  Offen (identity.md §10): Mandantenlogo auf der Anmeldeseite.
 - [ ] **E22-09 SSO mit externen OIDC-Anbietern** (#168) – IdP als Code, zweite Rauthy-Instanz als Test-IdP, `make
   dev-check-idp` als Playwright-Test, MFA externer Benutzer, SAML-Grenze. AK: Gruppe → Rolle getestet.
 - [ ] **E22-10 Sicherheitsrichtlinien** (#169) – MFA, Passwörter, Brute-Force, Sitzungen, `ENC_KEYS`, Argon2, Login-Events.
@@ -136,4 +148,4 @@ für „IdP als Code“ (API-Key reicht nicht).
 ## Offene Fragen
 - SAML-Bedarf bei Kunden → Rückfall Zitadel oder SAML→OIDC-Brücke (neu entscheiden, wenn konkret).
 - Login-Ereignisse von Rauthy ins FediFinance-Audit-Log übernehmen? (E22-10, später E17)
-- Mandantenlogo auf der Anmeldeseite (E22-08, nach E04-13).
+- Mandantenlogo auf der Anmeldeseite (nach E04-13): Produktlogo ersetzen oder ergänzen? Siehe identity.md §10.

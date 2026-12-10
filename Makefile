@@ -31,10 +31,11 @@ dev-idp: ## Render the Rauthy bootstrap files (deploy/rauthy) for the dev tenant
 		PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) \
 		bash deploy/rauthy/render-bootstrap.sh dev http://localhost:5173 deploy/dev/.generated/rauthy
 
-dev: dev-idp ## Start the dev stack (Postgres, Rauthy, Mailpit, S3, Valkey, PDFCraft) and create the PDFCraft token
+dev: dev-idp ## Start the dev stack (Postgres, Rauthy + branding, Mailpit, S3, Valkey, PDFCraft) and create the PDFCraft token
 	$(COMPOSE) up -d --wait
 	cd deploy/dev && RAUTHY_PORT=$(DEV_RAUTHY_PORT) bash ./wait-for-rauthy.sh
 	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) bash deploy/rauthy/provision.sh http://localhost:$(DEV_RAUTHY_PORT)
+	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) bash deploy/rauthy/apply-branding.sh http://localhost:$(DEV_RAUTHY_PORT)
 	cd deploy/dev && ./init-pdfcraft-token.sh
 
 dev-down: ## Stop the dev stack (data is kept)

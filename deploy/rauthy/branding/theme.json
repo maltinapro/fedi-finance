@@ -1,0 +1,27 @@
+{
+  "light": {
+    "text": [253, 9, 30],
+    "text_high": [249, 11, 12],
+    "bg": [283, 100, 99],
+    "bg_high": [267, 28, 92],
+    "action": [253, 58, 44],
+    "accent": [253, 58, 44],
+    "error": [0, 75, 42],
+    "btn_text": "white",
+    "theme_sun": "hsla(var(--action) / .7)",
+    "theme_moon": "hsla(var(--accent) / .85)"
+  },
+  "dark": {
+    "text": [257, 18, 80],
+    "text_high": [270, 24, 90],
+    "bg": [255, 18, 9],
+    "bg_high": [255, 9, 18],
+    "action": [251, 100, 87],
+    "accent": [251, 100, 87],
+    "error": [6, 100, 84],
+    "btn_text": "#310498",
+    "theme_sun": "hsla(var(--action) / .7)",
+    "theme_moon": "hsla(var(--accent) / .85)"
+  },
+  "border_radius": "8px"
+}

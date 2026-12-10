@@ -101,7 +101,7 @@ Belegarten übernommen. Ergänzungen:
 | Prinzip „Local-first trust": Daten im Browser, Sicherungs-Erinnerung | Server ist Quelle der Wahrheit; im Browser nur UI-Präferenzen (Theme, Sprache, Splitter-Position), keine Beleg- oder Kundendaten | GoBD, Mehrbenutzer, DSGVO |
 | Ziele Start / Belege / Kunden / Mehr | Start / Belege / Partner / Buchhaltung / Mehr | Buchhaltungsfunktionen |
 | „PDF erstellen" als letzte Aktion | „Freigeben" (Nummer, Festschreibung, Archiv) | GoBD |
-| Free-Token, Kaufseite, Landing/SEO-Seiten | entfällt; Login über Keycloak | anderes Produkt |
+| Free-Token, Kaufseite, Landing/SEO-Seiten | entfällt; Login über Rauthy | anderes Produkt |
 | Hash-Router | Router mit echten Pfaden und Auth-Guards (E03-01) | Deep-Links, Rollen |
 | Nur Formulare und Listen | zusätzlich Datentabellen (2.2) | Buchhaltungsdaten |
 | Paket `@maltinapro/pdfcraft-design` bzw. Kopie unter `frontend/packages/design/src/` | Kopie in `frontend/src/design/` (gepinnter Commit in `UPSTREAM.md`), von Prettier ausgenommen; Komponenten liegen in `ui/` statt `components/` | Das Paket braucht ein `read:packages`-Token; Umstieg in E03-10 |
@@ -109,7 +109,24 @@ Belegarten übernommen. Ergänzungen:
 | Wortmarke (`wordmark.css`) | nicht übernommen; Produktlogo `assets/logo.svg` (hell/dunkel). Die Kopfzeile zeigt den Maskottchen-Ausschnitt des Logos (48 px, mobil 44 px) und daneben „FediFinance“ als Text in Fredoka 600 (`@fontsource-variable/fredoka`, OFL; entspricht der Schrift im Logo) in der Logo-Farbe `#1D0E69` (dunkel: Textfarbe des Themes). Zwischen 840 und 1023 px entfällt der Text | eigene Marke |
 | `tr(de, en)` im Code | typisierter Nachrichtenkatalog `src/i18n/messages.ts` | zentrale Texte, fehlende Übersetzungen brechen den Build |
 | Komponentenkatalog fehlt | Dev-Route `/dev/catalog`, nicht im Produktions-Bundle | E03-02 |
-| Kein Login (Free-Token) | Keycloak-Login-Theme `fedifinance` (`deploy/keycloak/themes/`, nur CSS): M3-Farben, Logo als schräger, unscharfer Sticker im Hintergrund, siehe `docs/identity.md` | einheitliches Erscheinungsbild ab der Anmeldung |
+| Kein Login (Free-Token) | Anmeldeseite von Rauthy mit FediFinance-Branding (`deploy/rauthy/branding/`, siehe [Abschnitt 3.1](#31-anmeldeseite-rauthy)) | einheitliches Erscheinungsbild ab der Anmeldung |
+
+### 3.1 Anmeldeseite (Rauthy)
+
+Die Anmeldung ist Rauthys eigene Oberfläche ([identity.md](identity.md) §2b). Übernommen:
+
+- **Farben** hell/dunkel aus den M3-Tokens (Primary `#4A2FB0`/`#CABEFF`, Surface, On-Surface, On-Surface-Variant, Error)
+  über Rauthys Theme (`theme.json`); Rauthy rechnet in HSL, die Werte sind gerundet.
+- **Logo:** Maskottchen-Ausschnitt im Kopf der Karte, darunter „FediFinance“ in der Logo-Farbe `#1D0E69` (dunkel: Textfarbe).
+- **Wasserzeichen:** das vollständige Logo (Sticker mit weißem Rand) groß, um −14° gedreht, leicht unscharf und blass
+  (hell 16 %, dunkel 7 % Deckkraft) unten rechts im Hintergrund; rein dekorativ, bei `forced-colors` ausgeblendet.
+- **Formen:** Karte mit 28 px Radius, leicht transparent mit Unschärfe dahinter, Pill-Buttons, 48-px-Felder und -Buttons,
+  Outline-Farbe der Felder; mobil (≤ 600 px) ohne Kartenrahmen.
+
+Abweichungen (Rauthy bietet keine Stellschraube dafür): Schrift ist die Systemschrift (Inter bzw. Fredoka nur, wenn lokal
+installiert; Rauthy lädt keine fremden Schriften), Texte und Reihenfolge der Elemente sind Rauthys (z. B. „Login“ statt
+„Anmelden“), Theme-Umschalter und Sprachauswahl sind Rauthys eigene, die Admin-Oberfläche bleibt unverändert. Das
+Mandantenlogo auf der Anmeldeseite ist offen (identity.md §10).
 
 ## 4. Sprache und Inhalte
 
