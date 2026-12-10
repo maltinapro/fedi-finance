@@ -12,9 +12,11 @@
 #   AI_CLIENT_SECRET, BACKEND_AI_CLIENT_SECRET
 #                              fixed secrets of the clients fedifinance-ai / fedifinance-backend-ai (development only)
 #   BACKEND_API_KEY_SECRET     fixed secret of the API key "fedifinance-backend" (development only)
-#   PROVISION_KEY_SECRET       enables the API key "fedifinance-provision" (clients read/update) that sets the
-#                              audience of the app client after the first start (provision.sh); omitted otherwise
+#   PROVISION_KEY_SECRET       enables the API key "fedifinance-provision" (clients read/update, auth providers
+#                              read/create/update) for provision.sh, apply-branding.sh and apply-idp.sh; omitted otherwise
 #   PROVISION_KEY_EXP          optional Unix timestamp at which that key expires (production: a few minutes)
+#   FORCE_MFA                  "false" lets users of the app client sign in without a passkey (development only;
+#                              default "true": every user needs a passkey, see docs/identity.md §6)
 # Without a fixed secret Rauthy generates one on the first start ("generate"; Rauthy's encrypted bootstrap container).
 set -euo pipefail
 
@@ -49,6 +51,11 @@ for var in BACKEND_API_KEY_SECRET PROVISION_KEY_SECRET; do
     exit 2
   fi
 done
+force_mfa=${FORCE_MFA:-true}
+if [ "$force_mfa" != true ] && [ "$force_mfa" != false ]; then
+  echo "FORCE_MFA must be true or false" >&2
+  exit 2
+fi
 if [ -n "${PROVISION_KEY_EXP:-}" ] && ! [[ "$PROVISION_KEY_EXP" =~ ^[0-9]+$ ]]; then
   echo "PROVISION_KEY_EXP must be a Unix timestamp" >&2
   exit 2
@@ -62,9 +69,10 @@ subst='walk(if type == "string" then gsub("@APP_URL@"; $app_url) | gsub("@TENANT
 
 jq --arg app_url "$app_url" --arg tenant "$tenant" "$subst" "$here/bootstrap/roles.json" >"$out/roles.json"
 
-jq --arg app_url "$app_url" --arg tenant "$tenant" \
+jq --arg app_url "$app_url" --arg tenant "$tenant" --argjson force_mfa "$force_mfa" \
   --arg ai "${AI_CLIENT_SECRET:-}" --arg backend_ai "${BACKEND_AI_CLIENT_SECRET:-}" "
   $subst
+  | map(if .id == \"fedifinance-app\" then .force_mfa = \$force_mfa else . end)
   | map(if .id == \"fedifinance-ai\" and \$ai != \"\" then .secret = {Plain: \$ai}
         elif .id == \"fedifinance-backend-ai\" and \$backend_ai != \"\" then .secret = {Plain: \$backend_ai}
         else . end)

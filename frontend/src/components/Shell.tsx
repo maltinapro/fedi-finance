@@ -67,7 +67,7 @@ export function Shell() {
   const { t, locale, setLocale } = useI18n()
   const { theme, setTheme } = useTheme()
   const { me, can } = useAccess()
-  const { logout } = useAuth()
+  const { logout, accountUrl } = useAuth()
   const tenant = useTenant()
   const tenantName = tenant?.display_name?.trim() || null
   const items = visible(NAV_ITEMS, can)
@@ -123,6 +123,11 @@ export function Shell() {
               onChange={setTheme}
             />
           </div>
+          {/* Rauthy's account page: password, MFA, passkeys and sessions */}
+          <a className="ui-menu-item" href={accountUrl}>
+            <ShellIcon name="user" />
+            {t('menu.account')}
+          </a>
           <MenuItem danger onClick={() => void logout()}>
             <ShellIcon name="logout" />
             {t('menu.logout')}

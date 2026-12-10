@@ -5,11 +5,11 @@ export const CALLBACK_PATH = '/auth/callback'
 export const SIGNED_OUT_PATH = '/signed-out'
 
 /**
- * OIDC client for the tenant's Keycloak realm: Authorization Code + PKCE (S256), public client.
+ * OIDC client for the tenant's Rauthy: Authorization Code + PKCE (S256), public client.
  *
  * Tokens live in memory only (never in localStorage/sessionStorage), so a script injected into the page cannot read
  * them from storage and nothing survives the tab. A reload therefore signs in again – silently, through the SSO session
- * of Keycloak. Only the short-lived login state (PKCE verifier, return path) is kept in sessionStorage during the
+ * of Rauthy. Only the short-lived login state (PKCE verifier, return path) is kept in sessionStorage during the
  * redirect. Access tokens are renewed with the refresh token (no iframe).
  */
 export function createUserManager(
@@ -28,6 +28,11 @@ export function createUserManager(
     automaticSilentRenew: true,
     monitorSession: false,
   })
+}
+
+/** Account page of Rauthy (password, MFA, passkeys, sessions) below the issuer, e.g. `…/auth/v1/account`. */
+export function accountUrlOf(authority: string): string {
+  return authority.replace(/\/+$/, '') + '/account'
 }
 
 /** Where to go after the login: only same-origin paths, never an external URL (open-redirect protection). */

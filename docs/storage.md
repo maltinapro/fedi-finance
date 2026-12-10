@@ -145,7 +145,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
 
 | Dienst | Verteilung durch | Layout | Ausfall eines Nodes | Ausfall einer SSD |
 | --- | --- | --- | --- | --- |
-| PostgreSQL (Mandanten-DBs, Keycloak-DB, Filer-Metastore) | **CloudNativePG**: je Cluster 3 Instanzen (Primary + 2 Replikate, Streaming-Replikation), Anti-Affinity auf verschiedene Nodes | je Instanz ein lokales PV auf `disk1` | Automatischer Failover; mit synchroner Replikation (Quorum) ohne Datenverlust | Instanz auf dem Node fällt aus, die übrigen laufen weiter; nach dem Tausch PVC und Pod der Instanz löschen, CloudNativePG baut ein neues Replikat aus dem Primary |
+| PostgreSQL (Mandanten-DBs inkl. Rauthy-DB, Filer-Metastore) | **CloudNativePG**: je Cluster 3 Instanzen (Primary + 2 Replikate, Streaming-Replikation), Anti-Affinity auf verschiedene Nodes | je Instanz ein lokales PV auf `disk1` | Automatischer Failover; mit synchroner Replikation (Quorum) ohne Datenverlust | Instanz auf dem Node fällt aus, die übrigen laufen weiter; nach dem Tausch PVC und Pod der Instanz löschen, CloudNativePG baut ein neues Replikat aus dem Primary |
 | S3 (Buckets `data`, `archive`) | **SeaweedFS**: 3 Master (Raft), je Node ein Volume-Server, 2 Filer mit Metastore in PostgreSQL (eigener Cluster im Namespace `storage`), 2 S3-Gateways; Replikation je Bucket | Volume-Server auf `disk2` | Lesen/Schreiben läuft weiter; fehlende Kopien werden nach Rückkehr bzw. auf den übrigen Nodes neu angelegt | Volumes dieser Platte fehlen, Daten liegen noch auf den Replikaten; nach dem Tausch stellt die Reparatur die Kopien wieder her |
 | Valkey (PDFCraft), Modell-Cache | – (reproduzierbar, flüchtig) | `emptyDir` bzw. lokales PV | Pod startet auf anderem Node neu | wie Node |
 
@@ -165,7 +165,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
 
 | StorageClass | Backend | Zugriff | Verwendung |
 | --- | --- | --- | --- |
-| `fedifinance-local` (Standard) | lokale Verzeichnisse auf `disk1` (k3s `local-path-provisioner`, `nodePathMap`), `volumeBindingMode: WaitForFirstConsumer`, `reclaimPolicy: Delete` | RWO, an den Node gebunden | PostgreSQL (CloudNativePG), Keycloak, übrige PVCs |
+| `fedifinance-local` (Standard) | lokale Verzeichnisse auf `disk1` (k3s `local-path-provisioner`, `nodePathMap`), `volumeBindingMode: WaitForFirstConsumer`, `reclaimPolicy: Delete` | RWO, an den Node gebunden | PostgreSQL (CloudNativePG), Rauthy-Cache (falls nicht `emptyDir`), übrige PVCs |
 | SeaweedFS-Volume-Daten | direkt `disk2` (hostPath/lokales PV des Volume-Servers) | – | nur der Volume-Server |
 | S3 (SeaweedFS) | SeaweedFS-S3-Gateway | S3 | Buckets `data` und `archive` je Mandant |
 

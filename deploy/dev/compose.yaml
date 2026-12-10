@@ -19,7 +19,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Creates the database and role of the IdP next to the application database (idempotent, also for existing volumes)
+  # Creates the role and databases of the IdPs (tenant and test partner) next to the application database (idempotent)
   rauthy-db-init:
     image: pgvector/pgvector:pg17
     restart: "no"
@@ -38,6 +38,8 @@ services:
         SELECT format('CREATE ROLE rauthy LOGIN PASSWORD %L', :'pw') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rauthy')
         \gexec
         SELECT 'CREATE DATABASE rauthy OWNER rauthy' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'rauthy')
+        \gexec
+        SELECT 'CREATE DATABASE rauthy_partner OWNER rauthy' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'rauthy_partner')
         \gexec
         SQL
 
@@ -66,6 +68,8 @@ services:
       ENC_KEY_ACTIVE: dev1
       PUB_URL: localhost:${RAUTHY_PORT:-8081}
       LISTEN_SCHEME: http
+      # Plain http on localhost: proxy_mode would switch the issuer to https (config.toml)
+      PROXY_MODE: "false"
       RP_ID: localhost
       RP_ORIGIN: http://localhost:${RAUTHY_PORT:-8081}
       BOOTSTRAP_ADMIN_EMAIL: admin@localhost
@@ -76,12 +80,84 @@ services:
       SMTP_PORT: "1025"
       SMTP_TLS_MODE: danger-insecure
       SMTP_FROM: "FediFinance <noreply@dev.localhost>"
+      # The test partner IdP (rauthy-partner) speaks plain http; never set this outside localhost
+      HTTP_DANGER_UNENCRYPTED: "true"
+      # Company name of the tenant in the e-mail subject and heading (provisioning value per tenant)
+      EMAIL_SUB_PREFIX: "FediFinance · ${COMPANY_NAME:-Dev-Mandant GmbH}"
+    # Rauthy itself listens on 8080 inside the shared network namespace; the browser talks to rauthy-branding (8090)
     ports:
-      - "127.0.0.1:${RAUTHY_PORT:-8081}:8080"
+      - "127.0.0.1:${RAUTHY_PORT:-8081}:8090"
     volumes:
       - ../rauthy/config.toml:/app/config.toml:ro
       - ./.generated/rauthy:/app/bootstrap:ro
-    # No healthcheck: the image is distroless (no shell, no curl); `make dev` waits for /auth/v1/health (wait-for-rauthy.sh)
+    # No healthcheck: the image is distroless (no shell, no curl); rauthy-branding checks /auth/v1/health
+
+  # Branding proxy (E22-08): adds the FediFinance stylesheet (logo sticker as watermark) to Rauthy's pages, as the
+  # sidecar does in the tenant chart. Shares Rauthy's network namespace, so Rauthy sees it as 127.0.0.1.
+  rauthy-branding:
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    network_mode: "service:rauthy"
+    depends_on:
+      rauthy:
+        condition: service_started
+    environment:
+      BRANDING_PORT: "8090"
+      RAUTHY_UPSTREAM: 127.0.0.1:8080
+    volumes:
+      - ../rauthy/branding/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ../rauthy/branding/login.css:/usr/share/nginx/branding/login.css:ro
+      - ../../assets/logo.svg:/usr/share/nginx/branding/logo.svg:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/auth/v1/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  # Stand-in for the external OIDC provider of a company (E22-09, docs/identity.md §5): a second Rauthy with the groups
+  # finance/marketing, connected to the tenant's Rauthy as provider "company-sso" (deploy/dev/rauthy/company-sso.json).
+  # Browser and Rauthy both reach it as http://partner.localhost:8082 (browsers resolve *.localhost to 127.0.0.1, the
+  # containers use the network alias); a separate host name keeps its cookies apart from the tenant's Rauthy.
+  rauthy-partner:
+    image: ghcr.io/sebadob/rauthy:0.38.2
+    depends_on:
+      rauthy-db-init:
+        condition: service_completed_successfully
+    environment:
+      HIQLITE: "false"
+      PG_HOST: postgres
+      PG_USER: rauthy
+      PG_PASSWORD: ${RAUTHY_DB_PASSWORD:-rauthy-dev}
+      PG_DB_NAME: rauthy_partner
+      PG_TLS: disable
+      HQL_NODE_ID: "1"
+      HQL_SECRET_RAFT: dev-raft-secret-0000
+      HQL_SECRET_API: dev-api-secret-0000
+      ENC_KEYS: "dev1/YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU=" # gitleaks:allow
+      ENC_KEY_ACTIVE: dev1
+      LISTEN_PORT_HTTP: "8082"
+      PUB_URL: partner.localhost:8082
+      LISTEN_SCHEME: http
+      PROXY_MODE: "false"
+      RP_ID: partner.localhost
+      RP_ORIGIN: http://partner.localhost:8082
+      BOOTSTRAP_ADMIN_EMAIL: admin@partner.localhost
+      BOOTSTRAP_ADMIN_PASSWORD_PLAIN: ${RAUTHY_ADMIN_PASSWORD:-admin-dev-password}
+      BOOTSTRAP_DIR: /app/bootstrap
+      BOOTSTRAP_RECONCILE: "true"
+      SMTP_URL: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS_MODE: danger-insecure
+      SMTP_FROM: "Partner SSO <noreply@partner.localhost>"
+    ports:
+      # Fixed: the port is part of its issuer URL
+      - "127.0.0.1:8082:8082"
+    volumes:
+      - ../rauthy/config.toml:/app/config.toml:ro
+      - ./rauthy-partner:/app/bootstrap:ro
+    networks:
+      default:
+        aliases:
+          - partner.localhost
 
   # Catches all mails of the dev stack (invitations, password resets); UI on http://localhost:8025
   mailpit:

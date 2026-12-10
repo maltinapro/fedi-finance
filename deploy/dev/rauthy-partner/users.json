@@ -1,0 +1,26 @@
+[
+  {
+    "id": "devpartnerfinance0000000",
+    "email": "partner.finance@partner.localhost",
+    "given_name": "Fiona",
+    "family_name": "Finance",
+    "language": "de",
+    "password": { "Plain": "dev-password-1234" },
+    "roles": [],
+    "groups": ["finance"],
+    "enabled": true,
+    "email_verified": true
+  },
+  {
+    "id": "devpartnerother000000000",
+    "email": "partner.other@partner.localhost",
+    "given_name": "Oskar",
+    "family_name": "Other",
+    "language": "de",
+    "password": { "Plain": "dev-password-1234" },
+    "roles": [],
+    "groups": ["marketing"],
+    "enabled": true,
+    "email_verified": true
+  }
+]

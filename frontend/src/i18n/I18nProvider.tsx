@@ -13,6 +13,14 @@ import { isLocale, translate, type Locale, type MessageKey } from './messages.ts
 
 export const LANGUAGE_STORAGE_KEY = 'fedifinance.lang'
 
+/**
+ * Hands the language to Rauthy's login and account pages: Rauthy reads the cookie `locale` (same site as the app;
+ * in production even the same origin). A functional cookie without personal data.
+ */
+export function shareLocale(locale: Locale): void {
+  document.cookie = `locale=${locale};Path=/;SameSite=Lax;Max-Age=31536000`
+}
+
 /** Stored choice, else the browser language (German is the default for everything but English). */
 export function initialLocale(): Locale {
   try {
@@ -43,6 +51,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
 
   useEffect(() => {
     document.documentElement.lang = locale
+    shareLocale(locale)
   }, [locale])
 
   const setLocale = useCallback((next: Locale) => {

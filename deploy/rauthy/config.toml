@@ -15,8 +15,13 @@ node_id = 1
 scheme = 'http'
 # Memory: each worker costs RAM, one is enough for a tenant.
 http_workers = 1
-# TLS terminates at the ingress; the real client IP comes from the proxy (set TRUSTED_PROXIES per environment).
-proxy_mode = false
+# TLS terminates at the ingress. Every request reaches Rauthy through the branding proxy next to it (127.0.0.1,
+# deploy/rauthy/branding), which passes the client IP on in X-Real-IP (from the ingress, else its peer).
+# Note: proxy_mode also makes Rauthy publish an https issuer; the plain-http dev stack turns it off (PROXY_MODE=false).
+proxy_mode = true
+trusted_proxies = ['127.0.0.1/32']
+# Prometheus metrics on a separate port (9090), reachable only for monitoring (NetworkPolicy, E17)
+metrics_enable = true
 
 [bootstrap]
 bootstrap_dir = '/app/bootstrap'
@@ -27,10 +32,106 @@ reconcile = true
 # Users are invited by the owner (E02-08); nobody registers themselves.
 enable = false
 
+# Security policies (E22-10): mapping of the former Keycloak values in docs/identity.md §6.
+
 [lifetimes]
+# Sign-in session at Rauthy: at most 10 h, ends after 30 min without a token request (idle)
 session_lifetime = '10h'
-session_timeout = '90m'
-refresh_token_lifetime = '2d'
+session_timeout = '30m'
+# Refresh tokens rotate on every use (the old one stays valid for a 5 s grace time only) and live 30 min beyond their
+# access token, so an abandoned app loses its session after 30 min. The 10 h cap of a refresh chain is enforced by the
+# app (auth_time, frontend/src/auth/AuthProvider.tsx), because Rauthy only caps the session itself.
+refresh_token_lifetime = '30m'
+
+[mfa]
+# The Rauthy admin UI (operator access) always needs a passkey.
+admin_force_mfa = true
+
+[otp]
+# No e-mail one-time passwords as second factor: passkeys (WebAuthn) only.
+enable = false
+
+[hashing]
+# Argon2id above the OWASP minimum (m >= 19 MiB, t >= 2): 64 MiB, 4 passes, 2 lanes; ~0.1 s per hash on 2 vCPU.
+# Peak memory = max_hash_threads * m_cost = 128 MiB on top of ~45 MiB idle -> memory limit 256 MiB (docs/operations.md).
+argon2_m_cost = 65536
+argon2_t_cost = 4
+argon2_p_cost = 2
+max_hash_threads = 2
+
+[user_values]
+# GDPR data minimisation: FediFinance needs name and e-mail only; the account page hides the rest.
+birthdate = 'hidden'
+street = 'hidden'
+zip = 'hidden'
+city = 'hidden'
+country = 'hidden'
+phone = 'hidden'
+
+[events]
+# Login events (logins, failures, blacklisting, new passkeys) go to the pod log and the database; keep them 60 days.
+cleanup_threshold = '60d'
+# No calls home: Rauthy would ask GitHub for new versions (updates come via Renovate, E22-12).
+disable_app_version_check = true
+
+[sponsor]
+# No yearly sponsoring mail to the operator's admin account.
+email_reminder_disable = true
 
 [email]
+# Overridden per tenant by EMAIL_SUB_PREFIX ("FediFinance · <Firma>")
 sub_prefix = 'FediFinance'
+
+[i18n]
+# German first, English selectable (docs/identity.md). Without a `locale` cookie (the app sets it to its own
+# language) Rauthy follows the browser's Accept-Language and falls back to English.
+filter_lang_common = ['de', 'en']
+filter_lang_admin = ['de', 'en']
+
+# E-mails in the FediFinance tone (E22-08). Rauthy writes "<header> <sub_prefix>" as heading and
+# "<sub_prefix> - <subject>" as subject; EMAIL_SUB_PREFIX carries the company name of the tenant
+# ("FediFinance · <Firma>", set at provisioning). The button labels are fixed in Rauthy.
+[[templates]]
+lang = 'de'
+typ = 'password_new'
+subject = 'Dein Zugang'
+header = 'Willkommen bei'
+# The leading line break separates heading and text in the plain-text part (Rauthy trims after the heading).
+text = "\nDu wurdest zu FediFinance eingeladen, der Buchhaltung deines Unternehmens. Lege jetzt dein Passwort fest; danach kannst du dich jederzeit anmelden."
+click_link = 'Über den Link unten legst du dein Passwort fest.'
+validity = 'Aus Sicherheitsgründen ist der Link nur kurze Zeit gültig. Ist er abgelaufen, bitte die Person, die dich eingeladen hat, um eine neue Einladung.'
+expires = 'Gültig bis:'
+footer = 'Du hast diese Einladung nicht erwartet? Dann kannst du die E-Mail einfach ignorieren.'
+
+[[templates]]
+lang = 'de'
+typ = 'password_reset'
+subject = 'Passwort zurücksetzen'
+header = 'Neues Passwort für'
+click_link = 'Über den Link unten legst du ein neues Passwort fest.'
+validity = 'Aus Sicherheitsgründen ist der Link nur kurze Zeit gültig.'
+expires = 'Gültig bis:'
+footer = 'Du hast das nicht angefordert? Dann ignoriere diese E-Mail; dein Passwort bleibt unverändert.'
+button_text_request_new = 'Neuen Link anfordern'
+
+[[templates]]
+lang = 'en'
+typ = 'password_new'
+subject = 'Your access'
+header = 'Welcome to'
+text = "\nYou have been invited to FediFinance, the bookkeeping of your company. Set your password now; afterwards you can sign in at any time."
+click_link = 'Use the link below to set your password.'
+validity = 'For security reasons the link is only valid for a short time. If it has expired, ask the person who invited you for a new invitation.'
+expires = 'Valid until:'
+footer = 'Did not expect this invitation? Then simply ignore this e-mail.'
+
+[[templates]]
+lang = 'en'
+typ = 'password_reset'
+subject = 'Reset your password'
+header = 'New password for'
+click_link = 'Use the link below to set a new password.'
+validity = 'For security reasons the link is only valid for a short time.'
+expires = 'Valid until:'
+footer = 'Did not request this? Then ignore this e-mail; your password stays unchanged.'
+button_text_request_new = 'Request a new link'

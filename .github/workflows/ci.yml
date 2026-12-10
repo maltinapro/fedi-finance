@@ -182,7 +182,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose -f deploy/dev/compose.yaml --project-directory deploy/dev config --quiet
-      - run: bash -n deploy/dev/init-pdfcraft-token.sh deploy/dev/check-pdfcraft.sh
+      - run: for f in deploy/dev/*.sh deploy/rauthy/*.sh; do bash -n "$f"; done
 
   secret-scan:
     runs-on: ubuntu-latest
