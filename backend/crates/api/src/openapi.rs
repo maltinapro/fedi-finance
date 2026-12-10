@@ -63,7 +63,6 @@ use crate::{articles, company, error, partners, routes, users};
         users::User,
         users::UserPage,
         users::CreateUser,
-        users::CreatedUser,
         users::UpdateUser,
         crate::masterdata::Address,
         crate::masterdata::VersionMeta,
@@ -106,7 +105,7 @@ use crate::{articles, company, error, partners, routes, users};
 )]
 pub struct ApiDoc;
 
-/// Declares the `bearer` security scheme: a Keycloak access token (JWT) in the `Authorization` header.
+/// Declares the `bearer` security scheme: an access token (JWT) of the tenant's identity provider in the `Authorization` header.
 struct BearerAuth;
 
 impl Modify for BearerAuth {
@@ -121,7 +120,7 @@ impl Modify for BearerAuth {
                         .scheme(HttpAuthScheme::Bearer)
                         .bearer_format("JWT")
                         .description(Some(
-                            "Access token issued by the tenant's Keycloak realm (Authorization Code + PKCE).",
+                            "Access token issued by the tenant's identity provider (Authorization Code + PKCE).",
                         ))
                         .build(),
                 ),

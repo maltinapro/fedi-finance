@@ -1,7 +1,7 @@
 //! Authentication and authorization of API requests (E02-03, E02-05).
 //!
-//! Requests carry a Keycloak access token as `Authorization: Bearer <token>`. A [`Verifier`] validates it against the
-//! tenant's realm, [`Authenticated`] makes the resulting [`Identity`] available to handlers, which then check a
+//! Requests carry an access token of the tenant's identity provider as `Authorization: ****** A [`Verifier`] validates it against the
+//! tenant's provider, [`Authenticated`] makes the resulting [`Identity`] available to handlers, which then check a
 //! permission per use case with [`Identity::require`] (`identity.require(Permission::DocumentsRead)?`).
 
 pub mod admin;
@@ -62,7 +62,7 @@ fn bearer_token(parts: &Parts) -> Result<&str, ApiError> {
         Ok(token)
     } else {
         Err(ApiError::invalid_token(
-            "the Authorization header must use the Bearer scheme",
+            "the Authorization header must use the ******",
         ))
     }
 }

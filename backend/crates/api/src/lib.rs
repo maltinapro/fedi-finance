@@ -39,8 +39,8 @@ pub struct AppState {
     pub db: PgPool,
     /// Validates access tokens; `None` if authentication is not configured (protected endpoints answer 503).
     pub auth: Option<Arc<auth::Verifier>>,
-    /// User management through the Keycloak Admin API; `None` if no admin client is configured (E02-08).
-    pub admin: Option<Arc<auth::admin::KeycloakAdmin>>,
+    /// User management through Rauthy's admin API; `None` if no API key is configured (E02-08, E22-05).
+    pub admin: Option<Arc<auth::admin::RauthyAdmin>>,
     /// Credentials for outbound calls to the AI gateway and PDFCraft (E02-09).
     pub outbound: Arc<auth::service::Outbound>,
     /// VIES lookup for VAT id checks (E04-07); `None` if `FEDIFINANCE_VIES_URL` is not set.
@@ -67,7 +67,7 @@ impl AppState {
         self
     }
 
-    pub fn with_admin(mut self, admin: Arc<auth::admin::KeycloakAdmin>) -> Self {
+    pub fn with_admin(mut self, admin: Arc<auth::admin::RauthyAdmin>) -> Self {
         self.admin = Some(admin);
         self
     }
