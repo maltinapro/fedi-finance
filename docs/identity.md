@@ -39,7 +39,7 @@ Ein Test (`backend/crates/api/tests/idp_bootstrap.rs`) hält die Bootstrap-Rolle
 und prüft die Sicherheitseigenschaften der Clients (öffentlicher Web-Client nur mit Code + PKCE, Dienst-Clients nur
 `client_credentials`, keine Klartext-Secrets, Minimalrechte der API-Keys).
 
-Eigenheiten von Rauthy 0.38.2: Das Image ist distroless (keine Shell, kein Healthcheck-Werkzeug; `deploy/dev/wait-for-rauthy.sh`
+Eigenheiten von Rauthy 0.38.3: Das Image ist distroless (keine Shell, kein Healthcheck-Werkzeug; `deploy/dev/wait-for-rauthy.sh`
 fragt `/auth/v1/health` von außen ab). `PG_TLS` muss gesetzt sein (`disable`, `prefer`, `require`). `BOOTSTRAP_RECONCILE`
 gleicht Rollen und Clients ab (ohne zu löschen und ohne `allowed_resources`/`default_aud` zu überschreiben); Benutzer, API-Keys und
 Auth-Provider werden nur auf leerer Datenbank angelegt. Generierte Secrets liest `rauthy bootstrap get` aus.

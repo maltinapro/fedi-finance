@@ -97,7 +97,7 @@ Run from the repository root; `make help` lists all targets. `make check` runs w
 
 | Command | What it does |
 | --- | --- |
-| `make dev` | renders the Rauthy bootstrap (needs `jq`), then `docker compose` stack in `deploy/dev/` (Postgres+pgvector, Rauthy `0.38.2` behind the nginx branding sidecar `rauthy-branding`, partner IdP `rauthy-partner` (users `<name>@dev.localhost` from `deploy/dev/rauthy/users.json`), Mailpit, S3 via SeaweedFS, Valkey, PDFCraft pinned `0.34.0`), waits for Rauthy and runs `deploy/rauthy/provision.sh`, `apply-branding.sh` and `apply-idp.sh` (provider `company-sso`); creates a PDFCraft token in `deploy/dev/.secrets/pdfcraft-token` (git-ignored) |
+| `make dev` | renders the Rauthy bootstrap (needs `jq`), then `docker compose` stack in `deploy/dev/` (Postgres+pgvector, Rauthy `0.38.3` behind the nginx branding sidecar `rauthy-branding`, partner IdP `rauthy-partner` (users `<name>@dev.localhost` from `deploy/dev/rauthy/users.json`), Mailpit, S3 via SeaweedFS, Valkey, PDFCraft pinned `0.34.0`), waits for Rauthy and runs `deploy/rauthy/provision.sh`, `apply-branding.sh` and `apply-idp.sh` (provider `company-sso`); creates a PDFCraft token in `deploy/dev/.secrets/pdfcraft-token` (git-ignored) |
 | `make dev-check-idp` | SSO test with Playwright (`frontend/e2e/sso.e2e.ts`): login through the partner IdP `rauthy-partner` (http://partner.localhost:8082) as provider `company-sso`, group `finance` → role `accountant`, `GET /api/v1/me`; needs `make dev`, `make run` and, once, `cd frontend && npx playwright install chromium` |
 | `make dev-check` | `curl` PDFCraft `/health` and `POST /v1/invoices` (expects a PDF) |
 | `make dev-down` / `make dev-reset` | stop the stack / stop and delete volumes and token |
