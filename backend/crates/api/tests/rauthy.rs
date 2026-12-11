@@ -17,7 +17,7 @@ use std::{
 use fedifinance_api::auth::{
     AuthError, Role, Verifier,
     admin::{AdminError, NewUser, RauthyAdmin},
-    http::{Body, HttpClient, Method, percent_encode},
+    http::{Body, HttpClient, HttpResponse, Method, percent_encode},
     service::{AI_GATEWAY_AUDIENCE, Outbound, TokenEndpoint, TokenProvider},
 };
 use fedifinance_common::config::{
@@ -125,7 +125,7 @@ impl Bootstrap {
             "secret": {"Plain": TEST_CLIENT_SECRET},
             "redirect_uris": [],
             "enabled": true,
-            "flows_enabled": ["password"],
+            "flows_enabled": ["password", "refresh_token"],
             "access_token_alg": "EdDSA",
             "id_token_alg": "EdDSA",
             "auth_code_lifetime": 60,
@@ -393,6 +393,29 @@ impl Stack {
         Ok(token["access_token"].as_str().unwrap().to_owned())
     }
 
+    /// Token response of the password grant of the test client for the owner (access and refresh token).
+    async fn token_response(&self) -> Value {
+        let form = format!(
+            "grant_type=password&client_id={TEST_CLIENT}&client_secret={TEST_CLIENT_SECRET}&username=owner%40dev.localhost&password={}",
+            percent_encode(&self.user_password),
+        );
+        let response = self.token_request(form).await;
+        assert!(response.is_success(), "password grant: {}", response.status);
+        serde_json::from_slice(&response.body).unwrap()
+    }
+
+    async fn token_request(&self, form: String) -> HttpResponse {
+        self.http
+            .send(
+                Method::Post,
+                format!("{}/oidc/token", self.base),
+                None,
+                Body::form(form.into_bytes()),
+            )
+            .await
+            .unwrap()
+    }
+
     /// Recipients of all mails Mailpit has received.
     async fn mail_recipients(&self) -> Vec<String> {
         let response = self
@@ -629,4 +652,41 @@ async fn admin_client_manages_users() {
         admin.get_user("doesnotexist0000000000x").await,
         Err(AdminError::NotFound)
     ));
+}
+
+/// Claims of a JWT (payload only, the signature is not checked here).
+fn jwt_claims(jwt: &str) -> Value {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    let payload = jwt.split('.').nth(1).expect("JWT payload");
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).unwrap()).unwrap()
+}
+
+/// Since Rauthy 0.38.1 a refresh token is valid from `nbf` on only, and an earlier use invalidates the session. The
+/// frontend renews 60 s before the access token expires (`ACCESS_TOKEN_RENEW_BEFORE_EXPIRY_SECONDS`), which must be
+/// later than `nbf`.
+#[tokio::test]
+async fn refresh_tokens_are_valid_before_the_frontend_renews() {
+    let stack = Stack::start().await;
+    let tokens = stack.token_response().await;
+    let access = jwt_claims(tokens["access_token"].as_str().unwrap());
+    let refresh_token = tokens["refresh_token"].as_str().unwrap();
+    let refresh = jwt_claims(refresh_token);
+
+    let access_exp = access["exp"].as_i64().unwrap();
+    let renew_at = access_exp - 60;
+    let not_before = refresh["nbf"].as_i64().unwrap();
+    assert!(
+        not_before < renew_at,
+        "refresh token valid from {not_before}, the frontend renews at {renew_at}"
+    );
+    // Lives beyond the access token (refresh_token_lifetime in config.toml)
+    assert!(refresh["exp"].as_i64().unwrap() > access_exp);
+
+    // Used too early: rejected
+    let form = format!(
+        "grant_type=refresh_token&client_id={TEST_CLIENT}&client_secret={TEST_CLIENT_SECRET}&refresh_token={}",
+        percent_encode(refresh_token),
+    );
+    let response = stack.token_request(form).await;
+    assert_eq!(response.status, 400);
 }
