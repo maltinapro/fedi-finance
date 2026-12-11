@@ -65,9 +65,9 @@ main.public-page.ui-shell {
 main.public-page.ui-shell::before {
   position: fixed;
   z-index: -1;
-  right: -8vmin;
-  bottom: -12vmin;
-  width: min(78vmin, 720px);
+  right: 2vmin;
+  bottom: -8vmin;
+  width: min(70vmin, 640px);
   aspect-ratio: 1;
   background: url('/auth/branding/logo.svg') no-repeat center / contain;
   content: '';
@@ -131,8 +131,8 @@ main.public-page.ui-shell .preferences button.admin-control {
   }
 
   main.public-page.ui-shell::before {
-    right: -24vmin;
-    bottom: -10vmin;
+    right: 2vmin;
+    bottom: -8vmin;
     width: 92vmin;
   }
 }
