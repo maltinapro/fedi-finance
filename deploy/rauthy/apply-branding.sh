@@ -24,9 +24,11 @@ logo=${LOGO_FILE:-$here/../../assets/logo.svg}
 clients=${CLIENTS:-fedifinance-app rauthy}
 
 # The login page shows the logo in a small square: crop to mascot and network (the box of .shell-logo in the app).
-mark=$(mktemp --suffix=.svg)
-trap 'rm -f "$mark"' EXIT
-sed -E '0,/<svg /s/(<svg [^>]*)width="1024" height="1024" viewBox="0 0 1024 1024"/\1width="620" height="475" viewBox="195 150 620 475"/' \
+# Portable (GNU and BSD/macOS): a temp directory instead of `mktemp --suffix`, the file keeps its .svg name.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mark=$tmp/logo.svg
+sed -E 's/(<svg [^>]*)width="1024" height="1024" viewBox="0 0 1024 1024"/\1width="620" height="475" viewBox="195 150 620 475"/' \
   "$logo" >"$mark"
 if ! grep -q 'viewBox="195 150 620 475"' "$mark"; then
   echo "$logo: expected a 1024 x 1024 SVG (viewBox \"0 0 1024 1024\")" >&2
