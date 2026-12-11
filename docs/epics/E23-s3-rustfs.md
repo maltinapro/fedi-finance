@@ -57,11 +57,15 @@ Warum nicht die anderen:
 - `git grep -i seaweed` findet nur noch historische Einträge.
 
 ## Issues
-- [ ] **E23-01 Spike: RustFS im Kubernetes-Betrieb prüfen** (#178) – k3d mit 3 Nodes: Helm-Chart vs. Operator (`Tenant`,
+- [~] **E23-01 Spike: RustFS im Kubernetes-Betrieb prüfen** (#178) – k3d mit 3 Nodes: Helm-Chart vs. Operator (`Tenant`,
   COSI), gemeinsamer Cluster vs. je Mandant (RAM, Scanner-Last, Offboarding), Object Lock und Umgehungsversuche mit Root
   über S3/Admin-API, Lifecycle tatsächlich ablaufen lassen, Ausfall/Heal/Laufwerk leeren, Rolling Upgrade, Laufwerkslayout,
   Erweiterung per Pool, Provisioner-Rechte, Metriken, PodSecurity/NetworkPolicy. AK: Go/No-Go mit Belegen, Entscheidungen
   festgehalten, kein Umgehungsweg.
+  *Umsetzung (11.12.2026, Ergebnisse siehe [Ergebnisse E23-01](#ergebnisse-e23-01)):* Funktionstests liefen gegen einen
+  3-Node-RustFS-Cluster in Docker (Chart-Einstellungen nachgebildet), weil k3d-Pod-Netzwerk in der Sandbox nicht
+  funktionierte. **Offen** (Issue bleibt offen): Lauf im echten k3d-Cluster inkl. NetworkPolicy, stündliche Lifecycle-Regeln
+  (erst auf `main`/1.1.0, nicht in 1.0.7), 1-Tages-Lifecycle-Ablauf, Operator/COSI praktisch, Ausfalltest 2-Laufwerke-Layout.
 - [ ] **E23-02 Entscheidung dokumentieren** (#179) – decisions.md (Tabelle, Nr. 12, Nr. 17, Änderungsprotokoll),
   architecture.md, compliance.md, market.md, docs/README.md, AGENTS.md, Hinweis in storage.md und E00-04. AK: keine
   widersprüchlichen Aussagen.
@@ -82,7 +86,44 @@ Warum nicht die anderen:
 - [ ] **E23-08 SeaweedFS entfernen, Doku abschließen** (#185) – Restsuche, README, AGENTS.md, alle Docs, Gesamttest.
   AK: `git grep -i seaweed` nur Historie, `make check` grün.
 
+## Ergebnisse E23-01
+Kennzeichnung: **gemessen** = Docker-3-Node-Cluster (Image `rustfs/rustfs:1.0.7`, `--read-only`, UID 10001, `--cap-drop ALL`,
+Limit 512 MiB, Chart-Umgebung), **Doku** = nach Doku/Quelltext, **offen** = nicht ausgeführt. Alle Messwerte stammen von
+einem einzelnen Host mit einer Platte und sind nur Größenordnungen.
+
+| # | Punkt | Ergebnis |
+| --- | --- | --- |
+| 1 | Testumgebung | k3d (v5.9.0, `rancher/k3s:v1.35.5-k3s1`) ließ sich in der Sandbox nicht betreiben (Pods erreichen weder Node-IP noch Service-VIP) → **offen**. Ersatz: Docker-Cluster. Image 1.0.7 ist aktuell (1.0.8 existiert nicht); `rc` 0.1.38 im Image. `helm template`/`helm lint` des Charts (Tag 1.0.7) mit den Werten unten laufen fehlerfrei. |
+| 2 | Installationsweg | **Entscheidung: Upstream-Helm-Chart, gepinnt auf die Image-Version** (`helm/rustfs` aus dem Tag; der OCI-Chart war aus der Sandbox nicht erreichbar). Werte: `mode.distributed.enabled`, `replicaCount: 3`, `secret.existingSecret` (Schlüssel `RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY`), `config.rustfs.console_enable: "false"`, `obs_log_directory: ""` (Logs auf stdout), `ingress.enabled: false` (Standard ist an!), `pdb.create: true`, Requests/Limits siehe 3. Das Chart rendert Pflicht-Anti-Affinity je Hostname, Probes `/health` (live) und `/health/ready`, `readOnlyRootFilesystem`, `runAsNonRoot`, Capabilities `drop: ALL` (PodSecurity `restricted` passt; `seccompProfile: RuntimeDefault` per `podSecurityContext` ergänzen). Operator 0.0.9 (CRD `Tenant`, deklarative Buckets/Benutzer/Policies mit Object Lock; COSI-Treiber nur `v1alpha1`, Secret-Format `BucketInfo` passt nicht zum S3-Vertrag, braucht Admin-Zugang) laut README „under active development“ → **Doku**; neu bewerten ab Beta. |
+| 3 | Gemeinsam vs. je Mandant | **Entscheidung: gemeinsamer Cluster (Namespace `storage`)**. Gemessen: RAM im Leerlauf 26–108 MiB je Pod; 16 Threads × 200 KiB (83 Obj/s) Spitze 186 MiB; 16 × 5 MiB (~129 MiB/s) ~109–124 MiB; 64 Threads × 5 MiB bis 393 MiB, danach 134–252 MiB; kein OOM bei Limit 512 MiB. **Empfehlung: Request ≥256 Mi, Limit ≥1 Gi** (64 Mi zu knapp, Speicher bleibt nach Last hoch). 10 Single-Node-Instanzen im Leerlauf: ~21 MiB je Instanz, 0,35 % CPU gesamt, keine Schreib-I/O in 30 s (kurze Messung) → RAM/CPU sprechen nicht gegen je-Mandant, aber: ein Laufwerk hat keine Parität/Selbstheilung/Node-Redundanz, N× Upgrades und Root-Zugänge, Archiv-Bucket muss den Mandanten-Namespace überleben (S6). |
+| 4 | Object Lock | **gemessen:** COMPLIANCE-Objekt: Version löschen (auch mit Bypass), Retention verkürzen (auch mit Bypass), Moduswechsel auf GOVERNANCE, Versioning aussetzen (`InvalidBucketState`) → alle abgelehnt. Nach Laufwerk leeren + Heal + Rolling Restart weiterhin gesperrt (verify ALL OK). |
+| 5 | Umgehung mit Root | **gemessen:** `rc bucket remove --force` löscht nur den Delete-Marker, gesperrte Version „Access Denied“, Bucket bleibt; Bucket löschen → `BucketNotEmpty`; DELETE `?force-delete=true`/`?forceDelete=true` → 409 `BucketNotEmpty`; Löschen ohne Version-ID erzeugt nur einen Delete-Marker. Lifecycle-Regel (`--expiry-days 1 --noncurrent-expiry-days 1`) lässt sich anlegen; dass gesperrte Objekte nicht ablaufen, belegen Unit-Tests im Quelltext (`existing_object_lifecycle_skips_current_expiration_for_explicit_retention`, `…_for_bucket_default_retention`) und die Scanner-Metrik `scanner_expiry_blocked` (**Doku**; Ablauf nach 1 Tag **offen**). Stündliche Regeln: erst auf `main` (1.1.0), 1.0.7 antwortet HTTP 426 → **offen**. Decommission eines Pools: 300 Stichproben-Objekte danach inhaltlich korrekt, COMPLIANCE erhalten, Root-Löschen mit Bypass abgelehnt (**gemessen**; Abschluss der Decommission nicht abgewartet). **Kein Umgehungsweg gefunden.** |
+| 6 | Provisioner statt Root | **gemessen:** Funktionieren ohne Löschrechte: `s3:CreateBucket`, `s3:PutBucketVersioning`, `s3:PutBucketObjectLockConfiguration`, `s3:PutBucketLifecycle`, `s3:PutBucketPolicy`, `admin:CreateUser`, `admin:CreatePolicy`, `admin:SetBucketQuota`, `admin:CreateServiceAccount`. Hinweise: AWS-Namen `s3:Put/GetLifecycleConfiguration` sind in RustFS ungültig (`s3:PutBucketLifecycle`/`s3:GetBucketLifecycle`); `s3:`- und `admin:`-Aktionen nicht in einem Statement mischen (Admin-Statement ohne `Resource`). **Rechteausweitung:** `admin:AttachUserOrGroupPolicy` erlaubt, sich selbst `consoleAdmin` zuzuweisen (bestätigt) und ersetzt vorhandene Policies → **nicht vergeben**. Stattdessen Mandanten-Benutzer per Bucket-Policy (`s3:PutBucketPolicy`): `Principal` ist der reine Access-Key-Name (`{"AWS":["tenant-b-app"]}`, ARN-Formen greifen nicht); Schreiben mit Lock-Headern braucht zusätzlich `s3:PutObjectRetention`; ohne `s3:ListBucketVersions`/`s3:DeleteObjectVersion` keine Versionsliste/Löschung. Mit dieser Policy (v2) ist die Eskalation abgelehnt. Root kann COMPLIANCE ebenfalls nicht umgehen, Vertraulichkeit/`data` wären bei Eskalation aber betroffen. Quota per `rc quota` nicht abschließend geprüft. |
+| 7 | Lifecycle ablaufen lassen | **offen** (stündliche Regel nicht in 1.0.7, Standardregel mind. 1 Tag). Folge: `tmp/` im Bucket `data` erst mit ≥1 Tag Frist oder per App-Job aufräumen, bis stündliche Regeln veröffentlicht sind. |
+| 8 | Ausfall und Reparatur | **gemessen:** a) Node während 200 PUTs mit COMPLIANCE gestoppt → 200/200 erfolgreich; 1–2 laufende Requests bekamen Verbindungsfehler/503 → **Client-/LB-Retries nötig**. b) Laufwerk leeren + Neustart: Auto-Heal in ~20 s (~0,55 GiB in ~22 s auf geteilter Platte); `rc admin heal start`: 430 gescannt, 430 geheilt, 0 Fehler; Lesen nur mit geheiltem Node + einem weiteren: 678/678 korrekt und gesperrt. c) 2 von 3 Nodes weg: PUT/GET/LIST `ServiceUnavailable` nach ~10 s, `/health/ready` 503 (`/health/live` 200); nach Rückkehr alles lesbar. |
+| 9 | Rolling Upgrade | **gemessen** 1.0.6 → 1.0.7 unter Last (9000 PUTs mit COMPLIANCE, 4 Threads, 168 s): 0 Endfehler (1 Verbindungsfehler + 5× 503 per Retry aufgefangen), 9000/9000 korrekt und gesperrt. Vorgehen laut `rolling-restart.md`: Pod neu starten, auf `/health/ready` 200 warten, dann bis `details.storage.unavailableDrives` der Nachbarn leer ist; Version-Floor-Gates währenddessen aus; Clients mit Backoff+Jitter. Ein Pod war nach ~7–8 s bereit. |
+| 10 | Laufwerkslayout | 1 Laufwerk/Node: 3 Laufwerke, EC 2+1 (Parität 1, **gemessen**), 66,7 % nutzbar, übersteht 1 Node/Laufwerk; 2 Nodes weg → 503 (gemessen). 2 Laufwerke/Node: 6 Laufwerke, Standardparität **3 (EC 3+3, gemessen via `rc admin info cluster`)**, 50 % nutzbar; mit `RUSTFS_STORAGE_CLASS_STANDARD=EC:2` EC 4+2, 66,7 % (**Doku**). Ausfallverhalten des 6-Laufwerke-Layouts **offen**. **Empfehlung: 1 Laufwerk je Node (`disk2`), 3 Nodes**; zweites Laufwerk nur bei Bedarf an Kapazität/Plattenausfall-Toleranz je Node. |
+| 11 | Erweiterung | **gemessen:** Ein Ein-Laufwerk-Pool kann nicht ergänzt werden (Start `FATAL`: „each pool must expand to at least 2 drive endpoints … a single-drive pool cannot be added to a multi-pool deployment“). **„4. Node als zweiter Pool“ funktioniert daher nicht;** ein neuer Pool braucht ≥2 Laufwerke (empfohlen ≥3 Nodes). Zweiter 3-Node-Pool per `RUSTFS_VOLUMES="poolA poolB"` (Chart: `pools.enabled`, append-only, rendert zweiten StatefulSet `rustfs-pool1`) behielt alle 9000 Objekte. `rc admin rebalance start` läuft, auf einer Platte aber nicht aussagekräftig. `rc admin decommission start ff "<Pool-Kommandozeile>"` (numerische ID mit `--by-id`) bewegte ~10 Obj/s (200 KiB), 0 Fehler. |
+| 12 | Betrieb | 1.0.7 hat **keinen Prometheus-Scrape-Endpunkt** (`/metrics` u. a. → 404/403); Metriken per **OTLP-Push** an einen OpenTelemetry Collector → Prometheus (`rustfs_cluster_*`, `rustfs_system_drive_*`, `rustfs_node_disk_*`, Cluster-Label über `OTEL_RESOURCE_ATTRIBUTES=rustfs.cluster.id=…`; **Doku**). Für Probes nutzbar: `/health/ready` (JSON mit `unavailableDrives`, `readQuorum`, `writeQuorum`), signierte Admin-API `/rustfs/admin/v3/info`, `/rustfs/admin/v3/datausageinfo`. Logs: JSON auf stdout mit `obs_log_directory: ""`. PodSecurity `restricted`: gemessen mit `--read-only` + tmpfs `/tmp` (ohne `/logs`-Volume). NetworkPolicy (Vorschlag: 9000 nur von Mandanten-Backends, Provisioner und RustFS-Pods untereinander; 9001 zu) und internes TLS **offen** (kein Kubernetes). Das Chart enthält weder NetworkPolicy noch ServiceMonitor. |
+| 13 | Lizenzen | Image und Quelltext Apache-2.0; Helm-Chart (gleiches Repo) Apache-2.0; Operator 0.0.9 Apache-2.0; `rc` `MIT OR Apache-2.0`. Multi-Arch bereits belegt. |
+| 14 | Go/No-Go | siehe unten. |
+
+### Go/No-Go
+**Go (bedingt).** Kein Weg gefunden, COMPLIANCE-gesperrte Objekte vor Fristende über S3 oder Admin-API (auch als Root) zu entfernen; Ausfall, Heal und Rolling Upgrade verliefen ohne Datenverlust und ohne Fehler bei Retries. Bedingungen/Einschränkungen: Bestätigung im echten Kubernetes (k3d/Hardware, NetworkPolicy), stündliche Lifecycle-Regeln erst ab 1.1.0, Metriken nur per OTLP, Operator noch Alpha.
+
+### Entscheidungen
+- Installation per Upstream-Helm-Chart (Version = Image-Version gepinnt); Operator bei Beta neu bewerten.
+- Gemeinsamer Cluster im Namespace `storage`.
+- Laufwerkslayout: 1 Laufwerk je Node, 3 Nodes (EC 2+1); Erweiterung nur mit Pools aus ≥2 Laufwerken.
+- Provisioner-Policy ohne `admin:AttachUserOrGroupPolicy`, ohne `s3:DeleteObjectVersion`/`s3:BypassGovernanceRetention`; Mandantenzugriff per Bucket-Policy (reiner Access-Key als `Principal`, `s3:PutObjectRetention`).
+- Ressourcen: Request ≥256 Mi, Limit ≥1 Gi; PDB `maxUnavailable: 1`; Clients mit Retries.
+
+### Folgen für die Folge-Issues
+- E23-03: Policy-Vorlagen nach obigen Hinweisen (Aktionsnamen, getrennte Statements); Object-Lock-Test (Create/Delete/Shorten/Mode/Versioning) als Skript nach `deploy/rustfs/`.
+- E23-06/E12: Monitoring über OTel Collector statt Scrape; Hinweis zu `tmp/`-Aufräumen (kein stündlicher Lifecycle in 1.0.7); Pool-Erweiterung braucht ≥2 Laufwerke.
+- E12-01: Hardware-Nachweis (k3d/echte Nodes, 2-Laufwerke-Ausfalltest) bleibt offen.
+
 ## Offene Fragen
-- Installationsweg im Cluster: Upstream-Helm-Chart oder Operator (`Tenant`-CRD mit deklarativen Buckets/Benutzern)? (E23-01)
-- Gemeinsamer Cluster oder ein RustFS je Mandanten-Namespace? Standard bleibt gemeinsam (storage.md S9). (E23-01)
-- Laufwerkslayout: ein Laufwerk je Node (EC 2+1) oder zwei (EC 4+2)? (E23-01, E12-01)
+- Installationsweg im Cluster: Upstream-Helm-Chart oder Operator (`Tenant`-CRD mit deklarativen Buckets/Benutzern)? (E23-01, **entschieden: Helm-Chart**, Operator ab Beta neu bewerten)
+- Gemeinsamer Cluster oder ein RustFS je Mandanten-Namespace? Standard bleibt gemeinsam (storage.md S9). (E23-01, **entschieden: gemeinsam**)
+- Laufwerkslayout: ein Laufwerk je Node (EC 2+1) oder zwei (EC 4+2)? (E23-01, E12-01; **Empfehlung: eines**, Hardware-Nachweis offen)
