@@ -9,6 +9,10 @@
   "prConcurrentLimit": 5,
   "commitMessagePrefix": "chore(deps):",
   "lockFileMaintenance": { "enabled": true },
+  "regex": {
+    "description": "Include the integration test image constants despite config:recommended excluding tests",
+    "ignorePaths": []
+  },
   "packageRules": [
     {
       "description": "Group non-major updates per ecosystem",

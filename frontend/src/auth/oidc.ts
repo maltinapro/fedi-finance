@@ -5,6 +5,14 @@ export const CALLBACK_PATH = '/auth/callback'
 export const SIGNED_OUT_PATH = '/signed-out'
 
 /**
+ * The access token is renewed this long before it expires (oidc-client-ts default, pinned here on purpose). Rauthy
+ * only accepts a refresh token from `min(access_exp - 150 s, iat + 70 % of the access lifetime)` on (since 0.38.1) and
+ * invalidates the whole session on an earlier use, so with the 300 s access tokens of the clients (`clients.json`) the
+ * renewal (at 240 s) must stay later than 150 s. Checked against the real image in `backend/crates/api/tests/rauthy.rs`.
+ */
+export const ACCESS_TOKEN_RENEW_BEFORE_EXPIRY_SECONDS = 60
+
+/**
  * OIDC client for the tenant's Rauthy: Authorization Code + PKCE (S256), public client.
  *
  * Tokens live in memory only (never in localStorage/sessionStorage), so a script injected into the page cannot read
@@ -26,6 +34,7 @@ export function createUserManager(
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
     automaticSilentRenew: true,
+    accessTokenExpiringNotificationTimeInSeconds: ACCESS_TOKEN_RENEW_BEFORE_EXPIRY_SECONDS,
     monitorSession: false,
   })
 }

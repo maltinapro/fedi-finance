@@ -46,7 +46,7 @@ services:
   # One Rauthy per tenant (E22): lightweight identity provider with the Postgres of the tenant, see docs/identity.md.
   # Configuration as code: deploy/rauthy/config.toml plus the bootstrap files rendered by `make dev` (dev-idp).
   rauthy:
-    image: ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d
+    image: ghcr.io/sebadob/rauthy:0.38.3@sha256:f49977b946078400e6e112cfea020d4d242b8fa6f99661dd7e9eef63cf36f69d
     depends_on:
       rauthy-db-init:
         condition: service_completed_successfully
@@ -118,7 +118,7 @@ services:
   # Browser and Rauthy both reach it as http://partner.localhost:8082 (browsers resolve *.localhost to 127.0.0.1, the
   # containers use the network alias); a separate host name keeps its cookies apart from the tenant's Rauthy.
   rauthy-partner:
-    image: ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d
+    image: ghcr.io/sebadob/rauthy:0.38.3@sha256:f49977b946078400e6e112cfea020d4d242b8fa6f99661dd7e9eef63cf36f69d
     depends_on:
       rauthy-db-init:
         condition: service_completed_successfully
