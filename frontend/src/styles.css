@@ -772,8 +772,13 @@ a.ui-menu-item {
     border-bottom: 0;
   }
 
+  .data-table td {
+    overflow-wrap: anywhere;
+  }
+
   .data-table td[data-label]::before {
     content: attr(data-label);
+    flex: none;
     color: var(--muted);
   }
 
