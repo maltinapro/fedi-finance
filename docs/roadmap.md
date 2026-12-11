@@ -48,7 +48,7 @@ speichert Belege und PDFs und übernimmt Gestaltung und Editor. Details: [pdfcra
 | [E20](epics/E20-steuerberatung-umstieg.md) | Steuerberatung & Umstieg (DATEV-Export, Migration) | 2 | E04, E06, E08 | offen |
 | [E21](epics/E21-elster-anbindung.md) | ELSTER-Anbindung (ERiC) | 2 | E06, E08, E09, E12 | offen |
 | [E22](epics/E22-identity-rauthy.md) | Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy | 1 | E02, E03 | fertig (Test gegen echten Drittanbieter offen, siehe [identity.md](identity.md#10-offen)) |
-| [E23](epics/E23-s3-rustfs.md) | S3-Speicher: Umstieg von SeaweedFS auf RustFS | 1 | E00, E04-01 | in Arbeit (E23-01 Spike überwiegend erledigt) |
+| [E23](epics/E23-s3-rustfs.md) | S3-Speicher: Umstieg von SeaweedFS auf RustFS | 1 | E00, E04-01 | in Arbeit (E23-01 Spike überwiegend erledigt, E23-02 Entscheidung dokumentiert) |
 
 (E18 ist seit 11/2026 die Peppol-Anbindung, E20 seit 24.11.2026 Steuerberatung & Umstieg, E21 ELSTER-Anbindung ([elster.md](elster.md)), E22 seit 09.12.2026 der Umstieg auf Rauthy, E23 seit 10.12.2026 der Umstieg auf RustFS; E24 ff. sind frei für spätere Epics, z. B. Mobile, Reporting; Konzept: [peppol.md](peppol.md).)
 

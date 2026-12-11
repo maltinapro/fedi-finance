@@ -147,7 +147,7 @@ Ehrlich getrennt nach „nur FediFinance“, „selten“ und „Standard“.
    Personalisierung je Mandant ohne Datenabfluss ([ai.md](ai.md)). SaaS-Anbieter nutzen in der Regel Cloud-KI ◐.
 6. **Revisionssicheres Archiv „by design“:** hash-adressiert, write-once, S3 Object Lock, Hash-Kette im Audit-Log,
    generierte Verfahrensdokumentation ([compliance.md](compliance.md)) – nachvollziehbar statt Blackbox-Versprechen.
-7. **Konsequent Open Source bis in die Infrastruktur** (Rust, PostgreSQL, Rauthy, SeaweedFS, vLLM) – im Gegensatz zu
+7. **Konsequent Open Source bis in die Infrastruktur** (Rust, PostgreSQL, Rauthy, RustFS, vLLM) – im Gegensatz zu
    „Open Core“ (Odoo) oder source-available (Invoice Ninja, Akaunting).
 8. **Ein Netz, drei Wege:** ActivityPub zu FediFinance-Partnern, Peppol zu allen anderen E-Rechnungs-Teilnehmern,
    E-Mail/Download als Rückfall – automatisch je Partner gewählt ([peppol.md](peppol.md)).
