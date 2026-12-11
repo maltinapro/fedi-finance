@@ -125,13 +125,14 @@ Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer a
 
 Reine Infrastruktur; die Anwendung hängt nicht davon ab (siehe Abschnitt 2). Prinzip: **Kubernetes stellt nur lokale Platten bereit, die
 Dienste verteilen ihre Daten selbst.** Ein verteilter Block-Storage darunter würde doppelt replizieren (PostgreSQL × Block-Replikate)
-und Ausfälle doppelt behandeln. Ob die Nodes VMs (z. B. Mac mini mit Lima) oder Bare Metal sind, ist für diese Schicht egal;
+und Ausfälle doppelt behandeln. Geplant sind Bare-Metal-Nodes (drei Dell PowerEdge R640, Mac-mini-VMs nur Rückfall); für diese Schicht ist das egal,
 sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattform)).
 
 ### Topologie (3 Nodes)
 
 - Je Node **mindestens zwei Daten-SSDs** (extern oder intern, getrennt von der System-Platte), jede mit eigenem Dateisystem
   (ext4/xfs), mit festem Namensschema auf allen Nodes gemountet: `/var/lib/fedifinance/disk1`, `/var/lib/fedifinance/disk2`. Kein RAID und kein LVM.
+  Bei den R640: vier Hot-Swap-Schächte, System auf BOSS-M.2, Controller im HBA-Modus; Schachtbelegung in [E23](epics/E23-s3-rustfs.md#zielhardware).
 - Rollenaufteilung (Vorschlag, im Spike E12-01/E12-14 zu bestätigen): `disk1` für PostgreSQL und übrige PVCs, `disk2` für den SeaweedFS-Volume-Server.
   SeaweedFS kann mehrere Platten je Volume-Server nutzen (`-dir`); fällt eine aus, gehen nur deren Volumes verloren, und die Reparatur
   holt sie von den Replikaten.
@@ -139,8 +140,8 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   Mit dem ersten zahlenden Kunden bzw. bei Wachstum einen vierten Node einplanen.
 - Platz- und RAM-Bedarf: Die Dienste laufen hyperkonvergent auf denselben Nodes; Requests/Limits setzen, damit SeaweedFS und PostgreSQL
   nicht verdrängt werden.
-- Verschlüsselung im Ruhezustand auf Platten-/Node-Ebene (LUKS auf Linux-Nodes, verschlüsselte Volumes beim Mac-mini-Host; Schlüsselverwaltung
-  im Spike E12-14); TLS für den S3-Endpoint über den Ingress (cert-manager).
+- Verschlüsselung im Ruhezustand auf Platten-/Node-Ebene (LUKS auf den Nodes, Entsperren per TPM 2.0 oder Clevis/Tang;
+  Entscheidung im Spike E12-14); TLS für den S3-Endpoint über den Ingress (cert-manager).
 - Monitoring: Füllstand und SMART je Platte, CloudNativePG-Instanzen und Replikationsverzug, SeaweedFS (Volume-Server down, Replikation unvollständig) in der Cluster-Basis (E17-04).
 
 ### Dienste und Ausfallverhalten
@@ -161,7 +162,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   zwei verbleibenden Nodes passt, SeaweedFS-Platten unter etwa 45 % der Rohkapazität belegen; Alarm bei Füllstand.
 - **Plattentausch (Runbook in E12-15):** Ausfall erkennen (Alarm SMART/Füllstand/Pod-Fehler) → neue SSD einbauen, formatieren, unter demselben Pfad mounten →
   PostgreSQL-Instanz neu aufbauen lassen → SeaweedFS-Volume-Server neu starten, Reparatur (`volume.fix.replication`, per CronJob in `weed shell`) und Balancierung
-  laufen. Gilt gleich für Bare Metal und Mac-mini-VM (dort wird die Platte zuerst auf dem macOS-Host getauscht).
+  laufen. Auf den R640 per Hot-Swap ohne Abschalten des Servers.
 
 ### StorageClasses
 
@@ -175,7 +176,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   Quotas je Mandant: `ResourceQuota` für PVC-Größen (E12-05) und Füllstandsalarme; strikte Dateisystem-Quotas (z. B. XFS-Projekt-Quota über OpenEBS LocalPV Hostpath) und
   Bucket-Quotas (Größe, Objektanzahl) im SeaweedFS werden im Spike E12-04 geprüft.
 - **Alternativen, falls lokale PVs nicht genügen** (viele Nodes, bewegliche Volumes, CSI-Snapshots): **Longhorn** (Replikat-Anzahl 1 bzw. `strict-local` für Dienste, die selbst replizieren;
-  verwaltet Platten je Node und Plattentausch) oder **Rook-Ceph** (RBD + RGW, Replikation 3, erst ab drei Linux-Nodes mit Rohplatten und ca. 4 GiB RAM je OSD sinnvoll, auf Mac-mini-VMs ungeeignet). Beides ändert den S3-Vertrag nicht.
+  verwaltet Platten je Node und Plattentausch) oder **Rook-Ceph** (RBD + RGW, Replikation 3, erst ab drei Linux-Nodes mit Rohplatten und ca. 4 GiB RAM je OSD sinnvoll; auf den R640 vom RAM her machbar, aber deutlich mehr Betriebsaufwand). Beides ändert den S3-Vertrag nicht.
 
 ## 7. Mandanten-Offboarding und DSGVO
 
@@ -211,7 +212,7 @@ Details (Velero, Barman, Rhythmen, Aufbewahrung, RPO/RTO) stehen in [operations.
 | E11-03 | Lösch-/Sperrkonzept mit nicht umkehrbarer Retention |
 | E12-01 / E12-04 | k3s-Cluster-Basis, lokale SSDs, SeaweedFS-Cluster (Replikation, Filer-Metastore), StorageClass, Chart-Werte `s3.*`, Quotas, Verschlüsselung, Spike zu Object Lock |
 | E12-07 / E12-09 / E12-10 | Provisioning von Buckets, Benutzern und Secrets (Provisioner-Job), Rotation, Offboarding mit bestehen bleibendem Archiv-Bucket |
-| E12-14 / E12-15 | Node-Plattform (Spike Mac mini/Lima, native Linux), Plattentausch- und Ausfalltests |
+| E12-14 / E12-15 | Node-Plattform (Hardware-Abnahme Dell PowerEdge R640, Mac mini nur Rückfall), Plattentausch- und Ausfalltests |
 | E13-01 / E13-02 / E13-03 | Offsite-Ziel mit Object Lock, Velero (nur Objekte), Barman |
 | E13-11 | Archiv-Replikator |
 | E17 | Monitoring und Alarme für Platten, CloudNativePG und SeaweedFS |

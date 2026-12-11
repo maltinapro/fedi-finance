@@ -41,7 +41,7 @@ Status: **foundation (E00), backend skeleton (E01), identity (E02, E22: Rauthy) 
 | `docs/compliance.md` | GoBD, retention, GDPR, e-invoicing |
 | `docs/ai.md` | AI concept and model recommendation |
 | `docs/storage.md` | Storage: S3-only app contract, buckets `data`/`archive`, credentials provisioning, self-replicating services on local SSDs (CloudNativePG, RustFS; min. 3 Nodes), offsite backup, offboarding |
-| `docs/operations.md` | Kubernetes (k3s), node platform (Mac mini/Lima vs. native Linux), Helm, backup, export |
+| `docs/operations.md` | Kubernetes (k3s), node platform (planned: 3× Dell PowerEdge R640, native Linux; Mac mini only fallback), Helm, backup, export |
 | `docs/pdfcraft.md` | PDFCraft features, REST integration, operation, frontend strategy, upstream requirements (R1–R11) |
 | `docs/design.md` | Design guide (Material Design 3, adopted from PDFCraft; only FediFinance additions/deviations) |
 | `docs/market.md` | Markt- und Wettbewerbsanalyse (DATEV, Odoo, sevDesk, Lexware, Haben u. a.), Alleinstellungsmerkmale, Positionierung, Zielgruppen, Roadmap-Folgerungen |
@@ -116,7 +116,7 @@ The frontend is not part of the compose stack; run it with `cd frontend && npm r
 Full list with status: `docs/roadmap.md`. Next steps:
 
 - [ ] Review the epics in `docs/epics/` and adjust them (scope, order). PDFCraft alignment done (11/2026): E03, E07 rewritten, E00/E04/E06/E12 adjusted. Storage/platform re-aligned (12/2026): k3s + local SSDs, CloudNativePG and the S3 service replicate themselves (SeaweedFS then, RustFS since E23), no Ceph; E12/E13/E17/E19 adjusted, new E12-14..16.
-- [ ] Run the node-platform spike (E12-14: Mac mini + Lima vs. native Linux) **before buying hardware**; it decides `docs/decisions.md` no. 16.
+- [ ] Run the node-platform spike (E12-14) **before buying all hardware**: the maintainer tends to three Dell EMC PowerEdge R640 (4×LFF, 3×LP, native Linux, amd64) instead of Mac minis; the spike confirms the configuration (HBA mode, BOSS boot, 10 GbE, SSDs) and decides `docs/decisions.md` no. 16 (consequences for RustFS in E23 "Zielhardware").
 - [x] Phase-0 GitHub issues synced with the epic files (#5, #6, #31, #32, #33, #34, #37–#40); E03-10 created as #44.
 - [x] PDFCraft upstream requests R1–R11 created (maltinapro/pdfcraft#214–#224), implemented and released (PDFCraft `v0.34.0`, 11/2026; npm packages `@maltinapro/pdfcraft-design`/`@maltinapro/pdfcraft-editor` on GitHub Packages; follow-ups: maltinapro/pdfcraft#251); keep their status in `docs/pdfcraft.md` §7.
 - [ ] Legal review of mandatory details on invoices/business letters by a tax/legal advisor (#45) before the first real customer.

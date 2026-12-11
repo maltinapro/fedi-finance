@@ -7,7 +7,8 @@ SeaweedFS wird vollständig durch [RustFS](https://github.com/rustfs/rustfs) ers
 Storage-Konzept und in der Betriebsplanung. Gründe:
 - **Einfacher:** ein Prozess je Node statt Master, Volume-Server, Filer (mit eigenem Postgres-Metastore) und S3-Gateway.
 - **Ressourcen:** ca. 25 MiB RAM je Prozess im Leerlauf statt ca. 60–85 MiB je SeaweedFS-Komponente; Zielbild mit 3 Nodes
-  ca. 75–100 MiB statt ca. 1 GiB inklusive Filer-Datenbank.
+  ca. 75–100 MiB statt ca. 1 GiB inklusive Filer-Datenbank. Auf der geplanten Server-Hardware ([Zielhardware](#zielhardware))
+  ist RAM kein Engpass mehr; das Argument ist dort zweitrangig, Einfachheit und Object Lock bleiben entscheidend.
 - **Object Lock belegt:** Compliance-Sperre im Cluster mit drei Nodes getestet, auch gegen Root mit Bypass und bei Node-Ausfall.
 
 Für die Anwendung ändert sich nichts: Der S3-Vertrag ist provider-neutral ([storage.md](../storage.md#2-s3-vertrag-der-anwendung)),
@@ -34,11 +35,13 @@ Zielbild:
 - **Provisioning als Code** in `deploy/rustfs/` (Policies, Lifecycle, idempotentes `provision-tenant.sh` mit `rc` aus dem
   RustFS-Image); genutzt von Dev und später vom Provisioner-Job (E12-07).
 - **Cluster:** weiterhin ein gemeinsamer S3-Cluster im Namespace `storage` (storage.md S9), ein Pod und ein Laufwerk je Node
-  (`disk2`), Erasure Coding 2+1; Installation per Upstream-Helm-Chart, Operator wird im Spike geprüft.
+  (`disk2`), Erasure Coding 2+1; Installation per Upstream-Helm-Chart, Operator wird im Spike geprüft. Nodes: voraussichtlich
+  drei Dell EMC PowerEdge R640 mit nativem Linux ([Zielhardware](#zielhardware)).
 
 Grenzen:
 - jung (1.0 seit 10/2026), Operator alpha (0.0.9)
-- Erweiterung nur in ganzen Pools, 3 Nodes verkraften genau einen Ausfall
+- Erweiterung nur in ganzen Pools (auf den R640: zweiter Pool aus einem freien Schacht aller drei Server), 3 Nodes verkraften
+  genau einen Ausfall
 - Admin-API auf demselben Port wie S3 (Schutz über Zugangsdaten und NetworkPolicy)
 - SSE nur mit KMS
 
@@ -46,7 +49,40 @@ Warum nicht die anderen:
 - **SeaweedFS:** funktioniert, aber vier Komponenten plus Filer-Datenbank; Rückfalloption.
 - **Garage:** kein Object Lock, kein Versioning.
 - **MinIO:** AGPL, keine Community-Images mehr.
-- **Ceph RGW:** zu schwer für drei kleine Nodes; Rückfalloption für große Cluster.
+- **Ceph RGW:** zu schwer für drei kleine Nodes; Rückfalloption für große Cluster. Auf den R640 wäre Ceph vom RAM her machbar,
+  bleibt aber wegen des Betriebsaufwands Rückfall.
+
+## Zielhardware
+Stand 11.12.2026 (Tendenz des Maintainers, endgültig nach E12-14, [decisions.md](../decisions.md#offene-fragen) Nr. 16):
+**keine Mac minis**, sondern **drei Dell EMC PowerEdge R640 (4×LFF, 3×LP)** mit nativem Linux (Variante B in
+[operations.md](../operations.md#node-plattform)). Damit entfallen VM-Schicht, externe SSDs und arm64 im Cluster.
+
+| Merkmal (R640, Konfiguration beim Kauf festlegen) | Folge für RustFS/Storage |
+| --- | --- |
+| 1U, 2 Sockel Intel Xeon Scalable (amd64), bis 24 DIMMs | Image `linux/amd64` genügt (Multi-Arch vorhanden). RAM reicht für Request 256 Mi/Limit 1 Gi (eher großzügiger, E12-11). |
+| 4 Hot-Swap-Schächte 3,5″ (SATA/SAS, kein NVMe im LFF-Gehäuse) | SSDs brauchen 2,5″→3,5″-Adapter im Rahmen. Enterprise-SSDs mit Power-Loss-Protection (wichtig für PostgreSQL-fsync). Plattentausch per Hot-Swap ohne Abschalten; echte Plattenausfälle lassen sich durch Ziehen testen. |
+| Controller HBA330 oder PERC (H330/H730P/H740P) | **Kein Hardware-RAID**: HBA330 oder PERC im HBA-/Non-RAID-Modus, jede SSD einzeln sichtbar (Erasure Coding und Heal von RustFS ersetzen RAID; ein RAID darunter würde Ausfälle verdecken). SMART per `smartctl` (bei PERC ggf. `-d megaraid,N`). |
+| 3 PCIe-Slots Low-Profile | System auf **BOSS-S1** (2× M.2, RAID 1) in einem Slot, damit alle vier Schächte für Daten frei bleiben; ein Slot für NVMe-Adapter (falls fsync-Messung es verlangt) oder eine Low-Profile-GPU (E19), einer frei. |
+| Netzwerk über rNDC (1 GbE oder 10 GbE, je nach Karte) | **10 GbE zwischen den Nodes empfohlen:** jeder Schreibvorgang geht an alle drei Nodes (EC 2+1), Heal einer vollen Platte mit 1 GbE (ca. 110 MB/s) dauert mehrere Stunden je TB (für jedes fehlende Stück werden zwei übertragen). iDRAC9 in ein getrenntes Management-Netz, nie öffentlich. |
+| Redundante Netzteile, iDRAC9, TPM 2.0 (optional) | Autostart nach Stromausfall per BIOS (AC Power Recovery); Plattenverschlüsselung per LUKS mit Entsperrung über TPM 2.0 oder Clevis/Tang (Entscheidung in E12-14). |
+
+Schachtbelegung je Server (Vorschlag, Bestätigung in E12-14):
+
+| Schacht | Mount | Verwendung |
+| --- | --- | --- |
+| BOSS (M.2, RAID 1) | `/` | Betriebssystem, k3s, etcd |
+| 0 | `/var/lib/fedifinance/disk1` | PostgreSQL (CloudNativePG) und übrige lokale PVs |
+| 1 | `/var/lib/fedifinance/disk2` | RustFS Pool 0 (EC 2+1 über die drei Server) |
+| 2 | (frei) `disk3` | Erweiterung: RustFS Pool 1, in allen drei Servern gleichzeitig bestückt (3 Laufwerke, erlaubt laut E23-01 Nr. 11) |
+| 3 | (frei) | Reserve (zweite PostgreSQL-Platte oder weiterer Pool) |
+
+Folgen für dieses Epic:
+- Laufwerkslayout bleibt **ein Laufwerk je Node zum Start**; die Erweiterung braucht keinen vierten Server, sondern einen zweiten
+  Pool aus Schacht 2 aller drei Server. Zu prüfen (E23-01, offen): zwei Pools mit Pods auf denselben Nodes (Chart `pools.enabled`,
+  Anti-Affinity je Pool), Rebalance/Decommission auf echten Platten.
+- Die offenen Punkte aus E23-01 (echtes Kubernetes mit NetworkPolicy, echte SSD-Ausfälle, Langzeitbetrieb des Scanners) laufen
+  auf k3s direkt auf den drei R640 statt in k3d.
+- Messwerte aus dem Docker-Cluster (eine geteilte Platte) werden auf den R640 wiederholt: Heal-Dauer, Durchsatz, RAM unter Last.
 
 ## Definition of Done
 - `make dev` startet RustFS mit beiden Buckets (Archiv mit Object Lock), Benutzern je Bucket und Lifecycle-Regeln;
@@ -66,6 +102,8 @@ Warum nicht die anderen:
   3-Node-RustFS-Cluster in Docker (Chart-Einstellungen nachgebildet), weil k3d-Pod-Netzwerk in der Sandbox nicht
   funktionierte. **Offen** (Issue bleibt offen): Lauf im echten k3d-Cluster inkl. NetworkPolicy, stündliche Lifecycle-Regeln
   (erst auf `main`/1.1.0, nicht in 1.0.7), 1-Tages-Lifecycle-Ablauf, Operator/COSI praktisch, Ausfalltest 2-Laufwerke-Layout.
+  Seit 11.12.2026 sollen die Hardware-Punkte (echtes Kubernetes, NetworkPolicy, SSD ziehen, zweiter Pool aus Schacht 2) auf den
+  drei R640 laufen ([Zielhardware](#zielhardware)); ein k3d-Lauf ist dann nur noch Vorprüfung.
 - [x] **E23-02 Entscheidung dokumentieren** (#179) – decisions.md (Tabelle, Nr. 12, Nr. 17, Änderungsprotokoll),
   architecture.md, compliance.md, market.md, docs/README.md, AGENTS.md, Hinweis in storage.md und E00-04. AK: keine
   widersprüchlichen Aussagen.
@@ -124,9 +162,10 @@ einem einzelnen Host mit einer Platte und sind nur Größenordnungen.
 ### Folgen für die Folge-Issues
 - E23-03: Policy-Vorlagen nach obigen Hinweisen (Aktionsnamen, getrennte Statements); Object-Lock-Test (Create/Delete/Shorten/Mode/Versioning) als Skript nach `deploy/rustfs/`.
 - E23-06/E12: Monitoring über OTel Collector statt Scrape; Hinweis zu `tmp/`-Aufräumen (kein stündlicher Lifecycle in 1.0.7); Pool-Erweiterung braucht ≥2 Laufwerke.
-- E12-01: Hardware-Nachweis (k3d/echte Nodes, 2-Laufwerke-Ausfalltest) bleibt offen.
+- E12-01: Hardware-Nachweis (k3s auf den drei R640, Ausfalltest mit gezogener SSD, zweiter Pool) bleibt offen.
 
 ## Offene Fragen
 - Installationsweg im Cluster: Upstream-Helm-Chart oder Operator (`Tenant`-CRD mit deklarativen Buckets/Benutzern)? (E23-01, **entschieden: Helm-Chart**, Operator ab Beta neu bewerten)
 - Gemeinsamer Cluster oder ein RustFS je Mandanten-Namespace? Standard bleibt gemeinsam (storage.md S9). (E23-01, **entschieden: gemeinsam**)
-- Laufwerkslayout: ein Laufwerk je Node (EC 2+1) oder zwei (EC 4+2)? (E23-01, E12-01; **Empfehlung: eines**, Hardware-Nachweis offen)
+- Laufwerkslayout: ein Laufwerk je Node (EC 2+1) oder zwei (EC 4+2)? (E23-01, E12-01; **Empfehlung: eines**, Erweiterung als zweiter Pool aus Schacht 2 der R640; Hardware-Nachweis offen)
+- Hardware-Konfiguration der R640 (Controller im HBA-Modus, BOSS-Boot, 10 GbE, SSD-Typ/-Größe, RAM): Entscheidung in E12-14 ([Zielhardware](#zielhardware)).

@@ -33,24 +33,27 @@ Die übrigen Bausteine (Backend, Frontend, Postgres, PDFCraft-Anteil) legt E12-1
 
 ## Node-Plattform
 
-Stand 12/2026, Entscheidung zur Hardware ist **offen** (Spike E12-14, [decisions.md](decisions.md#offene-fragen) Nr. 16). Der Cluster ist so geschnitten, dass er auf
-beiden Varianten läuft: Kubernetes und die Dienste sehen nur Linux-Nodes mit gemounteten SSDs ([storage.md](storage.md#6-cluster-storage)).
+Stand 12/2026: **Tendenz des Maintainers (11.12.2026): drei Dell EMC PowerEdge R640 (4×LFF, 3×LP) mit nativem Linux (Variante B), keine Mac minis.**
+Endgültig wird nach der Hardware-Abnahme in E12-14 entschieden ([decisions.md](decisions.md#offene-fragen) Nr. 16). Kubernetes und die Dienste sehen nur
+Linux-Nodes mit gemounteten SSDs ([storage.md](storage.md#6-cluster-storage)); Folgen für den S3-Dienst und Schachtbelegung in
+[E23 Zielhardware](epics/E23-s3-rustfs.md#zielhardware).
 
 - **Kubernetes:** k3s mit drei Server-Nodes (eingebettetes etcd, HA), alle Nodes führen auch Last. Bei Wachstum Agent-Nodes dazu. Die von k3s mitgelieferten
   Komponenten (Traefik, ServiceLB, local-path) werden in E12-01 bewusst übernommen oder ersetzt. etcd-Snapshots gehen offsite (Bucket `cluster`).
-- **Variante A – Mac mini (Apple Silicon) als Start-Hardware:** Je Mini läuft eine Linux-arm64-VM (ein Node), die externen SSDs hängen am Mini.
-  - Virtualisierung: **Lima** mit `vmType: vz` (Apple Virtualization.framework, Apache-2.0), headless per launchd gestartet; feste Ressourcen (CPU/RAM) je VM.
-    Nicht verwendet werden OrbStack (proprietär) und Tart (Lizenz nach unserem Kenntnisstand nicht OSI-konform, prüfen); UTM ist GUI-orientiert; Apples `container` startet eine VM je Container und ist kein k3s-Host.
-    Natives Asahi Linux läuft nur auf M1/M2 mit eingeschränktem Support und scheidet für Produktion aus.
-  - Offene Punkte (Spike E12-14): (1) **Netzwerk:** NAT-Netz der VM ist von den anderen Minis nicht erreichbar, nötig sind Bridged Networking (Lima: `socket_vmnet`) oder feste IPs; (2) **Platten:**
-    die SSD wird entweder als Raw-Block-Device (Virtualization.framework, macOS 14+) oder als Image-Datei auf einem APFS-Volume in die VM gereicht;
-    SMART/TRIM sieht die VM nicht, SMART-Überwachung läuft auf dem macOS-Host; (3) **Neustart nach Stromausfall:** `pmset` für Autostart, FileVault/Login so wählen, dass die VM ohne
-    manuelle Anmeldung hochkommt (Sicherheitsabwägung); (4) **Latenz:** `pg_test_fsync`/`fio` auf externer SSD in der VM, danach Entscheidung (Postgres ist fsync-empfindlich);
-    (5) Verbraucher-SSDs ohne Power-Loss-Protection verschleißen schneller, Platten-Vorrat und Tauschprozess einplanen.
-- **Variante B – natives Linux** (Mini-PCs oder Server, arm64 oder amd64): keine VM-Schicht, Platten, SMART und Hot-Swap direkt sichtbar. Empfohlen, sobald das erste produktive Kunden-Setup
-  ansteht, falls Variante A im Spike nicht überzeugt.
-- **Gemischte Architektur:** Alle Images (FediFinance-Komponenten und Drittimages) müssen für `linux/arm64` und `linux/amd64` vorliegen (E12-16). Später kommen
-  **Ampere-GPU-Server** (NVIDIA) als zusätzliche Worker-Nodes dazu (Taints/Tolerations, E19-02); sie speichern nur reproduzierbare Daten (Modell-Cache).
+- **Variante B – natives Linux auf drei Dell PowerEdge R640 (geplant):** 1U, 2 Sockel Intel Xeon Scalable (`linux/amd64`), 4 Hot-Swap-Schächte 3,5″ (SATA/SAS,
+  SSDs mit 2,5″-Adapter), 3 Low-Profile-PCIe-Slots, iDRAC9, redundante Netzteile. Keine VM-Schicht; Platten, SMART und Hot-Swap direkt sichtbar.
+  Konfiguration beim Kauf (Vorschlag, in E12-14 bestätigen):
+  - Controller **HBA330** oder PERC im HBA-/Non-RAID-Modus (kein Hardware-RAID, die Dienste replizieren selbst); System auf **BOSS-S1** (2× M.2, RAID 1), alle vier Schächte für Daten.
+  - Enterprise-SSDs mit Power-Loss-Protection (fsync für PostgreSQL), Größe nach E12-11; ein Ersatz-SSD im Lager.
+  - **10 GbE** zwischen den Nodes (rNDC), iDRAC in getrenntem Management-Netz; TPM 2.0 für das Entsperren der LUKS-Platten (Alternative Clevis/Tang).
+  - Zu prüfen (Spike E12-14): `pg_test_fsync`/`fio` auf den Daten-SSDs, Autostart nach Stromausfall (BIOS „AC Power Recovery“), SMART durch den Controller,
+    Firmware-Updates (iDRAC/Lifecycle Controller), Leistungsaufnahme und Lautstärke (1U, Aufstellort/Rack, USV-Dimensionierung).
+- **Variante A – Mac mini (Apple Silicon), nur noch Rückfall:** je Mini eine Linux-arm64-VM per **Lima** (`vmType: vz`) mit externen SSDs. Wird nicht weiter verfolgt;
+  offene Punkte wären Bridged Networking (`socket_vmnet`), Raw-Disk statt Image-Datei, fsync-Latenz in der VM, Autostart/FileVault, SMART nur auf dem macOS-Host
+  und Verbraucher-SSDs ohne Power-Loss-Protection.
+- **Architektur:** Mit den R640 ist der Cluster reines `linux/amd64`; alle Images (FediFinance und Drittimages) müssen für amd64 vorliegen, arm64 ist optional
+  (E12-16, z. B. für spätere arm64-Nodes). Später kommen **Ampere-GPU-Server** (NVIDIA) als zusätzliche Worker-Nodes dazu (Taints/Tolerations, E19-02); sie speichern nur
+  reproduzierbare Daten (Modell-Cache). In die R640 passen nur Low-Profile-GPUs (E19-01).
 
 ## Backup und Restore
 
