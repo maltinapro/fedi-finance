@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import clients from '../../../deploy/rauthy/bootstrap/clients.json'
 import { ACCESS_TOKEN_RENEW_BEFORE_EXPIRY_SECONDS, safeReturnTo } from './oidc.ts'
 
 describe('safeReturnTo', () => {
@@ -27,11 +26,16 @@ describe('safeReturnTo', () => {
 })
 
 describe('token renewal', () => {
+  // `access_token_lifetime` of `fedifinance-app` in deploy/rauthy/bootstrap/clients.json (outside the image build
+  // context, so it is repeated here; the Rauthy integration test checks the real refresh-token `nbf`)
+  const ACCESS_TOKEN_LIFETIME_SECONDS = 300
+
   it('stays behind the earliest time Rauthy accepts the refresh token (nbf = access_exp - 150 s)', () => {
-    const app = clients.find((client) => client.id === 'fedifinance-app')
-    const lifetime = app?.access_token_lifetime ?? 0
-    const renewAt = lifetime - ACCESS_TOKEN_RENEW_BEFORE_EXPIRY_SECONDS
-    const refreshNotBefore = Math.min(lifetime - 150, lifetime * 0.7)
+    const renewAt = ACCESS_TOKEN_LIFETIME_SECONDS - ACCESS_TOKEN_RENEW_BEFORE_EXPIRY_SECONDS
+    const refreshNotBefore = Math.min(
+      ACCESS_TOKEN_LIFETIME_SECONDS - 150,
+      ACCESS_TOKEN_LIFETIME_SECONDS * 0.7,
+    )
     expect(renewAt).toBeGreaterThan(refreshNotBefore)
   })
 })
