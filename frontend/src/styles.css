@@ -296,6 +296,7 @@ h1 {
   padding: var(--space-2) var(--space-3);
   text-align: start;
   vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 .feature-list tbody th {
