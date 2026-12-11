@@ -1,6 +1,6 @@
 # E22 – Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy
 
-**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** in Arbeit (E22-01 bis E22-12 fertig) · GitHub: #159
+**Phase:** 1 (vor E12/E13/E17) · **Abhängig von:** E02, E03 · **Status:** fertig · GitHub: #159
 
 ## Ziel
 Jeder Mandant bekommt seinen eigenen, schlanken Identity-Provider im eigenen Kubernetes-Namespace, statt eines zentralen
@@ -101,7 +101,7 @@ Warum nicht die anderen:
   CSP erlaubt wie bisher HTTPS für den Issuer (`connect-src`); ein Kontolink ist noch nicht eingebaut (Rauthy-Kontoseite
   `…/auth/v1/account`) und wandert mit dem Login-Branding nach E22-08.
 - [x] **E22-08 Login-Branding, Sprache, E-Mails** (#167) – M3-Farben, Logo, Deutsch, Mail-Vorlagen als Code. AK: Screenshots.
-  *Umsetzung:* siehe `docs/identity.md` §2b und `docs/design.md` §3.1. Rauthys Theme-API kennt nur Farben, Radius, Logo
+  *Umsetzung:* siehe `docs/identity.md` §2a und `docs/design.md` §3.1. Rauthys Theme-API kennt nur Farben, Radius, Logo
   und Favicon: `deploy/rauthy/apply-branding.sh` setzt sie (API-Key `fedifinance-provision`) für `fedifinance-app` und
   `rauthy` (Kontoseite, Mail-Farben) aus `branding/theme.json` und dem Maskottchen-Ausschnitt von `assets/logo.svg`; `make
   dev` ruft es auf. Eigenes CSS erlaubt Rauthy nicht, deshalb hängt ein nginx-**Branding-Proxy** (Sidecar im selben
@@ -162,8 +162,19 @@ Warum nicht die anderen:
   sind nicht auf jedem Docker-Host erreichbar). Renovate: eine Gruppe `rauthy` (Compose, Testkonstante, später Helm-Values;
   Custom-Manager für die `*_IMAGE`-Konstanten), kein Automerge, `pinDigests`, Label `identity`, Hinweis auf die Release Notes
   im PR-Text; Mailpit als eigene Gruppe. Kontrolle: eine absichtlich falsche Audience lässt den Test scheitern.
-- [ ] **E22-13 Keycloak entfernen, Doku abschließen** (#172) – `deploy/keycloak`, Fallbacks, Makefile, alle Docs.
+- [x] **E22-13 Keycloak entfernen, Doku abschließen** (#172) – `deploy/keycloak`, Fallbacks, Makefile, alle Docs.
   AK: `git grep -i keycloak` nur Historie, `make check` grün.
+  *Umsetzung:* gelöscht sind `deploy/keycloak/` (Realm-Vorlage, `render-realm.sh`, IdP-Beispiel, Login-Theme),
+  `deploy/dev/keycloak/` und `backend/crates/api/tests/realm.rs`; `deploy/dev/check-idp.sh`, Keycloak-Volumes und
+  -Variablen in Compose, `.env.example` und Makefile waren schon mit E22-04/E22-09 entfallen. Code: der Rollen-Fallback
+  `realm_access.roles` im Verifier ist weg (Rollen nur aus `roles`), Keycloak-Pfade (`/realms/…`) und -Begriffe in
+  `config.rs`, Kommentaren, Fehlermeldungen, Frontend und Tests sind ersetzt (Tests nutzen `roles` und `…/auth/v1`; der
+  RS256-Testvektor wurde mit einem neuen, verworfenen Schlüssel neu signiert). OpenAPI enthielt keine Keycloak-Texte
+  (`make openapi` ohne Änderung). Doku: `identity.md` beschreibt nur noch Rauthy (Abschnitt „Realm als Code“ und
+  Keycloak-Login-Theme entfernt, Anmeldeseite jetzt §2a), dazu README, AGENTS.md, backend, frontend, architecture,
+  operations, peppol, market, ai, decisions (Log „E22 abgeschlossen“) und roadmap. Verbleibende Treffer von
+  `git grep -n -i keycloak`: nur Entscheidung Nr. 6 und Änderungsprotokoll (`decisions.md`), E00-04, E02, E22 und das
+  Epic-Statuskürzel in AGENTS.md/`roadmap.md`; die Liste steht im PR. Gesamttest (Dev-Stack, Login, Benutzer, SSO, E2E): siehe PR.
 
 ## Spike-Ergebnisse (E22-01)
 Geprüft am 09.12.2026 mit `ghcr.io/sebadob/rauthy:0.38.2` und Postgres 17 (Docker), Bootstrap-JSON mit Rollen, Clients,

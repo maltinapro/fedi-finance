@@ -10,7 +10,7 @@ use super::http::{Body, HttpClient, Method};
 /// Signature algorithms accepted for access tokens. `none` and symmetric algorithms are never accepted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algorithm {
-    /// RSASSA-PKCS1-v1_5 with SHA-256 (the Keycloak default).
+    /// RSASSA-PKCS1-v1_5 with SHA-256 (the Rauthy default).
     Rs256,
     /// ECDSA over P-256 with SHA-256.
     Es256,
@@ -180,7 +180,7 @@ impl KeySource for HttpKeySource {
 }
 
 /// Finds the JWKS through OIDC discovery (`<service_url>/.well-known/openid-configuration`, `jwks_uri`) and fetches it.
-/// Works with any OpenID provider (Rauthy, Keycloak, …) without knowing its URL layout.
+/// Works with any OpenID provider (Rauthy, Zitadel, …) without knowing its URL layout.
 ///
 /// The discovery document names the public address of the provider. If the backend reaches the provider under a
 /// different (cluster-internal) base URL, `jwks_uri` is rewritten from the public `issuer` to `service_url`.

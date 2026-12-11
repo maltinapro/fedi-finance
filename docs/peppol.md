@@ -91,7 +91,7 @@ Open-Source-Bausteine für Modell B (Stand 11/2026, alle Java, Lizenzen vor Eins
 
 ### Mandantentrennung und Datenschutz
 
-- Das Gateway (B) ist wie Keycloak/PDFCraft eine geteilte Komponente: Es hält die Access-Point-Zertifikate, routet
+- Das Gateway (B) ist wie PDFCraft eine geteilte Komponente: Es hält die Access-Point-Zertifikate, routet
   eingehende Nachrichten anhand der Peppol-ID zum Mandanten und **speichert keine Belege dauerhaft** (nur Queue/
   Zustellprotokoll ohne Inhalt). Die Ablage erfolgt im Mandanten-Archiv (E08).
 - Peppol ist **opt-in je Mandant** (Registrierung der Teilnehmer-ID im SMP, Deregistrierung beim Offboarding).

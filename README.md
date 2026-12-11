@@ -19,7 +19,7 @@ Server tauschen Stammdaten und Belege (z. B. Rechnungen) über **ActivityPub** a
 
 ## Status
 
-Das Projekt-Fundament (Epic E00), das Rust-Backend-Grundgerüst (Epic E01: HTTP-Server, Postgres, Migrationen, OpenAPI, Audit-Log, Jobs, Image), Identity (Epic E02) und das Frontend-Grundgerüst (Epic E03: Rauthy-Login, rollenabhängige Shell in Material Design 3, de/en, Image; Details in [docs/frontend.md](docs/frontend.md)) stehen. Fachlicher Anwendungscode folgt mit E04 ff.
+Das Projekt-Fundament (Epic E00), das Rust-Backend-Grundgerüst (Epic E01: HTTP-Server, Postgres, Migrationen, OpenAPI, Audit-Log, Jobs, Image), Identity (Epics E02, E22) und das Frontend-Grundgerüst (Epic E03: Rauthy-Login, rollenabhängige Shell in Material Design 3, de/en, Image; Details in [docs/frontend.md](docs/frontend.md)) stehen. Fachlicher Anwendungscode folgt mit E04 ff.
 Konzept und Arbeitspakete:
 
 - [Dokumentation](docs/README.md)

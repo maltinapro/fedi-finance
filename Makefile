@@ -52,7 +52,7 @@ dev-reset: ## Stop the dev stack and delete all its data and the PDFCraft token
 dev-check: ## Smoke test: PDFCraft /health and POST /v1/invoices
 	cd deploy/dev && ./check-pdfcraft.sh
 
-dev-check-idp: ## SSO test: login through the partner IdP, group -> role (needs `make dev`, `make run`; Playwright)
+dev-check-idp: ## SSO test: login through the partner IdP, group -> role (needs `make dev`, `make run`; once: `cd frontend && npx playwright install chromium`)
 	cd frontend && CI= npx playwright test e2e/sso.e2e.ts
 
 migrate: ## Apply the database migrations (needs `make dev`)

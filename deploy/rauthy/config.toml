@@ -32,7 +32,7 @@ reconcile = true
 # Users are invited by the owner (E02-08); nobody registers themselves.
 enable = false
 
-# Security policies (E22-10): mapping of the former Keycloak values in docs/identity.md §6.
+# Security policies (E22-10): policies as documented in docs/identity.md §6.
 
 [lifetimes]
 # Sign-in session at Rauthy: at most 10 h, ends after 30 min without a token request (idle)

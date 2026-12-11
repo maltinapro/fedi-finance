@@ -45,7 +45,7 @@ Das Bundle ist mandantenneutral. Die mandantenspezifischen Werte liegen in `/con
 ```
 
 - `authority`: Rauthy des Mandanten (OIDC-Issuer, z. B. `https://<mandant-domain>/auth/v1`).
-- `clientId`: öffentlicher Client (PKCE, kein Secret im Browser); im Realm-Template ist das `fedifinance-app`.
+- `clientId`: öffentlicher Client (PKCE, kein Secret im Browser); im Bootstrap (`deploy/rauthy/bootstrap/clients.json`) ist das `fedifinance-app`.
 - `apiBaseUrl`: leer = gleicher Ursprung wie die App (Reverse-Proxy bzw. Vite-Proxy); sonst die URL der API.
 
 Die Datei im Repository (`frontend/public/config.json`) enthält die Werte der Dev-Umgebung. Im Image wird sie durch eine

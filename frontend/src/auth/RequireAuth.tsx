@@ -3,7 +3,7 @@ import { EmptyState, Button } from '../design'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useAuth } from './AuthProvider.tsx'
 
-/** Sends anonymous visitors to Keycloak (and back to the page they asked for). */
+/** Sends anonymous visitors to the identity provider (and back to the page they asked for). */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { status, login } = useAuth()
   const { t } = useI18n()

@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
 const ci = Boolean(process.env.CI)
 
-// E2E tests run against the dev environment: `make dev` (Keycloak realm `dev`), `make run` (API) and the Vite dev
+// E2E tests run against the dev environment: `make dev` (Rauthy, dev tenant), `make run` (API) and the Vite dev
 // server, which Playwright starts itself unless it is already running.
 export default defineConfig({
   testDir: 'e2e',

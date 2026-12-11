@@ -5,9 +5,8 @@
 //! publishes its issuer with one), `aud`, `exp`, `nbf`, token type, and the optional `access_expires_at` limit
 //! (time-limited accounts such as tax auditors).
 //!
-//! Roles come from the `roles` claim (Rauthy). The Keycloak claim `realm_access.roles` is still read during the
-//! transition and merged in. Client-credentials tokens carry neither `sub` nor `roles` (Rauthy); they are identified
-//! by `azp` and get the roles configured for that client (`AUTH_CLIENT_ROLES`, E22-06).
+//! Roles come from the `roles` claim. Client-credentials tokens carry neither `sub` nor `roles` (Rauthy); they are
+//! identified by `azp` and get the roles configured for that client (`AUTH_CLIENT_ROLES`, E22-06).
 
 use std::{
     sync::{Arc, RwLock},
@@ -66,12 +65,6 @@ impl Audience {
 }
 
 #[derive(Deserialize)]
-struct RealmAccess {
-    #[serde(default)]
-    roles: Vec<String>,
-}
-
-#[derive(Deserialize)]
 struct Claims {
     iss: Option<String>,
     sub: Option<String>,
@@ -84,11 +77,10 @@ struct Claims {
     preferred_username: Option<String>,
     name: Option<String>,
     email: Option<String>,
-    /// Roles as a flat list (Rauthy).
+    /// Roles as a flat list.
     roles: Option<Vec<String>>,
-    /// Keycloak realm roles; only read during the transition from Keycloak.
-    realm_access: Option<RealmAccess>,
-    /// Unix time after which the account must not be used any more (user attribute, mapped by the realm).
+    /// Unix time after which the account must not be used any more (optional extra claim; Rauthy enforces
+    /// `user_expires` itself).
     access_expires_at: Option<i64>,
 }
 
@@ -252,12 +244,6 @@ impl Verifier {
             .roles
             .unwrap_or_default()
             .into_iter()
-            .chain(
-                claims
-                    .realm_access
-                    .map(|access| access.roles)
-                    .unwrap_or_default(),
-            )
             .filter_map(|name| Role::from_name(&name))
             .chain(service_roles)
             .collect();

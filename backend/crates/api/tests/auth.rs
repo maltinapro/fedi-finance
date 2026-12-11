@@ -33,7 +33,7 @@ use ring::{
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-const ISSUER: &str = "https://id.example.com/realms/acme";
+const ISSUER: &str = "https://id.example.com/auth/v1";
 const AUDIENCE: &str = "fedifinance-api";
 const NOW: i64 = 1_700_000_000;
 
@@ -118,7 +118,7 @@ fn claims(overrides: Value) -> Value {
         "preferred_username": "anna",
         "name": "Anna Accountant",
         "email": "anna@example.com",
-        "realm_access": {"roles": ["accountant", "offline_access", "uma_authorization"]},
+        "roles": ["accountant", "offline_access", "uma_authorization"],
     });
     for (key, value) in overrides.as_object().unwrap() {
         if value.is_null() {
@@ -205,7 +205,7 @@ async fn audience_may_be_a_single_string() {
 async fn token_without_roles_is_valid_but_has_no_permissions() {
     let idp = TestIdp::new("k1");
     let (verifier, _) = verifier(&idp);
-    let token = idp.sign(&claims(json!({"realm_access": null})));
+    let token = idp.sign(&claims(json!({"roles": null})));
     let identity = verifier.verify_at(&token, NOW).await.unwrap();
     assert!(identity.roles.is_empty());
     assert!(identity.permissions().is_empty());
@@ -233,12 +233,12 @@ async fn tokens_that_are_not_yet_valid_are_rejected() {
 }
 
 #[tokio::test]
-async fn tokens_of_another_tenants_realm_are_rejected() {
+async fn tokens_of_another_tenants_issuer_are_rejected() {
     let idp = TestIdp::new("k1");
     let (verifier, _) = verifier(&idp);
     for issuer in [
-        "https://id.example.com/realms/other-tenant",
-        "https://evil.example/realms/acme",
+        "https://other-tenant.example.com/auth/v1",
+        "https://evil.example/auth/v1",
     ] {
         let token = idp.sign(&claims(json!({"iss": issuer})));
         assert_eq!(
@@ -325,9 +325,7 @@ async fn tampered_tokens_are_rejected() {
     let token = idp.sign(&claims(json!({})));
     let parts: Vec<&str> = token.split('.').collect();
 
-    let escalated = b64(claims(json!({"realm_access": {"roles": ["owner"]}}))
-        .to_string()
-        .as_bytes());
+    let escalated = b64(claims(json!({"roles": ["owner"]})).to_string().as_bytes());
     let forged = format!("{}.{escalated}.{}", parts[0], parts[2]);
     assert_eq!(
         reject(&verifier, &forged).await,
@@ -506,7 +504,7 @@ async fn known_keys_keep_working_when_a_refresh_fails() {
     let (verifier, keys) = verifier_with(&idp, cfg);
     let token = idp.sign(&claims(json!({})));
     assert!(verifier.verify_at(&token, NOW).await.is_ok());
-    keys.set(Err("keycloak is down".into()));
+    keys.set(Err("identity provider is down".into()));
     assert!(verifier.verify_at(&token, NOW).await.is_ok());
     assert_eq!(
         keys.fetches(),
@@ -534,10 +532,10 @@ fn jwks_parsing_skips_unusable_keys() {
 }
 
 // RS256 test vector: a public key and a token signed with a throw-away key whose private half was discarded.
-const RS256_N: &str = "oq2BDBXrmtEHthW0cYbkJKIkm5qDLQ5IaXdpb4qgHIOMxyqlHSfIoZQeKRKugnytJ0X9opa_oZaqQxXWBKRp5XIJGDUBPLE_jt-mTPotUEfoavFfhIu6xOJMq0Nvf4bhix_c1-RjokjJrW49kBKMNLQAO_ztWEXpecCzpFbBl9zFSjWUbWGztOe5BBaEOeu9Kyl_tHGghUiBbZRe2jonM1ph0mWrU0IpxY4atanKhPA8mvPu4pS3LaFupuTaHqFIiQoQwW4uNUw2w6MJzQFRtQaSBBpq1uRq-4Oopqs7Oo3RvhcnCSkbgBBq45meF0xOjZEHaZQXxZH-3W9xGo4NsQ";
+const RS256_N: &str = "qfSrTGhLujIWCBByHDPqUZxVNM_4N-0XTYlxluZURemsgw9nAD3JrJ-nIyXSANjZJQCQVoAtc2UqGjZnz7rZVpOBDMYMKAW6i7BIrcVEu91OcL3zkgGjHFzU7xhsMCmnQjYtWD0aBmWl75voQW9RjEdfST2TFTG7qNs6f78wwa8KDpUZoulJ6fhy00c4BvKsHEOuwJ4eHgnzbaJaJYnnJtzkx1uBF-y3xUUJgDwI94avlygfU0vUDZ0be82X0GJbWeDCKoP9Rr170Dli69Chj5DT_5Lq-OFOoqVdnQ1i05PkpCqiwqaF5YTVvt2ePtkdUox9SKMewItykygHTezjqw";
 const RS256_HEADER: &str = r#"{"alg":"RS256","typ":"JWT","kid":"rsa-test-key"}"#;
-const RS256_PAYLOAD: &str = r#"{"iss":"https://id.example.com/realms/acme","aud":"fedifinance-api","sub":"user-1","typ":"Bearer","exp":2000000000,"preferred_username":"anna","realm_access":{"roles":["accountant","offline_access"]}}"#;
-const RS256_SIGNATURE: &str = "iuJvga8FtsS4mUejLpjkZ8b-FjrdFC6EeubrduBCR2EM7BspAjqgOLqxIxW0wMqh6WLOb6AikLT0sNKsLV6RaunpKc6ZG8t5O6E3vcrBdE-G2k_hHsK8PxsG4m4BHB3TKAlddpx2I4kwvMWLISiwWG1u-ByjSYvromgrPaLXTA46h2ukvpSsEbw1XxExbiJx71rNDIORHfBZkcPgme_oBygbDmU6JTs8ljOE_bpp8-lomZtGWzBoTjUOqUf6mZZgkr3SQ-biajnnTk6B5VQxa07jmXp-COhHozy5C_O1YmNQzWxVoQsfeTOy5TIxwhZiurFhs0tuTSERKlFUD-EW4Q";
+const RS256_PAYLOAD: &str = r#"{"iss":"https://id.example.com/auth/v1","aud":"fedifinance-api","sub":"user-1","typ":"Bearer","exp":2000000000,"preferred_username":"anna","roles":["accountant","offline_access"]}"#;
+const RS256_SIGNATURE: &str = "G55yK9zMOgj25eovxwxZrguD7dIjBNWy0UQ2Bepu9ppu6YNa7VWIr3SZO_u81x4tC8paIJobDfVJSBtFTOWnT36d_UNVwPbtywjj7izJDEubH1Eqa1_-NK_m9zrh8HZJFDtTVRId7yQG5oUpEx-jXq-fj9QNiJm6Outot1E_H6LLFNIu7mcEzKxs5f_tiLHZ_IGjPHG0AxvYCNjqUl3-pw221i9-xgPYopukYUUiRjVlNR5j9Bx-ECTGmqbEi3iKao0mL76yYOex5fieTuGD8DkB2Ik_cdY90hZyffqsXY2s6I6hwXK4AloxmLqtFs1VQG6Tq9swLtRHo6rh-DD2Sg";
 
 fn rs256_token() -> String {
     format!(
@@ -682,18 +680,6 @@ async fn eddsa_tokens_with_a_roles_claim_are_verified() {
     assert_eq!(
         reject(&verifier, &other_key.sign(&rauthy_claims(json!({})))).await,
         AuthError::Invalid("signature does not match")
-    );
-}
-
-#[tokio::test]
-async fn roles_claim_and_realm_access_roles_are_merged() {
-    let idp = TestIdp::new("k1");
-    let (verifier, _) = verifier(&idp);
-    let token = idp.sign(&claims(json!({"roles": ["owner", "offline_access"]})));
-    let identity = verifier.verify_at(&token, NOW).await.unwrap();
-    assert_eq!(
-        identity.roles.iter().collect::<Vec<_>>(),
-        [&Role::Owner, &Role::Accountant]
     );
 }
 
@@ -927,7 +913,7 @@ async fn me_requires_a_valid_token() {
     let expired = idp.sign(&claims(json!({"exp": 1_000})));
     let basic_auth = String::from("Basic YW5uYTpwdw==");
     let wrong_issuer = idp.sign(&claims(
-        json!({"iss": "https://evil.example/realms/acme", "exp": 4_000_000_000_i64}),
+        json!({"iss": "https://evil.example/auth/v1", "exp": 4_000_000_000_i64}),
     ));
     for authorization in [
         bearer("not-a-jwt"),
@@ -1039,7 +1025,7 @@ async fn roles_are_enforced_on_guarded_endpoints() {
 
     for role in Role::ALL {
         let token = idp.sign(&claims(
-            json!({"exp": 4_000_000_000_i64, "realm_access": {"roles": [role.as_str()]}}),
+            json!({"exp": 4_000_000_000_i64, "roles": [role.as_str()]}),
         ));
         for (endpoint, permission) in endpoints.iter().zip(permissions) {
             let response = app
@@ -1070,7 +1056,7 @@ async fn users_without_known_roles_are_forbidden_everywhere() {
     let (verifier, _) = verifier(&idp);
     let app = guarded_routes(state(Some(verifier)));
     let token = idp.sign(&claims(
-        json!({"exp": 4_000_000_000_i64, "realm_access": {"roles": ["offline_access", "admin"]}}),
+        json!({"exp": 4_000_000_000_i64, "roles": ["offline_access", "admin"]}),
     ));
     let response = app
         .oneshot(request("/documents", Some(&bearer(&token))))

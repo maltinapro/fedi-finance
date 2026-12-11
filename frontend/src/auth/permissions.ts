@@ -19,7 +19,7 @@ export type Permission =
   | 'ai.use'
   | 'ai.service'
 
-/** Realm roles of the backend (`fedifinance_domain::auth::Role`). */
+/** Roles of the backend (`fedifinance_domain::auth::Role`). */
 export type Role =
   'owner' | 'accountant' | 'clerk' | 'reader' | 'tax-advisor' | 'auditor' | 'ai-service'
 

@@ -5,12 +5,12 @@ describe('parseConfig', () => {
   it('accepts a valid file and trims the trailing slash of the API URL', () => {
     expect(
       parseConfig({
-        authority: 'https://id.example/realms/a',
+        authority: 'https://id.example/auth/v1',
         clientId: 'app',
         apiBaseUrl: 'https://api.example/',
       }),
     ).toEqual({
-      authority: 'https://id.example/realms/a',
+      authority: 'https://id.example/auth/v1',
       clientId: 'app',
       apiBaseUrl: 'https://api.example',
     })

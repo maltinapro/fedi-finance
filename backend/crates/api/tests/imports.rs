@@ -29,7 +29,7 @@ use ring::{
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-const ISSUER: &str = "https://id.example.com/realms/acme";
+const ISSUER: &str = "https://id.example.com/auth/v1";
 const OWNER_ID: &str = "00000000-0000-4000-8000-00000000000a";
 
 fn b64(bytes: &[u8]) -> String {
@@ -103,7 +103,7 @@ impl Harness {
         let claims = json!({
             "iss": ISSUER, "aud": ["fedifinance-api"], "sub": subject, "typ": "Bearer",
             "exp": 4_000_000_000_i64, "iat": 1_700_000_000, "preferred_username": subject,
-            "realm_access": {"roles": roles},
+            "roles": roles,
         });
         let signed = format!(
             "{}.{}",

@@ -296,6 +296,7 @@ h1 {
   padding: var(--space-2) var(--space-3);
   text-align: start;
   vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 .feature-list tbody th {
@@ -771,8 +772,13 @@ a.ui-menu-item {
     border-bottom: 0;
   }
 
+  .data-table td {
+    overflow-wrap: anywhere;
+  }
+
   .data-table td[data-label]::before {
     content: attr(data-label);
+    flex: none;
     color: var(--muted);
   }
 

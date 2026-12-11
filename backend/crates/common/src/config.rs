@@ -93,8 +93,7 @@ pub struct JobsConfig {
 /// Validation of access tokens issued by the tenant's OpenID provider (E02-03, provider-neutral since E22-03).
 #[derive(Debug, Clone)]
 pub struct AuthConfig {
-    /// Issuer of the tenant's provider (Rauthy: `https://<tenant-domain>/auth/v1`; Keycloak during the transition:
-    /// `https://<keycloak>/realms/<tenant>`), without trailing slash. Tokens of any other issuer, i.e. of another
+    /// Issuer of the tenant's provider (Rauthy: `https://<tenant-domain>/auth/v1`), without trailing slash. Tokens of any other issuer, i.e. of another
     /// tenant's provider, are rejected, which binds the server to its tenant.
     pub issuer: String,
     /// Audience the access token must contain (the API resource, e.g. requested as `resource` at Rauthy).
@@ -799,11 +798,11 @@ mod tests {
     fn auth_issuer_must_use_tls_except_on_localhost() {
         for (issuer, valid) in [
             ("https://id.example.com/auth/v1", true),
-            ("http://localhost:8081/realms/dev", true),
-            ("http://127.0.0.1:8081/realms/dev", true),
-            ("http://[::1]:8081/realms/dev", true),
-            ("http://id.example.com/realms/a", false),
-            ("http://localhost.evil.example/realms/a", false),
+            ("http://localhost:8081/auth/v1", true),
+            ("http://127.0.0.1:8081/auth/v1", true),
+            ("http://[::1]:8081/auth/v1", true),
+            ("http://id.example.com/auth/v1", false),
+            ("http://localhost.evil.example/auth/v1", false),
             ("https://", false),
             ("id.example.com", false),
         ] {

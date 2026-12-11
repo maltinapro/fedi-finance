@@ -105,7 +105,7 @@ jobs:
           format: spdx-json
           artifact-name: fedifinance-web.spdx.json
 
-  # Login smoke test and layout checks in a real browser against the dev stack (Keycloak, Postgres) and the real
+  # Login smoke test and layout checks in a real browser against the dev stack (Rauthy, Postgres) and the real
   # backend; the same steps work locally (`make dev`, `make run`, `cd frontend && npm run e2e`).
   frontend-e2e:
     runs-on: ubuntu-latest

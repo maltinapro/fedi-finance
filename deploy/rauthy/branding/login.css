@@ -1,7 +1,7 @@
 /*
  * FediFinance look for Rauthy's public pages (login, account, password reset); served and injected by the branding
  * proxy (nginx.conf.template). Colours come from Rauthy's theme (theme.json, set by apply-branding.sh); this file only
- * adds what the theme API cannot express: backdrop, logo sticker as watermark, card and button shapes, wordmark.
+ * adds what the theme API cannot express: backdrop, logo sticker as watermark, card and button shapes, wordmark; hides the logo inside the card.
  * Values follow the Material Design 3 tokens of frontend/src/design/tokens.css (docs/design.md).
  */
 /* All selectors start with main.public-page.ui-shell to win over Rauthy's scoped rules. */
@@ -65,9 +65,9 @@ main.public-page.ui-shell {
 main.public-page.ui-shell::before {
   position: fixed;
   z-index: -1;
-  right: -8vmin;
-  bottom: -12vmin;
-  width: min(78vmin, 720px);
+  right: 2vmin;
+  bottom: -8vmin;
+  width: min(70vmin, 640px);
   aspect-ratio: 1;
   background: url('/auth/branding/logo.svg') no-repeat center / contain;
   content: '';
@@ -86,7 +86,12 @@ main.public-page.ui-shell .public-card {
   backdrop-filter: blur(8px);
 }
 
-/* Client name under the logo as the wordmark of the app shell. */
+/* No logo inside the card: the sticker in the background carries the brand; the card shows only the wordmark. */
+main.public-page.ui-shell .public-card .logo {
+  display: none;
+}
+
+/* Client name as the wordmark of the app shell. */
 main.public-page.ui-shell .public-card h2 {
   color: var(--ff-wordmark);
   font-family: var(--ff-font-brand);
@@ -126,8 +131,8 @@ main.public-page.ui-shell .preferences button.admin-control {
   }
 
   main.public-page.ui-shell::before {
-    right: -24vmin;
-    bottom: -10vmin;
+    right: 2vmin;
+    bottom: -8vmin;
     width: 92vmin;
   }
 }
