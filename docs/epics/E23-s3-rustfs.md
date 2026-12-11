@@ -66,9 +66,12 @@ Warum nicht die anderen:
   3-Node-RustFS-Cluster in Docker (Chart-Einstellungen nachgebildet), weil k3d-Pod-Netzwerk in der Sandbox nicht
   funktionierte. **Offen** (Issue bleibt offen): Lauf im echten k3d-Cluster inkl. NetworkPolicy, stündliche Lifecycle-Regeln
   (erst auf `main`/1.1.0, nicht in 1.0.7), 1-Tages-Lifecycle-Ablauf, Operator/COSI praktisch, Ausfalltest 2-Laufwerke-Layout.
-- [ ] **E23-02 Entscheidung dokumentieren** (#179) – decisions.md (Tabelle, Nr. 12, Nr. 17, Änderungsprotokoll),
+- [x] **E23-02 Entscheidung dokumentieren** (#179) – decisions.md (Tabelle, Nr. 12, Nr. 17, Änderungsprotokoll),
   architecture.md, compliance.md, market.md, docs/README.md, AGENTS.md, Hinweis in storage.md und E00-04. AK: keine
   widersprüchlichen Aussagen.
+  *Umsetzung (11.12.2026):* Entscheidung „RustFS statt SeaweedFS“ in allen genannten Dokumenten eingetragen; Nr. 17 trennt
+  die in E23-01 belegten Punkte von den Hardware-Nachweisen (E12-04/E12-15). storage.md trägt oben einen Hinweis, die
+  Abschnitte 2–8 folgen in E23-06.
 - [ ] **E23-03 Bucket- und Benutzer-Provisioning als Code** (#180) – `deploy/rustfs/` mit Policy-Vorlagen `data`/`archive`,
   Lifecycle-Regeln, idempotentem `provision-tenant.sh` (`rc`; nur `lifecycle rule import`, nicht `rule add`),
   `check-archive.sh`, statischem Policy-Test. AK: zwei Läufe ohne Fehler und mit gleichem Ergebnis, Test grün.

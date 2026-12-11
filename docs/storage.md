@@ -3,6 +3,8 @@
 > Arbeitsstand, kein Rechtsrat. Die Aussagen zu GoBD und DSGVO vor Produktivstart von der Steuer-/Rechtsberatung prüfen lassen
 > (siehe [compliance.md](compliance.md#technische-umsetzung-der-unveränderbarkeit-dokumentenarchiv)).
 
+> **Hinweis:** Die Umstellung von SeaweedFS auf RustFS läuft in [E23](epics/E23-s3-rustfs.md); bis E23-06 beschreiben die Abschnitte 2–8 noch SeaweedFS. Maßgeblich ist die Entscheidung in [decisions.md](decisions.md) (Cluster-Storage, Nr. 17).
+
 Dieses Dokument bündelt die Entscheidungen zum Storage (Stand 12/2026; im 11/2026 war Rook-Ceph vorgesehen, siehe
 [decisions.md](decisions.md#änderungsprotokoll)). Die **Anwendung kennt nur S3**: Sie spricht die S3-API
 und weiß nichts von SeaweedFS oder PVCs für Dokumente. Welche Software den S3-Dienst bereitstellt, ist Betreiber-Sache

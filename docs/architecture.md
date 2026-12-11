@@ -27,7 +27,7 @@
 | Backend | Rust (Axum, SQLx, Tokio; Aufbau und Konventionen in [backend.md](backend.md)) | REST/JSON-API, Buchungslogik, Föderation, Archiv, Jobs |
 | Frontend | TypeScript, React 19 + Vite wie PDFCraft; Material Design 3 mit dem PDFCraft-Design-System ([design.md](design.md)) | Web-UI, Belegeditor, KI-Chat |
 | Datenbank | PostgreSQL (Betrieb via CloudNativePG) | Stammdaten, Buchungen, Audit-Log, Vektorindex (pgvector) |
-| Dokumentenspeicher | S3-API (provider-neutral; im Zielcluster und in Dev SeaweedFS): Bucket `data` für aktuelle Daten, Bucket `archive` mit Object Lock, hash-adressiert; nie in der DB | Uploads, Vorschauen; unveränderliche PDFs, Anhänge, Archiv |
+| Dokumentenspeicher | S3-API (provider-neutral; im Zielcluster und in Dev RustFS): Bucket `data` für aktuelle Daten, Bucket `archive` mit Object Lock, hash-adressiert; nie in der DB | Uploads, Vorschauen; unveränderliche PDFs, Anhänge, Archiv |
 | PDF | [PDFCraft](pdfcraft.md) (Rust, REST `/v1`, zustandslos; Valkey nur für Token/Rate-Limit) | Rendert alle PDFs (6 Belegarten, 3 Designs, PDF/A-3b mit ZUGFeRD/XRechnung); speichert nichts – Ablage macht FediFinance |
 | Identity | Rauthy (je Mandanten-Namespace) | Login, SSO (OIDC, externe IdPs), Rollen |
 | Föderation | ActivityPub im Backend | Austausch mit anderen FediFinance-Servern |
