@@ -16,7 +16,7 @@ for (const lang of LANGS) {
         await page.setViewportSize({ width, height: 900 })
         await page.goto('/')
         await page.locator('input[name="email"]').waitFor()
-        await page.locator('.public-card .logo img').waitFor()
+        await page.locator('.public-card h2').waitFor()
         await page.evaluate(() => document.fonts.ready)
         await page.screenshot({ path: `screenshots/login/${lang}-${theme}-${width}.png` })
       })

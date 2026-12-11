@@ -62,7 +62,7 @@ deutsch. Drei Bausteine, alle als Code:
    `logo.svg` unter `/auth/branding/` aus. Rauthys CSP (`style-src 'self'`, `img-src 'self'`) erlaubt das, weil beides vom
    selben Origin kommt. `login.css` ergänzt, was das Theme nicht kann: das FediFinance-Logo als **schräg gestellten,
    leicht unscharfen Sticker im Hintergrund (Wasserzeichen)**, tonalen Hintergrund, Karte mit 28 px Radius,
-   Pill-Buttons, 48-px-Bedienelemente und die Wortmarke. Weil alle Anfragen über den Proxy kommen, läuft Rauthy im
+   Pill-Buttons, 48-px-Bedienelemente und die Wortmarke; das Logo in der Karte selbst blendet es aus. Weil alle Anfragen über den Proxy kommen, läuft Rauthy im
    `proxy_mode` mit `trusted_proxies = ['127.0.0.1/32']`; der Proxy gibt die Client-IP als `X-Real-IP` weiter (vom
    Ingress, sonst seine Gegenstelle). `proxy_mode` lässt Rauthy zugleich einen `https`-Issuer veröffentlichen; der Dev-Stack
    (reines `http` auf `localhost`) schaltet ihn deshalb mit `PROXY_MODE=false` ab.
