@@ -95,7 +95,7 @@ services:
   # Branding proxy (E22-08): adds the FediFinance stylesheet (logo sticker as watermark) to Rauthy's pages, as the
   # sidecar does in the tenant chart. Shares Rauthy's network namespace, so Rauthy sees it as 127.0.0.1.
   rauthy-branding:
-    image: nginxinc/nginx-unprivileged:1.30.6-alpine
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine
     network_mode: "service:rauthy"
     depends_on:
       rauthy:
