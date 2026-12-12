@@ -75,7 +75,24 @@ Hardware-Abnahme in E12-14 festgelegt ([decisions.md](decisions.md#offene-fragen
   | R360 | 16G, Xeon E-2400, max. 8 Kerne | DDR5, max. 128 GB | PCIe Gen5, neueste Generation, teurer |
   | R240/R250/R260 | wie oben | wie oben | nur 4 Schächte, meist ohne redundantes Netzteil → nicht verwenden |
 
-  Konfiguration beim Kauf (Vorschlag, in E12-14 bestätigen):
+  **Bestellkonfiguration R350 8×SFF (Vorschlag, je Server gleich, beim Händler prüfen):**
+
+  | Baugruppe | Auswahl | Begründung |
+  | --- | --- | --- |
+  | CPU | **Xeon E-2336** (6 Kerne/12 Threads, 65 W TDP); günstiger E-2334 (4/8, 65 W), mehr Reserve E-2378 (8/16, 65 W) | 65-W-Modelle, viele kleine Pods je Mandant profitieren von Threads; „G“-Modelle (80–95 W) nicht nötig |
+  | RAM | **4× 32 GB DDR4-3200 ECC UDIMM = 128 GB** (Minimum 2× 32 GB, später gleiche Module nachrüsten) | RAM begrenzt die Mandantenzahl; RDIMMs passen nicht |
+  | Controller | **HBA355i** (alternativ PERC H755 mit Non-RAID-Laufwerken); kein S150 | Platten einzeln sichtbar, SMART |
+  | System | 2× 480 GB Enterprise-SATA-SSD (Schacht 0+1, mdadm RAID 1) | BOSS nicht nötig, PCIe-Slot bleibt frei |
+  | `disk1` PostgreSQL | 1× 1,92 TB Enterprise-SATA-SSD „Mixed Use“ (ca. 3 DWPD) mit Power-Loss-Protection | fsync- und schreiblastig |
+  | `disk2` RustFS | 1× 3,84 TB Enterprise-SATA-SSD „Read Intensive“ (ca. 1 DWPD) mit Power-Loss-Protection | 3 Nodes × 3,84 TB mit EC 2+1 ≈ 7,7 TB nutzbar |
+  | Netzwerk | Onboard 2× 1 GbE (Uplink), **PCIe 2× 10 GbE SFP+ Low-Profile** (Broadcom 57412 oder Intel X710-DA2), DAC-Kabel; Switch mit 8× SFP+, lüfterlos | 10 GbE für EC/Heal zwischen den Nodes, Switch reicht für Wachstum |
+  | Netzteil | **2× 600 W Platinum Hot-Plug** (redundant; 700 W Titanium, falls gleich teuer) | Ausfallsicherheit, gute Effizienz bei Teillast |
+  | Verwaltung | **iDRAC9 Enterprise**, eigener Management-Port; **TPM 2.0** | Fernkonsole; LUKS-Entsperrung |
+  | Sonstiges | Schienen (ReadyRails), alle 8 Laufwerksrahmen | spätere Platten ohne Nachkauf von Rahmen |
+
+  Erwartete Leistungsaufnahme im Leerlauf ca. 40–55 W je Server (Schätzung, in E12-14 messen). Die SSD-Größen hängen von E12-11 ab; freie Schächte erlauben Nachrüsten.
+
+  Weitere Punkte (Vorschlag, in E12-14 bestätigen):
   - **Warum R350 statt größerer Server (z. B. R6515, R640):** geringe Leistungsaufnahme (Leerlauf grob 35–60 W je Server statt ca. 80–130 W; bei drei Servern
     rund 1 000–2 000 kWh im Jahr weniger, Schätzung, in E12-14 messen) und gut gebraucht erhältlich. Das RAM-Limit je Server wird durch weitere Nodes
     ausgeglichen, nicht durch größere Server. R360 (DDR5) ist gebraucht seltener; R340 nur mit 64 GB, daher nur, wenn günstig.
@@ -83,7 +100,7 @@ Hardware-Abnahme in E12-14 festgelegt ([decisions.md](decisions.md#offene-fragen
     die knappste Ressource. Grobe Schätzung (E12-11 misst): Profil S ca. 1,5 GiB Requests je Mandant im Cluster (u. a. 3× PostgreSQL, 3× RustFS, Rauthy, Backend),
     also ca. 0,5 GiB je Node; bei einem ausgefallenen Node müssen die zwei übrigen die verschiebbaren Pods tragen → Auslastung unter ca. 2/3 planen.
     Größenordnung: ca. 100 kleine Mandanten auf drei Nodes mit je 128 GB, ca. die Hälfte mit 64 GB; jeder weitere Node erhöht die Kapazität. CPU (8 Kerne je Node)
-    ist bei Buchhaltungslast nachrangig; eine sparsame CPU (z. B. Xeon E-2314/E-2334 statt E-2388G) genügt.
+    ist bei Buchhaltungslast nachrangig; eine 65-W-CPU (Xeon E-2334/E-2336/E-2378 statt E-2388G mit 95 W) genügt.
   - Strom sparen: BIOS-Profil „Performance per Watt (OS)“, Platinum-Netzteile mit kleiner Leistung (z. B. 2× 450–600 W), nur benötigte SSDs bestücken,
     10 GbE über SFP+ mit DAC-Kabeln statt 10GBase-T (weniger Watt je Port).
   - Controller **HBA330** (R340) bzw. **HBA355i** (R350/R360) oder PERC im HBA-/Non-RAID-Modus (kein Hardware-RAID, die Dienste replizieren selbst); kein
