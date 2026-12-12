@@ -12,7 +12,7 @@ COPY . .
 RUN npm run build
 
 # Exact tag (current stable line), not a floating one, so Renovate finds updates.
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /src/dist /usr/share/nginx/html
