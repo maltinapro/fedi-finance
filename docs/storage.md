@@ -3,7 +3,7 @@
 > Arbeitsstand, kein Rechtsrat. Die Aussagen zu GoBD und DSGVO vor Produktivstart von der Steuer-/Rechtsberatung prüfen lassen
 > (siehe [compliance.md](compliance.md#technische-umsetzung-der-unveränderbarkeit-dokumentenarchiv)).
 
-> **Hinweis:** Die Umstellung von SeaweedFS auf RustFS läuft in [E23](epics/E23-s3-rustfs.md); bis E23-06 beschreiben die Abschnitte 2–8 noch SeaweedFS. Maßgeblich ist die Entscheidung in [decisions.md](decisions.md) (Cluster-Storage, Nr. 17).
+> **Hinweis:** Die Umstellung von SeaweedFS auf RustFS läuft in [E23](epics/E23-s3-rustfs.md); bis E23-06 beschreiben die Abschnitte 2–8 noch SeaweedFS. Maßgeblich ist die Entscheidung in [decisions.md](decisions.md) (Cluster-Storage, Nr. 17). Seit 12.12.2026 gilt **ein RustFS-Cluster je Mandanten-Namespace** (S4, S6, S9 unten; Details in [E23 Topologie](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant)); Aussagen zu einem gemeinsamen Cluster im Namespace `storage` in den Abschnitten 4–6 sind überholt.
 
 Dieses Dokument bündelt die Entscheidungen zum Storage (Stand 12/2026; im 11/2026 war Rook-Ceph vorgesehen, siehe
 [decisions.md](decisions.md#änderungsprotokoll)). Die **Anwendung kennt nur S3**: Sie spricht die S3-API
@@ -19,12 +19,12 @@ zustandsbehaftete Dienst verteilt seine Daten selbst** (PostgreSQL über CloudNa
 | S1 | **Dokumente liegen ausschließlich in S3**, nie in der Datenbank und nicht auf PVCs. Die DB hält nur Metadaten (Hash, Key, Zeitstempel, Frist). Es gibt kein PVC-Backend für Dokumente. |
 | S2 | **Zwei Buckets je Mandant:** `data` für aktuelle/Arbeitsdaten (veränderlich, löschbar) und `archive` für freigegebene Belege (Object Lock, unveränderbar). |
 | S3 | Die Anwendung ist **S3-Provider-neutral** (Endpoint, Region, Bucketnamen, Zugangsdaten per Konfiguration; Path-Style einstellbar). Voraussetzung an den Provider: Versioning und Object Lock (Compliance und Governance) für den Archiv-Bucket. |
-| S4 | **Zugangsdaten** je Bucket als Kubernetes-Secret im Mandanten-Namespace, bereitgestellt von einem Operator/Provisioner, nicht vom Helm-Chart und nicht von Hand. Im Zielcluster legt ein Provisioner-Job beide Buckets und die Benutzer in SeaweedFS an. |
+| S4 | **Zugangsdaten** je Bucket als Kubernetes-Secret im Mandanten-Namespace, bereitgestellt von einem Operator/Provisioner, nicht vom Helm-Chart und nicht von Hand. Im Zielcluster legt ein Provisioning-Job (Helm-Hook) im Mandanten-Namespace beide Buckets und die Benutzer im RustFS-Cluster des Mandanten an. |
 | S5 | Object-Lock-Modus im Archiv: **Compliance** in Produktion, **Governance** in Dev/Test (Helm-Wert); Retention wird erst bei der Freigabe gesetzt und läuft bis Fristende. |
-| S6 | Buckets gehören nicht zum Helm-Release-Lebenszyklus; der Archiv-Bucket überlebt das Offboarding bis Fristende. |
+| S6 | Buckets gehören nicht zum Lebenszyklus der Anwendung; der Archiv-Bucket überlebt das Offboarding bis Fristende. Weil der S3-Cluster im Mandanten-Namespace läuft, bleibt der Namespace dafür im **Archivmodus** (nur RustFS, Löschschutz per Admission-Policy, PVs mit `Retain`), siehe [E23](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant) und E12-10. |
 | S7 | **Kein gemeinsamer Block-Storage-Layer** (kein Ceph, kein Longhorn als Standard): Daten liegen auf lokalen SSDs der Nodes (mind. zwei je Node, Plattentausch im Betrieb); **PostgreSQL** repliziert über CloudNativePG, **S3** über **SeaweedFS** (Open Source, Apache-2.0, in Dev und Produktion dieselbe Software). Ceph und Longhorn bleiben dokumentierte Alternativen ([Abschnitt 6](#6-cluster-storage)). |
 | S8 | **Offsite-Backup ist Pflicht:** Barman (PostgreSQL), Archiv-Replikator und Velero (nur Kubernetes-Objekte) schreiben in ein S3-Ziel mit Object Lock an einem anderen Standort (Referenz: SeaweedFS), EU, verschlüsselt. Replikation im Cluster ist kein Backup. |
-| S9 | **Ein gemeinsamer SeaweedFS-Cluster** in der Cluster-Basis (Namespace `storage`), nicht einer je Mandant: Je Mandant gäbe es sonst Master, Volume-Server und Filer dreifach, und der Archiv-Bucket müsste das Offboarding des Namespace überleben (S6). Die Mandantentrennung kommt aus Buckets und Zugangsdaten. Wegen des S3-Vertrags (Abschnitt 2) ist ein dedizierter Cluster für einen Großkunden später nur eine andere `s3.endpoint`-Konfiguration. |
+| S9 | **Ein RustFS-Cluster je Mandanten-Namespace** (Entscheidung 12.12.2026, ersetzt den gemeinsamen Cluster im Namespace `storage`): drei Pods je Mandant (einer je Node, Erasure Coding 2+1), Laufwerke als lokale PVs auf der gemeinsamen Platte `disk2`, Teil des Mandanten-Releases mit eigener, je Mandant überschreibbarer Version. Grund: Updates, Ausfälle und Root-Zugänge betreffen nur einen Mandanten, wie bei PostgreSQL (CloudNativePG je Mandant) und Rauthy. Möglich, weil RustFS im Leerlauf nur ca. 25 MiB je Pod braucht (SeaweedFS je Mandant wäre ca. 1 GiB). Ein gemeinsamer Cluster bleibt über den S3-Vertrag (Abschnitt 2) als Option (`s3.endpoint`). Details und Grenzen: [E23 Topologie](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant). |
 
 ## 2. S3-Vertrag der Anwendung
 
@@ -116,7 +116,7 @@ Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer a
 
 - **Ein Weg für beide Buckets:** Es gibt keinen Bucket-Claim-Mechanismus wie Rooks `ObjectBucketClaim` mehr; der Provisioner-Job (idempotent, Wiederholung ändert nichts) ersetzt ihn. Bietet SeaweedFS später ein COSI-Backend mit Object Lock, kann das den Job ersetzen. Das Chart bleibt davon unberührt (S3-Vertrag).
 - **Reclaim-Policy:** Der `data`-Bucket wird beim Offboarding vom Provisioner geleert und gelöscht, der `archive`-Bucket **nie** automatisch (Object Lock verhindert es ohnehin, und das Provisioning legt ihn außerhalb des Release-Lebenszyklus an).
-- **Provisioner-Zugang:** Die SeaweedFS-Admin-Zugangsdaten liegen nur im Namespace des Provisioners (Cluster-Basis, nicht im Mandanten-Namespace); der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur das Zielsecret.
+- **Provisioner-Zugang:** Mit einem RustFS je Mandant (S9) liegt der Root-Zugang als Secret `s3-root` im Mandanten-Namespace und gilt nur für dessen Cluster; nur die RustFS-Pods und der Provisioning-Job (Helm-Hook) mounten ihn, der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur die beiden Zielsecrets. Das Backend darf keine Secrets lesen.
 - **Rotation:** Zugangsdaten werden regelmäßig rotiert (Provisioner legt neuen Key an, schreibt das Secret, Pods werden neu gestartet, alter Key wird nach einer Übergangszeit gelöscht, E12-09).
 - **Zugriff aus dem Mandanten:** NetworkPolicy erlaubt dem Backend nur den Weg zum S3-Endpoint; der Browser greift nie direkt auf S3 zu (Downloads über das Backend oder zeitlich begrenzte Links, E13-05).
 - **Andere Umgebungen:** Dev: feste lokale Zugangsdaten aus `deploy/dev/.env`. Externer S3-Anbieter: Secret per External Secrets/Sealed Secrets (E12-09); der S3-Vertrag bleibt gleich.
@@ -125,22 +125,24 @@ Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer a
 
 Reine Infrastruktur; die Anwendung hängt nicht davon ab (siehe Abschnitt 2). Prinzip: **Kubernetes stellt nur lokale Platten bereit, die
 Dienste verteilen ihre Daten selbst.** Ein verteilter Block-Storage darunter würde doppelt replizieren (PostgreSQL × Block-Replikate)
-und Ausfälle doppelt behandeln. Ob die Nodes VMs (z. B. Mac mini mit Lima) oder Bare Metal sind, ist für diese Schicht egal;
+und Ausfälle doppelt behandeln. Geplant sind Bare-Metal-Nodes (drei 1-HE-Server Dell PowerEdge R340/R350/R360 (1 Sockel, 8×2,5″ SFF), Mac-mini-VMs nur Rückfall); für diese Schicht ist das egal,
 sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattform)).
 
 ### Topologie (3 Nodes)
 
 - Je Node **mindestens zwei Daten-SSDs** (extern oder intern, getrennt von der System-Platte), jede mit eigenem Dateisystem
   (ext4/xfs), mit festem Namensschema auf allen Nodes gemountet: `/var/lib/fedifinance/disk1`, `/var/lib/fedifinance/disk2`. Kein RAID und kein LVM.
+  Bei den Dell-Servern: acht Hot-Swap-Schächte 2,5″, System als mdadm-Spiegel auf zwei Schächten, Controller im HBA-Modus; Schachtbelegung in [E23](epics/E23-s3-rustfs.md#zielhardware).
 - Rollenaufteilung (Vorschlag, im Spike E12-01/E12-14 zu bestätigen): `disk1` für PostgreSQL und übrige PVCs, `disk2` für den SeaweedFS-Volume-Server.
   SeaweedFS kann mehrere Platten je Volume-Server nutzen (`-dir`); fällt eine aus, gehen nur deren Volumes verloren, und die Reparatur
   holt sie von den Replikaten.
 - Zwei Nodes gleichzeitig ausgefallen: Quorum von etcd, SeaweedFS-Master und PostgreSQL-Failover geht verloren, der Storage steht.
-  Mit dem ersten zahlenden Kunden bzw. bei Wachstum einen vierten Node einplanen.
+  Bei Wachstum kommen weitere gleichartige Nodes dazu (Scale-out, [operations.md](operations.md#wachstum-weitere-nodes)); ab vier Nodes können Mandanten nach einem
+  Node-Ausfall ihre dritte Kopie auf einem anderen Node neu aufbauen.
 - Platz- und RAM-Bedarf: Die Dienste laufen hyperkonvergent auf denselben Nodes; Requests/Limits setzen, damit SeaweedFS und PostgreSQL
   nicht verdrängt werden.
-- Verschlüsselung im Ruhezustand auf Platten-/Node-Ebene (LUKS auf Linux-Nodes, verschlüsselte Volumes beim Mac-mini-Host; Schlüsselverwaltung
-  im Spike E12-14); TLS für den S3-Endpoint über den Ingress (cert-manager).
+- Verschlüsselung im Ruhezustand auf Platten-/Node-Ebene (LUKS auf den Nodes, Entsperren per TPM 2.0 oder Clevis/Tang;
+  Entscheidung im Spike E12-14); TLS für den S3-Endpoint über den Ingress (cert-manager).
 - Monitoring: Füllstand und SMART je Platte, CloudNativePG-Instanzen und Replikationsverzug, SeaweedFS (Volume-Server down, Replikation unvollständig) in der Cluster-Basis (E17-04).
 
 ### Dienste und Ausfallverhalten
@@ -161,7 +163,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   zwei verbleibenden Nodes passt, SeaweedFS-Platten unter etwa 45 % der Rohkapazität belegen; Alarm bei Füllstand.
 - **Plattentausch (Runbook in E12-15):** Ausfall erkennen (Alarm SMART/Füllstand/Pod-Fehler) → neue SSD einbauen, formatieren, unter demselben Pfad mounten →
   PostgreSQL-Instanz neu aufbauen lassen → SeaweedFS-Volume-Server neu starten, Reparatur (`volume.fix.replication`, per CronJob in `weed shell`) und Balancierung
-  laufen. Gilt gleich für Bare Metal und Mac-mini-VM (dort wird die Platte zuerst auf dem macOS-Host getauscht).
+  laufen. Auf den Dell-Servern per Hot-Swap ohne Abschalten des Servers.
 
 ### StorageClasses
 
@@ -175,7 +177,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   Quotas je Mandant: `ResourceQuota` für PVC-Größen (E12-05) und Füllstandsalarme; strikte Dateisystem-Quotas (z. B. XFS-Projekt-Quota über OpenEBS LocalPV Hostpath) und
   Bucket-Quotas (Größe, Objektanzahl) im SeaweedFS werden im Spike E12-04 geprüft.
 - **Alternativen, falls lokale PVs nicht genügen** (viele Nodes, bewegliche Volumes, CSI-Snapshots): **Longhorn** (Replikat-Anzahl 1 bzw. `strict-local` für Dienste, die selbst replizieren;
-  verwaltet Platten je Node und Plattentausch) oder **Rook-Ceph** (RBD + RGW, Replikation 3, erst ab drei Linux-Nodes mit Rohplatten und ca. 4 GiB RAM je OSD sinnvoll, auf Mac-mini-VMs ungeeignet). Beides ändert den S3-Vertrag nicht.
+  verwaltet Platten je Node und Plattentausch) oder **Rook-Ceph** (RBD + RGW, Replikation 3, erst ab drei Linux-Nodes mit Rohplatten und ca. 4 GiB RAM je OSD sinnvoll; auf den 1-Sockel-Servern mit max. 64–128 GB RAM und Diensten je Mandant ungeeignet). Beides ändert den S3-Vertrag nicht.
 
 ## 7. Mandanten-Offboarding und DSGVO
 
@@ -184,9 +186,10 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   Löschung: Art. 17 Abs. 3 lit. b DSGVO (rechtliche Verpflichtung) – prüfen lassen. Das Löschkonzept (E11-03) sperrt Daten
   und löscht nach Fristende; Datenkatalog und AVV weisen darauf hin. Der `data`-Bucket enthält keine aufbewahrungspflichtigen Daten und kann sofort geleert werden.
 - Beim Offboarding (E12-10) erhält der Kunde den vollständigen Export (E13-04). Der `archive`-Bucket bleibt bis Fristende
-  bestehen (S6); Namespace, `data`-Bucket und alle übrigen Daten werden nach Konzept gelöscht. Weil der Namespace entfällt, geht die
-  Zugriffs-Verwaltung für das Archiv an den Betreiber (Provisioner-Secret im Betreiber-Namespace, Lesezugriff für Betriebsprüfungen über einen
-  Export-Job). Der Vertrag muss regeln, wer die Aufbewahrung danach trägt (Kosten, Zugriff);
+  bestehen (S6); `data`-Bucket, Datenbank, Rauthy und alle übrigen Daten werden nach Konzept gelöscht, die
+  Zugriffs-Verwaltung für das Archiv geht an den Betreiber. Mit einem RustFS je Mandant (S9) wird der Namespace nicht gelöscht, sondern in den
+  **Archivmodus** versetzt (nur noch der RustFS-Cluster läuft, Namespace gegen Löschen gesperrt, Lesezugriff für Betriebsprüfungen über einen
+  Export-Job); alternativ wird das Archiv mit gleicher Retention in einen Betreiber-Archiv-Cluster kopiert (E12-10). Der Vertrag muss regeln, wer die Aufbewahrung danach trägt (Kosten, Zugriff);
   Alternative: Kunde übernimmt das Archiv per Export und beendet die Aufbewahrung in eigener Verantwortung. Nach Fristende Bucket löschen.
 
 ## 8. Offsite-Backup und Archiv-Replikat
@@ -211,7 +214,7 @@ Details (Velero, Barman, Rhythmen, Aufbewahrung, RPO/RTO) stehen in [operations.
 | E11-03 | Lösch-/Sperrkonzept mit nicht umkehrbarer Retention |
 | E12-01 / E12-04 | k3s-Cluster-Basis, lokale SSDs, SeaweedFS-Cluster (Replikation, Filer-Metastore), StorageClass, Chart-Werte `s3.*`, Quotas, Verschlüsselung, Spike zu Object Lock |
 | E12-07 / E12-09 / E12-10 | Provisioning von Buckets, Benutzern und Secrets (Provisioner-Job), Rotation, Offboarding mit bestehen bleibendem Archiv-Bucket |
-| E12-14 / E12-15 | Node-Plattform (Spike Mac mini/Lima, native Linux), Plattentausch- und Ausfalltests |
+| E12-14 / E12-15 | Node-Plattform (Hardware-Abnahme Dell PowerEdge R340/R350/R360, Mac mini nur Rückfall), Plattentausch- und Ausfalltests |
 | E13-01 / E13-02 / E13-03 | Offsite-Ziel mit Object Lock, Velero (nur Objekte), Barman |
 | E13-11 | Archiv-Replikator |
 | E17 | Monitoring und Alarme für Platten, CloudNativePG und SeaweedFS |
