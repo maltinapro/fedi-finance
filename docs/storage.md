@@ -3,7 +3,7 @@
 > Arbeitsstand, kein Rechtsrat. Die Aussagen zu GoBD und DSGVO vor Produktivstart von der Steuer-/Rechtsberatung prüfen lassen
 > (siehe [compliance.md](compliance.md#technische-umsetzung-der-unveränderbarkeit-dokumentenarchiv)).
 
-> **Hinweis:** Die Umstellung von SeaweedFS auf RustFS läuft in [E23](epics/E23-s3-rustfs.md); bis E23-06 beschreiben die Abschnitte 2–8 noch SeaweedFS. Maßgeblich ist die Entscheidung in [decisions.md](decisions.md) (Cluster-Storage, Nr. 17).
+> **Hinweis:** Die Umstellung von SeaweedFS auf RustFS läuft in [E23](epics/E23-s3-rustfs.md); bis E23-06 beschreiben die Abschnitte 2–8 noch SeaweedFS. Maßgeblich ist die Entscheidung in [decisions.md](decisions.md) (Cluster-Storage, Nr. 17). Seit 12.12.2026 gilt **ein RustFS-Cluster je Mandanten-Namespace** (S4, S6, S9 unten; Details in [E23 Topologie](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant)); Aussagen zu einem gemeinsamen Cluster im Namespace `storage` in den Abschnitten 4–6 sind überholt.
 
 Dieses Dokument bündelt die Entscheidungen zum Storage (Stand 12/2026; im 11/2026 war Rook-Ceph vorgesehen, siehe
 [decisions.md](decisions.md#änderungsprotokoll)). Die **Anwendung kennt nur S3**: Sie spricht die S3-API
@@ -19,12 +19,12 @@ zustandsbehaftete Dienst verteilt seine Daten selbst** (PostgreSQL über CloudNa
 | S1 | **Dokumente liegen ausschließlich in S3**, nie in der Datenbank und nicht auf PVCs. Die DB hält nur Metadaten (Hash, Key, Zeitstempel, Frist). Es gibt kein PVC-Backend für Dokumente. |
 | S2 | **Zwei Buckets je Mandant:** `data` für aktuelle/Arbeitsdaten (veränderlich, löschbar) und `archive` für freigegebene Belege (Object Lock, unveränderbar). |
 | S3 | Die Anwendung ist **S3-Provider-neutral** (Endpoint, Region, Bucketnamen, Zugangsdaten per Konfiguration; Path-Style einstellbar). Voraussetzung an den Provider: Versioning und Object Lock (Compliance und Governance) für den Archiv-Bucket. |
-| S4 | **Zugangsdaten** je Bucket als Kubernetes-Secret im Mandanten-Namespace, bereitgestellt von einem Operator/Provisioner, nicht vom Helm-Chart und nicht von Hand. Im Zielcluster legt ein Provisioner-Job beide Buckets und die Benutzer in SeaweedFS an. |
+| S4 | **Zugangsdaten** je Bucket als Kubernetes-Secret im Mandanten-Namespace, bereitgestellt von einem Operator/Provisioner, nicht vom Helm-Chart und nicht von Hand. Im Zielcluster legt ein Provisioning-Job (Helm-Hook) im Mandanten-Namespace beide Buckets und die Benutzer im RustFS-Cluster des Mandanten an. |
 | S5 | Object-Lock-Modus im Archiv: **Compliance** in Produktion, **Governance** in Dev/Test (Helm-Wert); Retention wird erst bei der Freigabe gesetzt und läuft bis Fristende. |
-| S6 | Buckets gehören nicht zum Helm-Release-Lebenszyklus; der Archiv-Bucket überlebt das Offboarding bis Fristende. |
+| S6 | Buckets gehören nicht zum Lebenszyklus der Anwendung; der Archiv-Bucket überlebt das Offboarding bis Fristende. Weil der S3-Cluster im Mandanten-Namespace läuft, bleibt der Namespace dafür im **Archivmodus** (nur RustFS, Löschschutz per Admission-Policy, PVs mit `Retain`), siehe [E23](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant) und E12-10. |
 | S7 | **Kein gemeinsamer Block-Storage-Layer** (kein Ceph, kein Longhorn als Standard): Daten liegen auf lokalen SSDs der Nodes (mind. zwei je Node, Plattentausch im Betrieb); **PostgreSQL** repliziert über CloudNativePG, **S3** über **SeaweedFS** (Open Source, Apache-2.0, in Dev und Produktion dieselbe Software). Ceph und Longhorn bleiben dokumentierte Alternativen ([Abschnitt 6](#6-cluster-storage)). |
 | S8 | **Offsite-Backup ist Pflicht:** Barman (PostgreSQL), Archiv-Replikator und Velero (nur Kubernetes-Objekte) schreiben in ein S3-Ziel mit Object Lock an einem anderen Standort (Referenz: SeaweedFS), EU, verschlüsselt. Replikation im Cluster ist kein Backup. |
-| S9 | **Ein gemeinsamer SeaweedFS-Cluster** in der Cluster-Basis (Namespace `storage`), nicht einer je Mandant: Je Mandant gäbe es sonst Master, Volume-Server und Filer dreifach, und der Archiv-Bucket müsste das Offboarding des Namespace überleben (S6). Die Mandantentrennung kommt aus Buckets und Zugangsdaten. Wegen des S3-Vertrags (Abschnitt 2) ist ein dedizierter Cluster für einen Großkunden später nur eine andere `s3.endpoint`-Konfiguration. |
+| S9 | **Ein RustFS-Cluster je Mandanten-Namespace** (Entscheidung 12.12.2026, ersetzt den gemeinsamen Cluster im Namespace `storage`): drei Pods je Mandant (einer je Node, Erasure Coding 2+1), Laufwerke als lokale PVs auf der gemeinsamen Platte `disk2`, Teil des Mandanten-Releases mit eigener, je Mandant überschreibbarer Version. Grund: Updates, Ausfälle und Root-Zugänge betreffen nur einen Mandanten, wie bei PostgreSQL (CloudNativePG je Mandant) und Rauthy. Möglich, weil RustFS im Leerlauf nur ca. 25 MiB je Pod braucht (SeaweedFS je Mandant wäre ca. 1 GiB). Ein gemeinsamer Cluster bleibt über den S3-Vertrag (Abschnitt 2) als Option (`s3.endpoint`). Details und Grenzen: [E23 Topologie](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant). |
 
 ## 2. S3-Vertrag der Anwendung
 
@@ -116,7 +116,7 @@ Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer a
 
 - **Ein Weg für beide Buckets:** Es gibt keinen Bucket-Claim-Mechanismus wie Rooks `ObjectBucketClaim` mehr; der Provisioner-Job (idempotent, Wiederholung ändert nichts) ersetzt ihn. Bietet SeaweedFS später ein COSI-Backend mit Object Lock, kann das den Job ersetzen. Das Chart bleibt davon unberührt (S3-Vertrag).
 - **Reclaim-Policy:** Der `data`-Bucket wird beim Offboarding vom Provisioner geleert und gelöscht, der `archive`-Bucket **nie** automatisch (Object Lock verhindert es ohnehin, und das Provisioning legt ihn außerhalb des Release-Lebenszyklus an).
-- **Provisioner-Zugang:** Die SeaweedFS-Admin-Zugangsdaten liegen nur im Namespace des Provisioners (Cluster-Basis, nicht im Mandanten-Namespace); der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur das Zielsecret.
+- **Provisioner-Zugang:** Mit einem RustFS je Mandant (S9) liegt der Root-Zugang als Secret `s3-root` im Mandanten-Namespace und gilt nur für dessen Cluster; nur die RustFS-Pods und der Provisioning-Job (Helm-Hook) mounten ihn, der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur die beiden Zielsecrets. Das Backend darf keine Secrets lesen.
 - **Rotation:** Zugangsdaten werden regelmäßig rotiert (Provisioner legt neuen Key an, schreibt das Secret, Pods werden neu gestartet, alter Key wird nach einer Übergangszeit gelöscht, E12-09).
 - **Zugriff aus dem Mandanten:** NetworkPolicy erlaubt dem Backend nur den Weg zum S3-Endpoint; der Browser greift nie direkt auf S3 zu (Downloads über das Backend oder zeitlich begrenzte Links, E13-05).
 - **Andere Umgebungen:** Dev: feste lokale Zugangsdaten aus `deploy/dev/.env`. Externer S3-Anbieter: Secret per External Secrets/Sealed Secrets (E12-09); der S3-Vertrag bleibt gleich.
@@ -185,9 +185,10 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   Löschung: Art. 17 Abs. 3 lit. b DSGVO (rechtliche Verpflichtung) – prüfen lassen. Das Löschkonzept (E11-03) sperrt Daten
   und löscht nach Fristende; Datenkatalog und AVV weisen darauf hin. Der `data`-Bucket enthält keine aufbewahrungspflichtigen Daten und kann sofort geleert werden.
 - Beim Offboarding (E12-10) erhält der Kunde den vollständigen Export (E13-04). Der `archive`-Bucket bleibt bis Fristende
-  bestehen (S6); Namespace, `data`-Bucket und alle übrigen Daten werden nach Konzept gelöscht. Weil der Namespace entfällt, geht die
-  Zugriffs-Verwaltung für das Archiv an den Betreiber (Provisioner-Secret im Betreiber-Namespace, Lesezugriff für Betriebsprüfungen über einen
-  Export-Job). Der Vertrag muss regeln, wer die Aufbewahrung danach trägt (Kosten, Zugriff);
+  bestehen (S6); `data`-Bucket, Datenbank, Rauthy und alle übrigen Daten werden nach Konzept gelöscht, die
+  Zugriffs-Verwaltung für das Archiv geht an den Betreiber. Mit einem RustFS je Mandant (S9) wird der Namespace nicht gelöscht, sondern in den
+  **Archivmodus** versetzt (nur noch der RustFS-Cluster läuft, Namespace gegen Löschen gesperrt, Lesezugriff für Betriebsprüfungen über einen
+  Export-Job); alternativ wird das Archiv mit gleicher Retention in einen Betreiber-Archiv-Cluster kopiert (E12-10). Der Vertrag muss regeln, wer die Aufbewahrung danach trägt (Kosten, Zugriff);
   Alternative: Kunde übernimmt das Archiv per Export und beendet die Aufbewahrung in eigener Verantwortung. Nach Fristende Bucket löschen.
 
 ## 8. Offsite-Backup und Archiv-Replikat

@@ -7,7 +7,7 @@
   PDFCraft optional im Namespace mit `pdfcraft.enabled`, sonst geteilter Dienst über `pdfcraft.url`, siehe [pdfcraft.md](pdfcraft.md#4-betrieb)).
 - Neuer Kunde = neuer Helm-Release im Namespace `tenant-<id>`: `helm install tenant-<id> deploy/helm/fedifinance -n tenant-<id> -f values-<id>.yaml`.
   Ein Provisioning-Skript/Operator legt Namespace, Quota, Domain/Zertifikat und Release an; der Release bringt die Rauthy-Instanz des Mandanten mit (Identity je Namespace, [identity.md](identity.md), E12-17).
-- Cluster-Basis (einmalig): **k3s** (mind. 3 Server-Nodes, eingebettetes etcd), **SeaweedFS** als S3-Dienst und **CloudNativePG** auf lokalen SSDs der Nodes, die ihre Daten selbst replizieren (siehe [storage.md](storage.md#6-cluster-storage)), Ingress-Controller, cert-manager, Velero, Monitoring (Prometheus/Grafana/Loki),
+- Cluster-Basis (einmalig): **k3s** (mind. 3 Server-Nodes, eingebettetes etcd), **CloudNativePG** (Operator) auf lokalen SSDs der Nodes, StorageClasses für die lokalen Platten; die S3-Dienste (**RustFS**) und PostgreSQL-Cluster laufen **je Mandant** im Namespace und replizieren ihre Daten selbst (siehe [storage.md](storage.md#6-cluster-storage)), Ingress-Controller, cert-manager, Velero, Monitoring (Prometheus/Grafana/Loki),
   PDFCraft + Valkey (geteilt, ohne Ingress; Image `ghcr.io/maltinapro/pdfcraft-backend`, Version gepinnt), später GPU Operator.
 - Alle Komponenten Open Source.
 
@@ -16,7 +16,7 @@
 1. Anlegen: Namespace, Quotas, DB, Storage, PDFCraft-Token (Secret), Rauthy-Secrets und Bootstrap (`deploy/rauthy/render-bootstrap.sh`), Helm-Release (mit Rauthy), DNS/Zertifikat; danach Branding (`apply-branding.sh`), ggf. SSO (`apply-idp.sh`) und der Inhaber als erster Benutzer (Einladungs-Mail), siehe E12-07.
 2. Betrieb: Upgrades per `helm upgrade` (DB-Migrationen als Job), gestaffelte Rollouts.
 3. Export: Archiv mit allen Daten (siehe unten).
-4. Offboarding: Export bereitstellen, Aufbewahrungsfristen beachten, Namespace + Volumes + Backups gemäß Konzept löschen; die Archiv-Buckets mit Object Lock bleiben bis Fristende bestehen ([storage.md](storage.md#7-mandanten-offboarding-und-dsgvo)).
+4. Offboarding: Export bereitstellen, Aufbewahrungsfristen beachten, Datenbank, Volumes und Backups gemäß Konzept löschen; der Archiv-Bucket mit Object Lock bleibt bis Fristende bestehen. Weil er im RustFS-Cluster des Mandanten liegt, bleibt der Namespace bis dahin im **Archivmodus** (nur RustFS, Löschschutz), siehe [storage.md](storage.md#7-mandanten-offboarding-und-dsgvo) und E12-10.
 
 ## Ressourcen je Mandant
 
@@ -29,7 +29,30 @@ Identity (E22): Je Mandant läuft ein Rauthy im Namespace (statt eines zentralen
 | Branding-Sidecar (nginx) | ca. 4 MiB → Request 16 MiB, Limit 32 MiB |
 | Datenbank | Datenbank `rauthy` im CNPG-Cluster des Mandanten (wenige MB), im Barman-Backup enthalten |
 
+S3 (E23, ein RustFS-Cluster je Mandant, Messwerte aus E23-01 im Docker-Cluster, auf den R640 zu bestätigen):
+
+| Baustein | RustFS je Mandant |
+| --- | --- |
+| Pods | 3 (einer je Node), Ruhe ca. 21–26 MiB je Pod, unter Last bis ca. 190 MiB (16 Threads) bzw. 390 MiB (64 Threads) → Vorschlag S: Request 128 MiB/Limit 512 MiB, M/L: 256 MiB/1 GiB je Pod (E12-11) |
+| Speicher | je Pod ein lokales PV auf `disk2`, Erasure Coding 2+1 (Rohbedarf = 1,5 × Nutzdaten), Bucket-Quota je Mandant |
+| Archivmodus nach Offboarding | weiterhin 3 Pods und das Archiv bis Fristende (Kosten im Vertrag) |
+
 Die übrigen Bausteine (Backend, Frontend, Postgres, PDFCraft-Anteil) legt E12-11 in Profilen fest.
+
+## Updates je Mandant
+
+Ziel: Jeder Mandant kann einzeln und nacheinander aktualisiert werden (Canary-Mandanten zuerst, dann in Wellen; E12-08). Deshalb laufen
+alle zustandsbehafteten Dienste **im Mandanten-Namespace** und haben eine eigene, je Mandant überschreibbare Version:
+
+| Komponente | Je Mandant? | Version je Mandant |
+| --- | --- | --- |
+| Backend, Frontend, AI-Gateway, `elster-service` | ja (Helm-Release `tenant-<id>`) | Chart-Version bzw. Image-Tags in den Values |
+| PostgreSQL | ja (CNPG-Cluster je Mandant, E12-03) | `imageName` des Clusters; der CNPG-**Operator** ist gemeinsam |
+| Rauthy | ja (E12-17) | Image-Tag in den Values |
+| S3 (RustFS) | ja (E23, [Topologie](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant)) | `rustfs.image.tag`, Rolling Upgrade Pod für Pod |
+| PDFCraft | wahlweise ([pdfcraft.md](pdfcraft.md#4-betrieb)) | je Mandant (`pdfcraft.enabled`) oder mehrere geteilte Versionen nebeneinander, auf die `pdfcraft.url` zeigt |
+| k3s, Ingress, cert-manager, CNPG-Operator, OTel Collector, Monitoring, Velero, LLM-Serving | nein (Cluster-Basis) | gemeinsam, eigener Wartungsablauf |
+
 
 ## Node-Plattform
 
