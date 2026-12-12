@@ -56,12 +56,13 @@ alle zustandsbehafteten Dienste **im Mandanten-Namespace** und haben eine eigene
 
 ## Node-Plattform
 
-Stand 12/2026: **Tendenz des Maintainers (12.12.2026): drei 1-HE-Server Dell PowerEdge R340/R350/R360 mit einem CPU-Sockel und 8×2,5″-SFF-Schächten,
-natives Linux (Variante B), keine Mac minis** (ersetzt die zuvor genannten R640 mit 2 Sockeln und 4×3,5″-LFF). Modell und Ausstattung werden nach der
+Stand 12/2026: **Tendenz des Maintainers (12.12.2026): stromsparende 1-HE-Server Dell PowerEdge R350 (bzw. R360/R340) mit einem CPU-Sockel und 8×2,5″-SFF-Schächten,
+natives Linux (Variante B), keine Mac minis; Start mit drei Servern, danach nach Bedarf weitere gleichartige Server (Scale-out statt großer Server)** (ersetzt die zuvor genannten R640 mit 2 Sockeln und 4×3,5″-LFF). Modell und Ausstattung werden nach der
 Hardware-Abnahme in E12-14 festgelegt ([decisions.md](decisions.md#offene-fragen) Nr. 16). Kubernetes und die Dienste sehen nur Linux-Nodes mit gemounteten SSDs
 ([storage.md](storage.md#6-cluster-storage)); Folgen für den S3-Dienst und Schachtbelegung in [E23 Zielhardware](epics/E23-s3-rustfs.md#zielhardware).
 
-- **Kubernetes:** k3s mit drei Server-Nodes (eingebettetes etcd, HA), alle Nodes führen auch Last. Bei Wachstum Agent-Nodes dazu. Die von k3s mitgelieferten
+- **Kubernetes:** k3s mit drei Server-Nodes (eingebettetes etcd, HA), alle Nodes führen auch Last. Bei Wachstum kommen weitere Server als **Agent-Nodes** dazu
+  (etcd bleibt auf den ersten drei; ab ca. 7–10 Nodes optional auf 5 Server-Nodes erhöhen), siehe [Wachstum](#wachstum-weitere-nodes). Die von k3s mitgelieferten
   Komponenten (Traefik, ServiceLB, local-path) werden in E12-01 bewusst übernommen oder ersetzt. etcd-Snapshots gehen offsite (Bucket `cluster`).
 - **Variante B – natives Linux auf drei Dell PowerEdge R3x0 (geplant):** 1HE, ein Sockel Intel Xeon E (`linux/amd64`), 8 Hot-Swap-Schächte 2,5″ SFF
   (SATA/SAS, SSDs ohne Adapter), 2 PCIe-Slots, 2× 1 GbE onboard, iDRAC9, optional redundante Netzteile. Keine VM-Schicht; Platten, SMART und Hot-Swap direkt sichtbar.
@@ -75,24 +76,50 @@ Hardware-Abnahme in E12-14 festgelegt ([decisions.md](decisions.md#offene-fragen
   | R240/R250/R260 | wie oben | wie oben | nur 4 Schächte, meist ohne redundantes Netzteil → nicht verwenden |
 
   Konfiguration beim Kauf (Vorschlag, in E12-14 bestätigen):
+  - **Warum R350 statt größerer Server (z. B. R6515, R640):** geringe Leistungsaufnahme (Leerlauf grob 35–60 W je Server statt ca. 80–130 W; bei drei Servern
+    rund 1 000–2 000 kWh im Jahr weniger, Schätzung, in E12-14 messen) und gut gebraucht erhältlich. Das RAM-Limit je Server wird durch weitere Nodes
+    ausgeglichen, nicht durch größere Server. R360 (DDR5) ist gebraucht seltener; R340 nur mit 64 GB, daher nur, wenn günstig.
   - **RAM voll ausbauen** (4× 32 GB = 128 GB bei R350/R360; R340 nur 64 GB): Weil jeder Mandant eigene PostgreSQL-, RustFS- und Rauthy-Instanzen hat, ist RAM je Node
     die knappste Ressource. Grobe Schätzung (E12-11 misst): Profil S ca. 1,5 GiB Requests je Mandant im Cluster (u. a. 3× PostgreSQL, 3× RustFS, Rauthy, Backend),
     also ca. 0,5 GiB je Node; bei einem ausgefallenen Node müssen die zwei übrigen die verschiebbaren Pods tragen → Auslastung unter ca. 2/3 planen.
-    Größenordnung: ca. 100 kleine Mandanten mit 128 GB je Node, ca. die Hälfte mit 64 GB. CPU (8 Kerne je Node) ist bei Buchhaltungslast nachrangig.
+    Größenordnung: ca. 100 kleine Mandanten auf drei Nodes mit je 128 GB, ca. die Hälfte mit 64 GB; jeder weitere Node erhöht die Kapazität. CPU (8 Kerne je Node)
+    ist bei Buchhaltungslast nachrangig; eine sparsame CPU (z. B. Xeon E-2314/E-2334 statt E-2388G) genügt.
+  - Strom sparen: BIOS-Profil „Performance per Watt (OS)“, Platinum-Netzteile mit kleiner Leistung (z. B. 2× 450–600 W), nur benötigte SSDs bestücken,
+    10 GbE über SFP+ mit DAC-Kabeln statt 10GBase-T (weniger Watt je Port).
   - Controller **HBA330** (R340) bzw. **HBA355i** (R350/R360) oder PERC im HBA-/Non-RAID-Modus (kein Hardware-RAID, die Dienste replizieren selbst); kein
     Chipsatz-Software-RAID (PERC S140/S150) verwenden. System auf **zwei Schächten mit Software-RAID 1** (mdadm), damit beide PCIe-Slots frei bleiben
     (alternativ BOSS-S1 bzw. BOSS-N1 beim R360, belegt aber einen Slot).
   - Enterprise-SATA/SAS-SSDs mit Power-Loss-Protection (fsync für PostgreSQL), Größe nach E12-11; ein Ersatz-SSD im Lager.
-  - **10-GbE-Karte** (Low-Profile, 2× SFP+ oder 10GBase-T) in einem PCIe-Slot für den Verkehr zwischen den Nodes (Onboard nur 2× 1 GbE, die für Management/Uplink
+  - **10-GbE-Karte** (Low-Profile, 2× SFP+) in einem PCIe-Slot und ein sparsamer, lüfterloser SFP+-Switch für den Verkehr zwischen den Nodes (ab dem vierten
+    Node nötig, bei drei Nodes auch schon empfohlen) (Onboard nur 2× 1 GbE, die für Management/Uplink
     bleiben); iDRAC in getrenntem Management-Netz; **redundante Netzteile**; TPM 2.0 für das Entsperren der LUKS-Platten (Alternative Clevis/Tang).
   - Zu prüfen (Spike E12-14): `pg_test_fsync`/`fio` auf den Daten-SSDs, Autostart nach Stromausfall (BIOS „AC Power Recovery“), SMART durch den Controller,
     Firmware-Updates (iDRAC/Lifecycle Controller), Leistungsaufnahme und Lautstärke (1HE, Aufstellort/Rack, USV-Dimensionierung).
+- **Gebraucht kaufen:** alle Server gleiches Modell und gleiche Ausstattung (auch spätere), Controller HBA330/HBA355i, Laufwerksrahmen, Schienen, zwei Netzteile,
+  „iDRAC9 Enterprise“ (sonst keine Fernkonsole), Händler mit Gewährleistung; SSDs neu oder als Enterprise-SSD mit geprüftem SMART-Verschleiß; Ersatzteile auf Lager.
 - **Variante A – Mac mini (Apple Silicon), nur noch Rückfall:** je Mini eine Linux-arm64-VM per **Lima** (`vmType: vz`) mit externen SSDs. Wird nicht weiter verfolgt;
   offene Punkte wären Bridged Networking (`socket_vmnet`), Raw-Disk statt Image-Datei, fsync-Latenz in der VM, Autostart/FileVault, SMART nur auf dem macOS-Host
   und Verbraucher-SSDs ohne Power-Loss-Protection.
 - **Architektur:** Mit den R3x0 ist der Cluster reines `linux/amd64`; alle Images (FediFinance und Drittimages) müssen für amd64 vorliegen, arm64 ist optional
   (E12-16, z. B. für spätere arm64-Nodes). Später kommen **Ampere-GPU-Server** (NVIDIA) als zusätzliche Worker-Nodes dazu (Taints/Tolerations, E19-02); sie speichern nur
   reproduzierbare Daten (Modell-Cache). Die 1-HE-Single-Socket-Server nehmen keine GPU auf (zwei Slots, einer für 10 GbE).
+
+### Wachstum: weitere Nodes
+
+Start mit drei Servern, dann einzeln weitere Server dazu (Scale-out). Das passt zur Topologie „alles je Mandant“: Ein Mandant belegt drei Nodes
+(je eine PostgreSQL-Instanz und ein RustFS-Pod pro Node, Anti-Affinity); welche drei, entscheidet der Scheduler beim Anlegen.
+
+- **Neuer Node:** gleiches Modell, Host-Setup per Skript (E12-14), `k3s agent` tritt bei, Platten unter denselben Pfaden (`disk1`, `disk2`); keine Änderung an
+  bestehenden Mandanten. Ein Neustart oder Umzug bestehender Mandanten ist nicht nötig.
+- **Platzierung:** Lokale PVs binden einen Pod an seinen Node (`WaitForFirstConsumer`). Bestehende Mandanten bleiben, wo sie sind; **neue Mandanten** landen
+  bevorzugt auf den leereren Nodes (Pod-Topology-Spread bzw. Scoring nach freiem RAM). Für RustFS und PostgreSQL gilt: drei Pods auf drei verschiedenen Nodes.
+- **Verschieben** eines Mandanten auf einen anderen Node (z. B. um einen vollen Node zu entlasten): PostgreSQL per CloudNativePG (neues Replikat auf dem neuen Node,
+  altes entfernen), RustFS per Decommission/neuem Pool ([E23](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant)); Runbook in E12-15, kein Muss beim Wachstum.
+- **Ausfallreserve:** Mit N Nodes muss die Last eines ausgefallenen Nodes auf die übrigen passen (Auslastung je Node unter (N−1)/N, bei 3 Nodes ca. 2/3, bei 6 Nodes ca. 5/6).
+  Ab vier Nodes kann ein ausgefallener Node durch einen anderen ersetzt werden: Die betroffenen Mandanten bauen ihr drittes Replikat (PostgreSQL) bzw. ihr drittes
+  Laufwerk (RustFS, nach Plattentausch/Heal) auf einem freien Node neu auf, statt zu warten.
+- **Steuerung:** etcd bleibt auf den ersten drei Server-Nodes; ab ca. 7–10 Nodes optional auf 5 Server-Nodes erhöhen. Netzwerk: SFP+-Switch mit genug Ports einplanen.
+- **Wann ein neuer Node:** Alarm bei RAM-Requests > ca. 60 % des Clusters oder Plattenfüllstand > 70 % (E17-04, Profile in E12-11).
 
 ## Backup und Restore
 

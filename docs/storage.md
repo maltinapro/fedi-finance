@@ -137,7 +137,8 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   SeaweedFS kann mehrere Platten je Volume-Server nutzen (`-dir`); fällt eine aus, gehen nur deren Volumes verloren, und die Reparatur
   holt sie von den Replikaten.
 - Zwei Nodes gleichzeitig ausgefallen: Quorum von etcd, SeaweedFS-Master und PostgreSQL-Failover geht verloren, der Storage steht.
-  Mit dem ersten zahlenden Kunden bzw. bei Wachstum einen vierten Node einplanen.
+  Bei Wachstum kommen weitere gleichartige Nodes dazu (Scale-out, [operations.md](operations.md#wachstum-weitere-nodes)); ab vier Nodes können Mandanten nach einem
+  Node-Ausfall ihre dritte Kopie auf einem anderen Node neu aufbauen.
 - Platz- und RAM-Bedarf: Die Dienste laufen hyperkonvergent auf denselben Nodes; Requests/Limits setzen, damit SeaweedFS und PostgreSQL
   nicht verdrängt werden.
 - Verschlüsselung im Ruhezustand auf Platten-/Node-Ebene (LUKS auf den Nodes, Entsperren per TPM 2.0 oder Clevis/Tang;

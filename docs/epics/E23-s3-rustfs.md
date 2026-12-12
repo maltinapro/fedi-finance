@@ -42,7 +42,7 @@ Zielbild:
 
 Grenzen:
 - jung (1.0 seit 10/2026), Operator alpha (0.0.9)
-- Erweiterung nur in ganzen Pools (je Mandant; auf den Dell-Servern mit Laufwerken auf einem freien Schacht aller drei Server),
+- Erweiterung nur in ganzen Pools (je Mandant, drei Laufwerke auf drei Nodes; bei mehr als drei Nodes auch auf anderen Servern),
   3 Nodes verkraften genau einen Ausfall
 - Admin-API auf demselben Port wie S3 (Schutz über Zugangsdaten und NetworkPolicy)
 - SSE nur mit KMS
@@ -56,8 +56,8 @@ Warum nicht die anderen:
 
 ## Zielhardware
 Stand 12.12.2026 (Tendenz des Maintainers, endgültig nach E12-14, [decisions.md](../decisions.md#offene-fragen) Nr. 16):
-**keine Mac minis**, sondern **drei 1-HE-Server Dell PowerEdge R340/R350/R360 mit einem CPU-Sockel und 8×2,5″ SFF** (Vorschlag
-R350 oder R360 wegen 128 GB RAM) mit nativem Linux (Variante B in [operations.md](../operations.md#node-plattform)); das ersetzt
+**keine Mac minis**, sondern stromsparende **1-HE-Server Dell PowerEdge R350 (bzw. R360/R340) mit einem CPU-Sockel und 8×2,5″ SFF**
+(R350/R360 wegen 128 GB RAM), gebraucht gekauft; **Start mit drei Servern, danach weitere gleichartige Server** ([Wachstum](../operations.md#wachstum-weitere-nodes)) mit nativem Linux (Variante B in [operations.md](../operations.md#node-plattform)); das ersetzt
 die am 11.12.2026 genannten R640 (2 Sockel, 4×3,5″ LFF). Damit entfallen VM-Schicht, externe SSDs und arm64 im Cluster.
 
 | Merkmal (laut Dell-Datenblatt, beim Kauf prüfen) | Folge für RustFS/Storage |
@@ -81,8 +81,9 @@ Schachtbelegung je Server (Vorschlag, Bestätigung in E12-14):
 | 6, 7 | (frei) | Reserve für weitere S3-/PostgreSQL-Platten |
 
 Folgen für dieses Epic:
-- Laufwerkslayout bleibt **ein Laufwerk je Node und Mandant zum Start**; Erweiterung ohne vierten Server über freie Schächte aller
-  drei Server. Zu prüfen (offen): zweiter Pool eines Mandanten mit Pods auf denselben Nodes (Chart `pools.enabled`,
+- Laufwerkslayout bleibt **ein Laufwerk je Node und Mandant zum Start**. Zwei Wege zu mehr Platz: freie Schächte der vorhandenen
+  Server oder weitere Server; neue Mandanten-Cluster belegen dann drei beliebige Nodes (Anti-Affinity), bestehende bleiben,
+  wo sie sind. Zu prüfen (offen): zweiter Pool eines Mandanten mit Pods auf denselben Nodes (Chart `pools.enabled`,
   Anti-Affinity je Pool), Rebalance/Decommission auf echten Platten.
 - Die offenen Punkte aus E23-01 (echtes Kubernetes mit NetworkPolicy, echte SSD-Ausfälle, Langzeitbetrieb des Scanners) laufen
   auf k3s direkt auf den drei Dell-Servern statt in k3d.
