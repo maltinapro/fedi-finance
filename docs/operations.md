@@ -29,7 +29,7 @@ Identity (E22): Je Mandant läuft ein Rauthy im Namespace (statt eines zentralen
 | Branding-Sidecar (nginx) | ca. 4 MiB → Request 16 MiB, Limit 32 MiB |
 | Datenbank | Datenbank `rauthy` im CNPG-Cluster des Mandanten (wenige MB), im Barman-Backup enthalten |
 
-S3 (E23, ein RustFS-Cluster je Mandant, Messwerte aus E23-01 im Docker-Cluster, auf den R640 zu bestätigen):
+S3 (E23, ein RustFS-Cluster je Mandant, Messwerte aus E23-01 im Docker-Cluster, auf den Dell-Servern zu bestätigen):
 
 | Baustein | RustFS je Mandant |
 | --- | --- |
@@ -56,27 +56,43 @@ alle zustandsbehafteten Dienste **im Mandanten-Namespace** und haben eine eigene
 
 ## Node-Plattform
 
-Stand 12/2026: **Tendenz des Maintainers (11.12.2026): drei Dell EMC PowerEdge R640 (4×LFF, 3×LP) mit nativem Linux (Variante B), keine Mac minis.**
-Endgültig wird nach der Hardware-Abnahme in E12-14 entschieden ([decisions.md](decisions.md#offene-fragen) Nr. 16). Kubernetes und die Dienste sehen nur
-Linux-Nodes mit gemounteten SSDs ([storage.md](storage.md#6-cluster-storage)); Folgen für den S3-Dienst und Schachtbelegung in
-[E23 Zielhardware](epics/E23-s3-rustfs.md#zielhardware).
+Stand 12/2026: **Tendenz des Maintainers (12.12.2026): drei 1-HE-Server Dell PowerEdge R340/R350/R360 mit einem CPU-Sockel und 8×2,5″-SFF-Schächten,
+natives Linux (Variante B), keine Mac minis** (ersetzt die zuvor genannten R640 mit 2 Sockeln und 4×3,5″-LFF). Modell und Ausstattung werden nach der
+Hardware-Abnahme in E12-14 festgelegt ([decisions.md](decisions.md#offene-fragen) Nr. 16). Kubernetes und die Dienste sehen nur Linux-Nodes mit gemounteten SSDs
+([storage.md](storage.md#6-cluster-storage)); Folgen für den S3-Dienst und Schachtbelegung in [E23 Zielhardware](epics/E23-s3-rustfs.md#zielhardware).
 
 - **Kubernetes:** k3s mit drei Server-Nodes (eingebettetes etcd, HA), alle Nodes führen auch Last. Bei Wachstum Agent-Nodes dazu. Die von k3s mitgelieferten
   Komponenten (Traefik, ServiceLB, local-path) werden in E12-01 bewusst übernommen oder ersetzt. etcd-Snapshots gehen offsite (Bucket `cluster`).
-- **Variante B – natives Linux auf drei Dell PowerEdge R640 (geplant):** 1U, 2 Sockel Intel Xeon Scalable (`linux/amd64`), 4 Hot-Swap-Schächte 3,5″ (SATA/SAS,
-  SSDs mit 2,5″-Adapter), 3 Low-Profile-PCIe-Slots, iDRAC9, redundante Netzteile. Keine VM-Schicht; Platten, SMART und Hot-Swap direkt sichtbar.
+- **Variante B – natives Linux auf drei Dell PowerEdge R3x0 (geplant):** 1HE, ein Sockel Intel Xeon E (`linux/amd64`), 8 Hot-Swap-Schächte 2,5″ SFF
+  (SATA/SAS, SSDs ohne Adapter), 2 PCIe-Slots, 2× 1 GbE onboard, iDRAC9, optional redundante Netzteile. Keine VM-Schicht; Platten, SMART und Hot-Swap direkt sichtbar.
+  Suchbegriff: „Dell PowerEdge R350 8x 2.5" SFF“ (bzw. R340/R360). Werte laut Dell-Datenblättern, beim Kauf prüfen:
+
+  | Modell | Generation, CPU | RAM (4 UDIMM-Steckplätze, ECC) | Hinweise |
+  | --- | --- | --- | --- |
+  | R340 | 14G, Xeon E-2100/E-2200, max. 8 Kerne | DDR4, **max. 64 GB** | PCIe Gen3; günstig, aber RAM begrenzt die Mandantenzahl |
+  | **R350** (Vorschlag) | 15G, Xeon E-2300, max. 8 Kerne | DDR4-3200, **max. 128 GB** | PCIe Gen4; Controller HBA355i/PERC 11 |
+  | R360 | 16G, Xeon E-2400, max. 8 Kerne | DDR5, max. 128 GB | PCIe Gen5, neueste Generation, teurer |
+  | R240/R250/R260 | wie oben | wie oben | nur 4 Schächte, meist ohne redundantes Netzteil → nicht verwenden |
+
   Konfiguration beim Kauf (Vorschlag, in E12-14 bestätigen):
-  - Controller **HBA330** oder PERC im HBA-/Non-RAID-Modus (kein Hardware-RAID, die Dienste replizieren selbst); System auf **BOSS-S1** (2× M.2, RAID 1), alle vier Schächte für Daten.
-  - Enterprise-SSDs mit Power-Loss-Protection (fsync für PostgreSQL), Größe nach E12-11; ein Ersatz-SSD im Lager.
-  - **10 GbE** zwischen den Nodes (rNDC), iDRAC in getrenntem Management-Netz; TPM 2.0 für das Entsperren der LUKS-Platten (Alternative Clevis/Tang).
+  - **RAM voll ausbauen** (4× 32 GB = 128 GB bei R350/R360; R340 nur 64 GB): Weil jeder Mandant eigene PostgreSQL-, RustFS- und Rauthy-Instanzen hat, ist RAM je Node
+    die knappste Ressource. Grobe Schätzung (E12-11 misst): Profil S ca. 1,5 GiB Requests je Mandant im Cluster (u. a. 3× PostgreSQL, 3× RustFS, Rauthy, Backend),
+    also ca. 0,5 GiB je Node; bei einem ausgefallenen Node müssen die zwei übrigen die verschiebbaren Pods tragen → Auslastung unter ca. 2/3 planen.
+    Größenordnung: ca. 100 kleine Mandanten mit 128 GB je Node, ca. die Hälfte mit 64 GB. CPU (8 Kerne je Node) ist bei Buchhaltungslast nachrangig.
+  - Controller **HBA330** (R340) bzw. **HBA355i** (R350/R360) oder PERC im HBA-/Non-RAID-Modus (kein Hardware-RAID, die Dienste replizieren selbst); kein
+    Chipsatz-Software-RAID (PERC S140/S150) verwenden. System auf **zwei Schächten mit Software-RAID 1** (mdadm), damit beide PCIe-Slots frei bleiben
+    (alternativ BOSS-S1 bzw. BOSS-N1 beim R360, belegt aber einen Slot).
+  - Enterprise-SATA/SAS-SSDs mit Power-Loss-Protection (fsync für PostgreSQL), Größe nach E12-11; ein Ersatz-SSD im Lager.
+  - **10-GbE-Karte** (Low-Profile, 2× SFP+ oder 10GBase-T) in einem PCIe-Slot für den Verkehr zwischen den Nodes (Onboard nur 2× 1 GbE, die für Management/Uplink
+    bleiben); iDRAC in getrenntem Management-Netz; **redundante Netzteile**; TPM 2.0 für das Entsperren der LUKS-Platten (Alternative Clevis/Tang).
   - Zu prüfen (Spike E12-14): `pg_test_fsync`/`fio` auf den Daten-SSDs, Autostart nach Stromausfall (BIOS „AC Power Recovery“), SMART durch den Controller,
-    Firmware-Updates (iDRAC/Lifecycle Controller), Leistungsaufnahme und Lautstärke (1U, Aufstellort/Rack, USV-Dimensionierung).
+    Firmware-Updates (iDRAC/Lifecycle Controller), Leistungsaufnahme und Lautstärke (1HE, Aufstellort/Rack, USV-Dimensionierung).
 - **Variante A – Mac mini (Apple Silicon), nur noch Rückfall:** je Mini eine Linux-arm64-VM per **Lima** (`vmType: vz`) mit externen SSDs. Wird nicht weiter verfolgt;
   offene Punkte wären Bridged Networking (`socket_vmnet`), Raw-Disk statt Image-Datei, fsync-Latenz in der VM, Autostart/FileVault, SMART nur auf dem macOS-Host
   und Verbraucher-SSDs ohne Power-Loss-Protection.
-- **Architektur:** Mit den R640 ist der Cluster reines `linux/amd64`; alle Images (FediFinance und Drittimages) müssen für amd64 vorliegen, arm64 ist optional
+- **Architektur:** Mit den R3x0 ist der Cluster reines `linux/amd64`; alle Images (FediFinance und Drittimages) müssen für amd64 vorliegen, arm64 ist optional
   (E12-16, z. B. für spätere arm64-Nodes). Später kommen **Ampere-GPU-Server** (NVIDIA) als zusätzliche Worker-Nodes dazu (Taints/Tolerations, E19-02); sie speichern nur
-  reproduzierbare Daten (Modell-Cache). In die R640 passen nur Low-Profile-GPUs (E19-01).
+  reproduzierbare Daten (Modell-Cache). Die 1-HE-Single-Socket-Server nehmen keine GPU auf (zwei Slots, einer für 10 GbE).
 
 ## Backup und Restore
 

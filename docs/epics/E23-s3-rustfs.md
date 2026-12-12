@@ -37,12 +37,12 @@ Zielbild:
 - **Cluster:** **ein eigener RustFS-Cluster je Mandanten-Namespace** (Entscheidung des Maintainers 12.12.2026, ersetzt den
   gemeinsamen Cluster im Namespace `storage`), damit jeder Mandant einzeln aktualisiert werden kann: drei Pods je Mandant (einer
   je Node), je Pod ein Laufwerk (lokales PV auf `disk2`), Erasure Coding 2+1; Teil des Mandanten-Releases. Details:
-  [Topologie](#topologie-ein-rustfs-cluster-je-mandant). Nodes: voraussichtlich drei Dell EMC PowerEdge R640 mit nativem Linux
+  [Topologie](#topologie-ein-rustfs-cluster-je-mandant). Nodes: voraussichtlich drei Dell PowerEdge R3x0 (1 Sockel, 8×2,5″) mit nativem Linux
   ([Zielhardware](#zielhardware)).
 
 Grenzen:
 - jung (1.0 seit 10/2026), Operator alpha (0.0.9)
-- Erweiterung nur in ganzen Pools (je Mandant; auf den R640 mit Laufwerken auf einem freien Schacht aller drei Server),
+- Erweiterung nur in ganzen Pools (je Mandant; auf den Dell-Servern mit Laufwerken auf einem freien Schacht aller drei Server),
   3 Nodes verkraften genau einen Ausfall
 - Admin-API auf demselben Port wie S3 (Schutz über Zugangsdaten und NetworkPolicy)
 - SSE nur mit KMS
@@ -51,40 +51,43 @@ Warum nicht die anderen:
 - **SeaweedFS:** funktioniert, aber vier Komponenten plus Filer-Datenbank; Rückfalloption.
 - **Garage:** kein Object Lock, kein Versioning.
 - **MinIO:** AGPL, keine Community-Images mehr.
-- **Ceph RGW:** zu schwer für drei kleine Nodes; Rückfalloption für große Cluster. Auf den R640 wäre Ceph vom RAM her machbar,
-  bleibt aber wegen des Betriebsaufwands Rückfall.
+- **Ceph RGW:** zu schwer für drei kleine Nodes; Rückfalloption für große Cluster. Auf den 1-Sockel-Servern mit begrenztem RAM
+  erst recht nicht der Standard.
 
 ## Zielhardware
-Stand 11.12.2026 (Tendenz des Maintainers, endgültig nach E12-14, [decisions.md](../decisions.md#offene-fragen) Nr. 16):
-**keine Mac minis**, sondern **drei Dell EMC PowerEdge R640 (4×LFF, 3×LP)** mit nativem Linux (Variante B in
-[operations.md](../operations.md#node-plattform)). Damit entfallen VM-Schicht, externe SSDs und arm64 im Cluster.
+Stand 12.12.2026 (Tendenz des Maintainers, endgültig nach E12-14, [decisions.md](../decisions.md#offene-fragen) Nr. 16):
+**keine Mac minis**, sondern **drei 1-HE-Server Dell PowerEdge R340/R350/R360 mit einem CPU-Sockel und 8×2,5″ SFF** (Vorschlag
+R350 oder R360 wegen 128 GB RAM) mit nativem Linux (Variante B in [operations.md](../operations.md#node-plattform)); das ersetzt
+die am 11.12.2026 genannten R640 (2 Sockel, 4×3,5″ LFF). Damit entfallen VM-Schicht, externe SSDs und arm64 im Cluster.
 
-| Merkmal (R640, Konfiguration beim Kauf festlegen) | Folge für RustFS/Storage |
+| Merkmal (laut Dell-Datenblatt, beim Kauf prüfen) | Folge für RustFS/Storage |
 | --- | --- |
-| 1U, 2 Sockel Intel Xeon Scalable (amd64), bis 24 DIMMs | Image `linux/amd64` genügt (Multi-Arch vorhanden). RAM: je Mandant drei RustFS-Pods (Ruhe ca. 25 MiB, Request/Limit je Profil, E12-11); bei 100 Mandanten ca. 300 Pods, Größenordnung 40–80 GiB Requests im Cluster. |
-| 4 Hot-Swap-Schächte 3,5″ (SATA/SAS, kein NVMe im LFF-Gehäuse) | SSDs brauchen 2,5″→3,5″-Adapter im Rahmen. Enterprise-SSDs mit Power-Loss-Protection (wichtig für PostgreSQL-fsync). Plattentausch per Hot-Swap ohne Abschalten; echte Plattenausfälle lassen sich durch Ziehen testen. |
-| Controller HBA330 oder PERC (H330/H730P/H740P) | **Kein Hardware-RAID**: HBA330 oder PERC im HBA-/Non-RAID-Modus, jede SSD einzeln sichtbar (Erasure Coding und Heal von RustFS ersetzen RAID; ein RAID darunter würde Ausfälle verdecken). SMART per `smartctl` (bei PERC ggf. `-d megaraid,N`). |
-| 3 PCIe-Slots Low-Profile | System auf **BOSS-S1** (2× M.2, RAID 1) in einem Slot, damit alle vier Schächte für Daten frei bleiben; ein Slot für NVMe-Adapter (falls fsync-Messung es verlangt) oder eine Low-Profile-GPU (E19), einer frei. |
-| Netzwerk über rNDC (1 GbE oder 10 GbE, je nach Karte) | **10 GbE zwischen den Nodes empfohlen:** jeder Schreibvorgang geht an alle drei Nodes (EC 2+1), Heal einer vollen Platte mit 1 GbE (ca. 110 MB/s) dauert mehrere Stunden je TB (für jedes fehlende Stück werden zwei übertragen). iDRAC9 in ein getrenntes Management-Netz, nie öffentlich. |
-| Redundante Netzteile, iDRAC9, TPM 2.0 (optional) | Autostart nach Stromausfall per BIOS (AC Power Recovery); Plattenverschlüsselung per LUKS mit Entsperrung über TPM 2.0 oder Clevis/Tang (Entscheidung in E12-14). |
+| 1HE, 1 Sockel Intel Xeon E (max. 8 Kerne), 4 UDIMM-Steckplätze: R340 max. 64 GB, R350/R360 max. 128 GB | Image `linux/amd64` genügt (Multi-Arch vorhanden). **RAM ist die knappste Ressource**, weil jeder Mandant eigene RustFS-, PostgreSQL- und Rauthy-Pods hat: RustFS je Mandant 3 Pods (Ruhe ca. 25 MiB, Request nach Profil, E12-11); RAM voll ausbauen, Auslastung unter ca. 2/3 planen (bei Ausfall eines Nodes). |
+| 8 Hot-Swap-Schächte 2,5″ SFF (SATA/SAS) | SSDs direkt ohne Adapter; Enterprise-SSDs mit Power-Loss-Protection (PostgreSQL-fsync). Genug Schächte für System-Spiegel, getrennte Platten für PostgreSQL und S3 und spätere Erweiterung ohne vierten Server. Plattentausch per Hot-Swap; echte Plattenausfälle lassen sich durch Ziehen testen. |
+| Controller HBA330 (R340) bzw. HBA355i (R350/R360) oder PERC | **Kein Hardware-RAID** für Daten: HBA bzw. PERC im HBA-/Non-RAID-Modus, jede SSD einzeln sichtbar (Erasure Coding und Heal von RustFS ersetzen RAID; ein RAID darunter würde Ausfälle verdecken); kein Chipsatz-RAID S140/S150. SMART per `smartctl` (bei PERC ggf. `-d megaraid,N`). |
+| 2 PCIe-Slots | Ein Slot für eine **10-GbE-Karte**; System auf zwei Schächten mit mdadm-RAID 1 statt BOSS, damit der zweite Slot frei bleibt. Keine GPU in diesen Servern (E19). |
+| 2× 1 GbE onboard | Für Management/Uplink; **10 GbE zwischen den Nodes empfohlen:** jeder Schreibvorgang geht an alle drei Nodes (EC 2+1), Heal einer vollen Platte mit 1 GbE (ca. 110 MB/s) dauert mehrere Stunden je TB (für jedes fehlende Stück werden zwei übertragen), und nach einem Plattentausch heilen alle Mandanten gleichzeitig. iDRAC9 in ein getrenntes Management-Netz, nie öffentlich. |
+| Optional redundante Netzteile, iDRAC9, TPM 2.0 | Redundante Netzteile bestellen. Autostart nach Stromausfall per BIOS (AC Power Recovery); Plattenverschlüsselung per LUKS mit Entsperrung über TPM 2.0 oder Clevis/Tang (Entscheidung in E12-14). |
 
 Schachtbelegung je Server (Vorschlag, Bestätigung in E12-14):
 
 | Schacht | Mount | Verwendung |
 | --- | --- | --- |
-| BOSS (M.2, RAID 1) | `/` | Betriebssystem, k3s, etcd |
-| 0 | `/var/lib/fedifinance/disk1` | PostgreSQL (CloudNativePG) und übrige lokale PVs |
-| 1 | `/var/lib/fedifinance/disk2` | RustFS-Laufwerke **aller Mandanten** (je Mandant ein Verzeichnis/PV je Server, StorageClass `fedifinance-s3-disk2`) |
-| 2 | (frei) `disk3` | Erweiterung: in allen drei Servern gleichzeitig bestückt; neue Mandanten (StorageClass `fedifinance-s3-disk3`) oder ein zweiter Pool großer Mandanten (3 Laufwerke, erlaubt laut E23-01 Nr. 11) |
-| 3 | (frei) | Reserve (zweite PostgreSQL-Platte oder weitere S3-Platte) |
+| 0, 1 | `/` (mdadm RAID 1) | Betriebssystem, k3s, etcd (kleine SSDs genügen) |
+| 2 | `/var/lib/fedifinance/disk1` | PostgreSQL (CloudNativePG) aller Mandanten und übrige lokale PVs |
+| 3 | `/var/lib/fedifinance/disk2` | RustFS-Laufwerke **aller Mandanten** (je Mandant ein Verzeichnis/PV je Server, StorageClass `fedifinance-s3-disk2`) |
+| 4 | (frei) `disk3` | Erweiterung S3: in allen drei Servern gleichzeitig bestückt; neue Mandanten (StorageClass `fedifinance-s3-disk3`) oder ein zweiter Pool großer Mandanten (3 Laufwerke, erlaubt laut E23-01 Nr. 11) |
+| 5 | (frei) | Erweiterung PostgreSQL (zweite Platte, neue Mandanten-Datenbanken) |
+| 6, 7 | (frei) | Reserve für weitere S3-/PostgreSQL-Platten |
 
 Folgen für dieses Epic:
-- Laufwerkslayout bleibt **ein Laufwerk je Node und Mandant zum Start**; Erweiterung ohne vierten Server über Schacht 2 aller
+- Laufwerkslayout bleibt **ein Laufwerk je Node und Mandant zum Start**; Erweiterung ohne vierten Server über freie Schächte aller
   drei Server. Zu prüfen (offen): zweiter Pool eines Mandanten mit Pods auf denselben Nodes (Chart `pools.enabled`,
   Anti-Affinity je Pool), Rebalance/Decommission auf echten Platten.
 - Die offenen Punkte aus E23-01 (echtes Kubernetes mit NetworkPolicy, echte SSD-Ausfälle, Langzeitbetrieb des Scanners) laufen
-  auf k3s direkt auf den drei R640 statt in k3d.
-- Messwerte aus dem Docker-Cluster (eine geteilte Platte) werden auf den R640 wiederholt: Heal-Dauer, Durchsatz, RAM unter Last.
+  auf k3s direkt auf den drei Dell-Servern statt in k3d.
+- Messwerte aus dem Docker-Cluster (eine geteilte Platte) werden auf den Dell-Servern wiederholt: Heal-Dauer, Durchsatz, RAM
+  unter Last; daraus folgt, wie viele Mandanten je Server-RAM passen (E12-11).
 
 ## Topologie: ein RustFS-Cluster je Mandant
 Entscheidung des Maintainers (12.12.2026): Jeder Mandanten-Namespace `tenant-<id>` betreibt **seinen eigenen RustFS-Cluster**,
@@ -96,7 +99,7 @@ gelten nur für die Daten dieses Mandanten. Das ersetzt die Entscheidung „geme
 
 | Thema | Festlegung (je Mandant) |
 | --- | --- |
-| Pods und Laufwerke | StatefulSet `s3` mit **3 Repliken**, Pflicht-Anti-Affinity je Hostname (ein Pod je R640), je Pod ein PV; Erasure Coding 2+1 (66,7 % nutzbar), übersteht den Ausfall eines Nodes oder einer Platte. Kein Single-Node-RustFS (hätte keine Parität, kein Heal). |
+| Pods und Laufwerke | StatefulSet `s3` mit **3 Repliken**, Pflicht-Anti-Affinity je Hostname (ein Pod je Server), je Pod ein PV; Erasure Coding 2+1 (66,7 % nutzbar), übersteht den Ausfall eines Nodes oder einer Platte. Kein Single-Node-RustFS (hätte keine Parität, kein Heal). |
 | Platten | Alle Mandanten teilen sich die physische Platte `disk2` je Server; jeder Mandant hat darauf ein eigenes Verzeichnis (lokales PV, StorageClass `fedifinance-s3-disk2` per `local-path-provisioner`, `volumeBindingMode: WaitForFirstConsumer`, **`reclaimPolicy: Retain`**, damit das Löschen eines Namespace keine Archivdaten vernichtet). Zu prüfen: ob RustFS ein Verzeichnis auf einer geteilten Platte als Laufwerk akzeptiert (Docker-Test lief so) und wie es freien Platz meldet (alle Mandanten sehen dieselbe Platte). |
 | Kapazität/Quota | Lokale PVs setzen keine Größe durch: je Mandant Bucket-Quota in RustFS (`admin:SetBucketQuota`) plus Füllstandsalarm je Platte und je Mandant (E17-04); XFS-Projekt-Quota je PV als Option (E12-04). |
 | Installation und Version | Teil des Mandanten-Releases `deploy/helm/fedifinance` (`rustfs.enabled`, Standard `true`), Upstream-Chart als gepinnte Abhängigkeit (Fallback: eigene Templates wie Rauthy, E12-17); **Image-Tag je Mandant überschreibbar** (`rustfs.image.tag`), damit RustFS unabhängig von Backend/Frontend aktualisiert werden kann. Rolling Upgrade je Mandant wie in E23-01 Punkt 9 gemessen (Pod für Pod, auf `/health/ready` und leere `unavailableDrives` warten). Renovate hebt nur den Standard-Pin; Mandanten folgen mit ihrem nächsten `helm upgrade`. |
@@ -109,7 +112,7 @@ gelten nur für die Daten dieses Mandanten. Das ersetzt die Entscheidung „geme
 | Offboarding (S6) | Der Archiv-Bucket muss bis Fristende bestehen, der Namespace bleibt daher im **Archivmodus**: Release nur noch mit RustFS (`app.enabled=false`), kein Backend/Frontend/Rauthy; Namespace-Label `fedifinance.io/archive-hold=true`, eine `ValidatingAdmissionPolicy` verweigert das Löschen solcher Namespaces; PVs mit `Retain` als zweite Sicherung. Zugriff für Betriebsprüfungen per Export-Job des Betreibers. Alternative bei vielen archivierten Mandanten: Archiv mit gleicher Retention in einen Betreiber-Archiv-Cluster kopieren (Logik des Archiv-Replikators) und den Namespace danach löschen (Entscheidung in E12-10). |
 | Gemeinsam bleibt | k3s, Ingress, cert-manager, CloudNativePG-Operator, OTel Collector/Prometheus, Velero und das Offsite-Ziel (E13). Ein gemeinsamer RustFS-Cluster bleibt über den S3-Vertrag möglich (`rustfs.enabled=false`, `s3.endpoint` extern), ist aber nicht der Standard. |
 
-Grenzen dieser Variante (in E12-04/E12-15 auf den R640 zu messen): Scanner- und Heal-Last von N Instanzen auf derselben Platte
+Grenzen dieser Variante (in E12-04/E12-15 auf den Dell-Servern zu messen): RAM je Node (max. 64 bzw. 128 GB), Scanner- und Heal-Last von N Instanzen auf derselben Platte
 (Langzeittest mit z. B. 20–50 Mandanten), gleichzeitige Heals nach einem Plattentausch, Pod-Anzahl je Node, Kosten des
 Archivmodus über die Aufbewahrungsfrist. Eine Sicherheitsgrenze bleibt: Object Lock schützt nicht vor dem Löschen der PVs oder
 Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur das Offsite-Replikat mit Object Lock (E13-11).
@@ -133,8 +136,8 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   3-Node-RustFS-Cluster in Docker (Chart-Einstellungen nachgebildet), weil k3d-Pod-Netzwerk in der Sandbox nicht
   funktionierte. **Offen** (Issue bleibt offen): Lauf im echten k3d-Cluster inkl. NetworkPolicy, stündliche Lifecycle-Regeln
   (erst auf `main`/1.1.0, nicht in 1.0.7), 1-Tages-Lifecycle-Ablauf, Operator/COSI praktisch, Ausfalltest 2-Laufwerke-Layout.
-  Seit 11.12.2026 sollen die Hardware-Punkte (echtes Kubernetes, NetworkPolicy, SSD ziehen, zweiter Pool aus Schacht 2) auf den
-  drei R640 laufen ([Zielhardware](#zielhardware)); ein k3d-Lauf ist dann nur noch Vorprüfung.
+  Seit 11.12.2026 sollen die Hardware-Punkte (echtes Kubernetes, NetworkPolicy, SSD ziehen, zweiter Pool aus einem freien Schacht) auf den
+  drei Dell-Servern laufen ([Zielhardware](#zielhardware)); ein k3d-Lauf ist dann nur noch Vorprüfung.
 - [x] **E23-02 Entscheidung dokumentieren** (#179) – decisions.md (Tabelle, Nr. 12, Nr. 17, Änderungsprotokoll),
   architecture.md, compliance.md, market.md, docs/README.md, AGENTS.md, Hinweis in storage.md und E00-04. AK: keine
   widersprüchlichen Aussagen.
@@ -198,12 +201,12 @@ einem einzelnen Host mit einer Platte und sind nur Größenordnungen.
 ### Folgen für die Folge-Issues
 - E23-03: Policy-Vorlagen nach obigen Hinweisen (Aktionsnamen, getrennte Statements); Object-Lock-Test (Create/Delete/Shorten/Mode/Versioning) als Skript nach `deploy/rustfs/`.
 - E23-06/E12: Monitoring über OTel Collector statt Scrape; Hinweis zu `tmp/`-Aufräumen (kein stündlicher Lifecycle in 1.0.7); Pool-Erweiterung braucht ≥2 Laufwerke.
-- E12-01: Hardware-Nachweis (k3s auf den drei R640, Ausfalltest mit gezogener SSD, zweiter Pool) bleibt offen; dazu Lasttest
+- E12-01: Hardware-Nachweis (k3s auf den drei Dell-Servern, Ausfalltest mit gezogener SSD, zweiter Pool) bleibt offen; dazu Lasttest
   mit vielen Mandanten-Clustern auf derselben Platte (Scanner, parallele Heals).
 
 ## Offene Fragen
 - Installationsweg im Cluster: Upstream-Helm-Chart oder Operator (`Tenant`-CRD mit deklarativen Buckets/Benutzern)? (E23-01, **entschieden: Helm-Chart**, Operator ab Beta neu bewerten)
 - Gemeinsamer Cluster oder ein RustFS je Mandanten-Namespace? (E23-01 zunächst gemeinsam; **neu entschieden 12.12.2026: je Mandanten-Namespace**, damit Updates je Mandant möglich sind, [Topologie](#topologie-ein-rustfs-cluster-je-mandant))
 - Offboarding je Mandant: Namespace im Archivmodus bis Fristende oder Archiv in einen Betreiber-Archiv-Cluster kopieren? (E12-10; Standard: Archivmodus)
-- Laufwerkslayout: ein Laufwerk je Node (EC 2+1) oder zwei (EC 4+2)? (E23-01, E12-01; **Empfehlung: eines je Mandant**, Erweiterung über Schacht 2 der R640; Hardware-Nachweis offen)
-- Hardware-Konfiguration der R640 (Controller im HBA-Modus, BOSS-Boot, 10 GbE, SSD-Typ/-Größe, RAM): Entscheidung in E12-14 ([Zielhardware](#zielhardware)).
+- Laufwerkslayout: ein Laufwerk je Node (EC 2+1) oder zwei (EC 4+2)? (E23-01, E12-01; **Empfehlung: eines je Mandant**, Erweiterung über freie Schächte der Dell-Server; Hardware-Nachweis offen)
+- Modell (R340/R350/R360) und Konfiguration der Dell-Server (RAM, Controller im HBA-Modus, System-Spiegel, 10 GbE, SSD-Typ/-Größe): Entscheidung in E12-14 ([Zielhardware](#zielhardware)).

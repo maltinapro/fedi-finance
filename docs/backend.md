@@ -299,7 +299,7 @@ docker build -t fedifinance-api backend
 ```
 
 Die CI baut das Image und erzeugt eine SBOM (SPDX-JSON, Workflow-Artefakt `fedifinance-api.spdx.json`). Gebaut wird bisher nur für die Architektur des
-Runners (`linux/amd64`); das passt zu den geplanten Nodes (Dell PowerEdge R640, `linux/amd64`, [operations.md](operations.md#node-plattform)); Multi-Arch (arm64) ist optional (E12-16).
+Runners (`linux/amd64`); das passt zu den geplanten Nodes (Dell PowerEdge R340/R350/R360, `linux/amd64`, [operations.md](operations.md#node-plattform)); Multi-Arch (arm64) ist optional (E12-16).
 
 ## Lizenzprüfung der Abhängigkeiten
 

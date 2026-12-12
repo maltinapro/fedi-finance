@@ -125,14 +125,14 @@ Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer a
 
 Reine Infrastruktur; die Anwendung hängt nicht davon ab (siehe Abschnitt 2). Prinzip: **Kubernetes stellt nur lokale Platten bereit, die
 Dienste verteilen ihre Daten selbst.** Ein verteilter Block-Storage darunter würde doppelt replizieren (PostgreSQL × Block-Replikate)
-und Ausfälle doppelt behandeln. Geplant sind Bare-Metal-Nodes (drei Dell PowerEdge R640, Mac-mini-VMs nur Rückfall); für diese Schicht ist das egal,
+und Ausfälle doppelt behandeln. Geplant sind Bare-Metal-Nodes (drei 1-HE-Server Dell PowerEdge R340/R350/R360 (1 Sockel, 8×2,5″ SFF), Mac-mini-VMs nur Rückfall); für diese Schicht ist das egal,
 sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattform)).
 
 ### Topologie (3 Nodes)
 
 - Je Node **mindestens zwei Daten-SSDs** (extern oder intern, getrennt von der System-Platte), jede mit eigenem Dateisystem
   (ext4/xfs), mit festem Namensschema auf allen Nodes gemountet: `/var/lib/fedifinance/disk1`, `/var/lib/fedifinance/disk2`. Kein RAID und kein LVM.
-  Bei den R640: vier Hot-Swap-Schächte, System auf BOSS-M.2, Controller im HBA-Modus; Schachtbelegung in [E23](epics/E23-s3-rustfs.md#zielhardware).
+  Bei den Dell-Servern: acht Hot-Swap-Schächte 2,5″, System als mdadm-Spiegel auf zwei Schächten, Controller im HBA-Modus; Schachtbelegung in [E23](epics/E23-s3-rustfs.md#zielhardware).
 - Rollenaufteilung (Vorschlag, im Spike E12-01/E12-14 zu bestätigen): `disk1` für PostgreSQL und übrige PVCs, `disk2` für den SeaweedFS-Volume-Server.
   SeaweedFS kann mehrere Platten je Volume-Server nutzen (`-dir`); fällt eine aus, gehen nur deren Volumes verloren, und die Reparatur
   holt sie von den Replikaten.
@@ -162,7 +162,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   zwei verbleibenden Nodes passt, SeaweedFS-Platten unter etwa 45 % der Rohkapazität belegen; Alarm bei Füllstand.
 - **Plattentausch (Runbook in E12-15):** Ausfall erkennen (Alarm SMART/Füllstand/Pod-Fehler) → neue SSD einbauen, formatieren, unter demselben Pfad mounten →
   PostgreSQL-Instanz neu aufbauen lassen → SeaweedFS-Volume-Server neu starten, Reparatur (`volume.fix.replication`, per CronJob in `weed shell`) und Balancierung
-  laufen. Auf den R640 per Hot-Swap ohne Abschalten des Servers.
+  laufen. Auf den Dell-Servern per Hot-Swap ohne Abschalten des Servers.
 
 ### StorageClasses
 
@@ -176,7 +176,7 @@ sie sieht nur gemountete Dateisysteme ([operations.md](operations.md#node-plattf
   Quotas je Mandant: `ResourceQuota` für PVC-Größen (E12-05) und Füllstandsalarme; strikte Dateisystem-Quotas (z. B. XFS-Projekt-Quota über OpenEBS LocalPV Hostpath) und
   Bucket-Quotas (Größe, Objektanzahl) im SeaweedFS werden im Spike E12-04 geprüft.
 - **Alternativen, falls lokale PVs nicht genügen** (viele Nodes, bewegliche Volumes, CSI-Snapshots): **Longhorn** (Replikat-Anzahl 1 bzw. `strict-local` für Dienste, die selbst replizieren;
-  verwaltet Platten je Node und Plattentausch) oder **Rook-Ceph** (RBD + RGW, Replikation 3, erst ab drei Linux-Nodes mit Rohplatten und ca. 4 GiB RAM je OSD sinnvoll; auf den R640 vom RAM her machbar, aber deutlich mehr Betriebsaufwand). Beides ändert den S3-Vertrag nicht.
+  verwaltet Platten je Node und Plattentausch) oder **Rook-Ceph** (RBD + RGW, Replikation 3, erst ab drei Linux-Nodes mit Rohplatten und ca. 4 GiB RAM je OSD sinnvoll; auf den 1-Sockel-Servern mit max. 64–128 GB RAM und Diensten je Mandant ungeeignet). Beides ändert den S3-Vertrag nicht.
 
 ## 7. Mandanten-Offboarding und DSGVO
 
@@ -213,7 +213,7 @@ Details (Velero, Barman, Rhythmen, Aufbewahrung, RPO/RTO) stehen in [operations.
 | E11-03 | Lösch-/Sperrkonzept mit nicht umkehrbarer Retention |
 | E12-01 / E12-04 | k3s-Cluster-Basis, lokale SSDs, SeaweedFS-Cluster (Replikation, Filer-Metastore), StorageClass, Chart-Werte `s3.*`, Quotas, Verschlüsselung, Spike zu Object Lock |
 | E12-07 / E12-09 / E12-10 | Provisioning von Buckets, Benutzern und Secrets (Provisioner-Job), Rotation, Offboarding mit bestehen bleibendem Archiv-Bucket |
-| E12-14 / E12-15 | Node-Plattform (Hardware-Abnahme Dell PowerEdge R640, Mac mini nur Rückfall), Plattentausch- und Ausfalltests |
+| E12-14 / E12-15 | Node-Plattform (Hardware-Abnahme Dell PowerEdge R340/R350/R360, Mac mini nur Rückfall), Plattentausch- und Ausfalltests |
 | E13-01 / E13-02 / E13-03 | Offsite-Ziel mit Object Lock, Velero (nur Objekte), Barman |
 | E13-11 | Archiv-Replikator |
 | E17 | Monitoring und Alarme für Platten, CloudNativePG und SeaweedFS |
