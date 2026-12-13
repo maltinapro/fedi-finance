@@ -38,7 +38,7 @@ use uuid::Uuid;
 /// Renovate updates together with it (`renovate.json`: custom manager for `*_IMAGE` constants). Pinned by digest.
 const RAUTHY_IMAGE: &str = "ghcr.io/sebadob/rauthy:0.38.3@sha256:f49977b946078400e6e112cfea020d4d242b8fa6f99661dd7e9eef63cf36f69d";
 const MAILPIT_IMAGE: &str =
-    "axllent/mailpit:v1.35@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec";
+    "axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721";
 
 const AUDIENCE: &str = "fedifinance-api";
 const APP_URL: &str = "http://localhost:5173";
