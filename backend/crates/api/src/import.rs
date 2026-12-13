@@ -33,7 +33,7 @@ use crate::{
     articles::{self, ArticleData},
     auth::Authenticated,
     branding,
-    company::{self, Appearance, BankAccount, CompanyData, LegalForm},
+    company::{self, Appearance, BankAccount, CompanyData, LegalForm, TaxMode, TaxProfile},
     error::{ApiError, FieldError, Problem},
     extract::ApiJson,
     masterdata::{Address, restore},
@@ -687,6 +687,8 @@ struct BackupSettings {
     bank: BackupBank,
     logo: Option<BackupImage>,
     signature: Option<BackupImage>,
+    /// `regular` or `small-business` (§ 19 UStG); since PDFCraft 0.41.
+    vat_scheme: Option<String>,
 }
 
 /// An image embedded in the backup (PDFCraft `Logo`: base64 without a data-URL prefix).
@@ -752,6 +754,8 @@ struct BackupContact {
     vat_id: Option<String>,
     email: Option<String>,
     buyer_reference: Option<String>,
+    /// ISO 3166-1 alpha-2; missing (before PDFCraft 0.41) or empty means `DE`.
+    country: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -862,7 +866,8 @@ fn partner_from_contact(contact: &BackupContact) -> PartnerData {
             street: blank(&contact.address),
             postal_code,
             city,
-            country: "DE".to_owned(),
+            country: blank(&contact.country)
+                .map_or_else(|| "DE".to_owned(), |c| c.to_ascii_uppercase()),
         },
         email: blank(&contact.email),
         phone: None,
@@ -962,7 +967,13 @@ fn company_from_settings(settings: &BackupSettings) -> Result<CompanyData, Vec<F
         fiscal_year_start_month: 1,
         currency: "EUR".to_owned(),
         appearance,
-        tax: Default::default(),
+        tax: TaxProfile {
+            tax_mode: match settings.vat_scheme.as_deref() {
+                Some("small-business") => TaxMode::SmallBusiness,
+                _ => TaxMode::Regular,
+            },
+            ..Default::default()
+        },
         visibility: Default::default(),
     };
     company::validate(data).map_err(|error| field_errors(error, "company"))
@@ -1335,6 +1346,38 @@ mod tests {
         assert_eq!(canonical_decimal("7.50"), "7.5");
         assert_eq!(canonical_decimal("19"), "19");
         assert_eq!(canonical_decimal("100"), "100");
+    }
+
+    /// PDFCraft 0.41 added `recipient.country` to contacts and `settings.vatScheme`; older backups lack both.
+    #[test]
+    fn contact_country_and_vat_scheme_are_taken_over() {
+        let contact = |value: Value| partner_from_contact(&serde_json::from_value(value).unwrap());
+        assert_eq!(
+            contact(json!({"name": "Acme BV", "country": "nl"}))
+                .address
+                .country,
+            "NL"
+        );
+        assert_eq!(
+            contact(json!({"name": "Alt", "country": ""}))
+                .address
+                .country,
+            "DE"
+        );
+        assert_eq!(contact(json!({"name": "Alt"})).address.country, "DE");
+
+        let mode = |scheme: Value| {
+            let settings = serde_json::from_value(json!({
+                "sender": {"name": "Muster", "legalForm": "Einzelunternehmen",
+                    "address": "Hauptstr. 1", "city": "50667 Köln"},
+                "vatScheme": scheme,
+            }))
+            .unwrap();
+            company_from_settings(&settings).unwrap().tax.tax_mode
+        };
+        assert_eq!(mode(json!("small-business")), TaxMode::SmallBusiness);
+        assert_eq!(mode(json!("regular")), TaxMode::Regular);
+        assert_eq!(mode(Value::Null), TaxMode::Regular);
     }
 
     #[test]

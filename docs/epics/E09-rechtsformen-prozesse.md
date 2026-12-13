@@ -16,7 +16,7 @@ Je Rechtsform die notwendigen Prozesse abbilden (Profile/Feature-Flags), inkl. A
 - [ ] **E09-02 EÜR** – Einnahmen-/Überschussrechnung, Anlage EÜR-Daten, Zufluss-/Abflussprinzip. AK: Referenzfälle.
 - [ ] **E09-03 Bilanz & GuV** – Eröffnungs-/Schlussbilanz, Abgrenzungen (RAP), Rückstellungen. AK: Referenzfälle.
 - [ ] **E09-04 Anlagenbuchhaltung** – Anlagegüter, AfA (linear/degressiv/GWG/Sammelposten). AK: AfA-Tests.
-- [ ] **E09-05 Umsatzsteuer-Voranmeldung** – Kennzahlen berechnen, XML-Export; Übermittlung per ELSTER in [E21](E21-elster-anbindung.md). AK: Abgleich mit Testdaten.
+- [ ] **E09-05 Umsatzsteuer-Voranmeldung** – Kennzahlen berechnen (aus den Steuerfällen der Positionen, E06-05: u. a. steuerfreie Umsätze, innergemeinschaftliche Lieferungen, Ausfuhren, § 13b), XML-Export; Übermittlung per ELSTER in [E21](E21-elster-anbindung.md). AK: Abgleich mit Testdaten.
 - [ ] **E09-06 Jahresabschluss-Workflow** – Checkliste, Periodenabschluss, Eröffnungsvorträge, Sperre. AK: Workflow im UI.
 - [ ] **E09-07 Kapitalgesellschaft** – Gesellschafterkonten, Gewinnverwendung, E-Bilanz-Export (Taxonomie; Übermittlung E21-09), Offenlegungs-Hinweise. AK: Beispiel-Export.
 - [ ] **E09-08 Mahnwesen** – Mahnstufen, Verzugszinsen, Mahngebühren, Mahnlauf. AK: Mahnungs-PDF (E07-09, PDFCraft-Anforderung R5).
