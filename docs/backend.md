@@ -306,6 +306,8 @@ Runners (`linux/amd64`); das passt zu den geplanten Nodes (Dell PowerEdge R340/R
 `cargo deny check` (siehe `backend/deny.toml`) muss grün sein. SQLx nutzt `tls-rustls-ring-native-roots` statt der
 Webpki-Root-Daten (Lizenz CDLA-Permissive-2.0, nicht in der Allowlist), und Zeiten laufen über `time` statt `chrono`
 (RUSTSEC-2026-0543: nicht mehr gepflegt).
+Einzige Ausnahme in `deny.toml`: `webpki-root-certs` (CDLA-Permissive-2.0) kommt nur testseitig über `testcontainers` → `bollard` →
+`rustls-platform-verifier` in den Baum (Feature `test-support`, nicht im Produktions-Image) und ist deshalb crate-genau erlaubt.
 
 Für die Token-Prüfung gilt dasselbe: Signaturen prüft `ring` (ohnehin über rustls im Abhängigkeitsbaum), kein
 `jsonwebtoken` (zöge `rsa`, RUSTSEC-2023-0071, bzw. aws-lc mit nicht erlaubter OpenSSL-Lizenz). Der JWKS-Abruf nutzt
