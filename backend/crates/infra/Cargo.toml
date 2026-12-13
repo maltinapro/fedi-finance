@@ -11,7 +11,7 @@ fedifinance-domain = { version = "0.1.0", path = "../domain" }
 serde = "1.0.229"
 serde_json = "1.0.154"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "migrate", "macros", "time", "uuid", "json"] }
-testcontainers-modules = { version = "0.15.0", features = ["postgres"], optional = true }
+testcontainers-modules = { version = "0.16.0", features = ["postgres"], optional = true }
 thiserror = "2.0.21"
 time = { version = "0.3.47", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", features = ["rt", "macros", "time", "sync"] }
