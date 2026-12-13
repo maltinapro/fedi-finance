@@ -74,6 +74,8 @@ Periodenabschluss, Jahresabschluss, Anlagenbuchhaltung. Der Funktionsumfang wird
   getrennt mit Hash ab. Ein festgeschriebener Beleg wird nie neu gerendert – Designänderungen betreffen nur neue Belege.
 - Pflichtangaben auf Rechnungen (§ 14 UStG) und Geschäftsbriefen (§ 37a HGB, § 35a GmbHG) kommen aus den Stammdaten
   (E04-01) – von der Steuerberatung prüfen lassen ([#45](https://github.com/maltinapro/fedi-finance/issues/45)).
+  Ebenso die Steuerfall-Hinweise und VATEX-Codes aus PDFCraft `v0.41.0` (§§ 4, 6, 6a, 13b, 19 UStG; E06-05,
+  [pdfcraft.md](pdfcraft.md#1a-neu-seit-v0340)).
 - Der Transport über ActivityPub ist ein zusätzlicher Übertragungsweg; Fremdsysteme werden über **Peppol** (optional, UBL nach
   Peppol BIS Billing 3.0, CII nur falls vom Empfänger unterstützt, siehe [peppol.md](peppol.md)) oder per E-Mail/Download bedient. Das archivierte XML ist unabhängig
   vom Kanal das maßgebliche Dokument; Transportnachweise (Zustellstatus, Peppol-Nachrichten-IDs) werden mit archiviert.

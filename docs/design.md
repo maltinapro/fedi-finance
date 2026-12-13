@@ -86,8 +86,9 @@ Belegarten übernommen. Ergänzungen:
   Unternehmen es erlaubt.
 - **Zone 2 *Empfänger*** wählt einen Partner (Suche über Stammdaten und föderierte Partner); freie Eingabe legt auf
   Wunsch einen Partner an.
-- **Zone 4 *Positionen*** nutzt den Artikelstamm; Steuerfälle (Reverse Charge, Kleinunternehmer, steuerfrei) erzeugen
-  die Pflichthinweise automatisch.
+- **Zone 4 *Positionen*** nutzt den Artikelstamm; Steuerfälle je Position (Regelsteuer, steuerfrei § 4, Reverse Charge,
+  innergemeinschaftliche Lieferung, Ausfuhr) und Kleinunternehmer je Beleg erzeugen die Pflichthinweise automatisch
+  (wie im PDFCraft-Editor ab `v0.41.0`: eine Auswahl je Position, Abschnitt „Umsatzsteuer" mit den Hinweistexten).
 - **Primäraktion** am Ende ist *Freigeben* (statt „PDF erstellen"); vorher ein Bestätigungsdialog mit Belegnummer,
   Empfänger, Betrag, Versandweg. Nach der Freigabe zeigt die Seite das **archivierte PDF** (nicht neu gerendert)
   mit Unveränderlichkeits-Hinweis.
