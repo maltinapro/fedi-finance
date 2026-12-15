@@ -1,5 +1,5 @@
 //! Logo and signature image of the company (E04-01, E04-13) and the images of a PDFCraft backup (E04-11) against a
-//! real PostgreSQL and a real S3 service (SeaweedFS, as in the dev stack), both started with Testcontainers (Docker
+//! real PostgreSQL and a real S3 service (RustFS, as in the dev stack and the cluster), both started with Testcontainers (Docker
 //! must be running).
 
 use std::{sync::Arc, time::Duration};
@@ -20,16 +20,13 @@ use fedifinance_api::{
     storage::DataStore,
 };
 use fedifinance_common::config::{AuthConfig, HttpConfig, Secret, StorageConfig};
-use fedifinance_infra::testing::TestDb;
+use fedifinance_infra::testing::{TestDb, TestS3};
 use http_body_util::BodyExt;
 use ring::{
     rand::SystemRandom,
     signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair},
 };
 use serde_json::{Value, json};
-use testcontainers_modules::testcontainers::{
-    ContainerAsync, GenericImage, ImageExt, core::IntoContainerPort, runners::AsyncRunner,
-};
 use tower::ServiceExt;
 
 const ISSUER: &str = "https://id.example.com/auth/v1";
@@ -175,47 +172,24 @@ impl Harness {
     }
 }
 
-/// SeaweedFS in its all-in-one mode with the bucket and key of the dev stack.
+/// RustFS with the bucket `fedifinance` and the root key of the test instance.
 struct S3 {
     config: StorageConfig,
-    _container: ContainerAsync<GenericImage>,
+    _s3: TestS3,
 }
 
 async fn s3() -> S3 {
-    let container = GenericImage::new("chrislusf/seaweedfs", "4.57")
-        .with_exposed_port(8333.tcp())
-        .with_env_var("AWS_ACCESS_KEY_ID", "fedifinance")
-        .with_env_var("AWS_SECRET_ACCESS_KEY", "test-secret")
-        .with_env_var("S3_BUCKET", "fedifinance")
-        .with_cmd(["mini", "-dir=/data", "-ip.bind=0.0.0.0"])
-        .start()
-        .await
-        .expect("SeaweedFS starts (is Docker running?)");
-    let port = container.get_host_port_ipv4(8333).await.unwrap();
+    let s3 = TestS3::start().await;
+    s3.create_bucket("fedifinance").await;
     let config = StorageConfig {
-        endpoint: format!("http://127.0.0.1:{port}"),
+        endpoint: s3.endpoint(),
         region: "us-east-1".to_owned(),
         force_path_style: true,
         data_bucket: "fedifinance".to_owned(),
-        data_access_key_id: "fedifinance".to_owned(),
-        data_secret_access_key: Secret::new("test-secret"),
+        data_access_key_id: s3.access_key().to_owned(),
+        data_secret_access_key: Secret::new(s3.secret_key()),
     };
-    // The S3 gateway and the bucket come up a few seconds after the container.
-    let store = DataStore::new(HttpClient::new(), &config);
-    for attempt in 0.. {
-        match store.put("probe", "text/plain", b"ok".to_vec()).await {
-            Ok(()) => break,
-            Err(error) if attempt < 60 => {
-                let _ = error;
-                tokio::time::sleep(Duration::from_millis(500)).await;
-            }
-            Err(error) => panic!("SeaweedFS is not ready: {error}"),
-        }
-    }
-    S3 {
-        config,
-        _container: container,
-    }
+    S3 { config, _s3: s3 }
 }
 
 fn png(marker: u8) -> Vec<u8> {

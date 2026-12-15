@@ -165,10 +165,12 @@ pub struct PdfCraftConfig {
 /// S3 bucket `data` for current, replaceable files such as the company logo (docs/storage.md, section 2).
 #[derive(Debug, Clone)]
 pub struct StorageConfig {
-    /// Endpoint of the S3 service, e.g. `http://seaweedfs-s3.storage:8333`.
+    /// Endpoint of the S3 service, e.g. `http://s3.tenant-<id>.svc:9000` (service `s3` of the RustFS cluster in the
+    /// tenant namespace, docs/epics/E23-s3-rustfs.md, topology).
     pub endpoint: String,
     pub region: String,
-    /// Address buckets as `<endpoint>/<bucket>` instead of `<bucket>.<host>` (SeaweedFS: `true`).
+    /// Address buckets as `<endpoint>/<bucket>` instead of `<bucket>.<host>` (RustFS and most self-hosted S3 services:
+    /// `true`).
     pub force_path_style: bool,
     pub data_bucket: String,
     pub data_access_key_id: String,
@@ -701,21 +703,21 @@ mod tests {
 
         let config = Config::load(
             &base()
-                .with("S3_ENDPOINT", "http://seaweedfs:8333/")
+                .with("S3_ENDPOINT", "http://rustfs:9000/")
                 .with("S3_DATA_BUCKET", "acme-data")
                 .with("S3_DATA_ACCESS_KEY_ID", "key")
                 .with("S3_DATA_SECRET_ACCESS_KEY", "secret"),
         )
         .unwrap();
         let storage = config.storage.unwrap();
-        assert_eq!(storage.endpoint, "http://seaweedfs:8333");
+        assert_eq!(storage.endpoint, "http://rustfs:9000");
         assert_eq!(storage.region, "us-east-1");
         assert!(storage.force_path_style);
         assert_eq!(storage.data_secret_access_key.expose(), "secret");
 
         let err = Config::load(
             &base()
-                .with("S3_ENDPOINT", "seaweedfs")
+                .with("S3_ENDPOINT", "rustfs")
                 .with("S3_DATA_BUCKET", "Bad_Bucket"),
         )
         .unwrap_err()
