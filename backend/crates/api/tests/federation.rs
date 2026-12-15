@@ -21,7 +21,7 @@ use fedifinance_api::{
     auth::http::HttpClient,
     federation::{DiscoveryError, Federation},
 };
-use fedifinance_common::config::{FederationConfig, HttpConfig};
+use fedifinance_common::config::{FederationConfig, HttpConfig, Secret};
 use fedifinance_federation::Domain;
 use fedifinance_infra::{
     masterdata::{COMPANY_ID, EntityType, MasterData, Snapshot},
@@ -32,6 +32,8 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tower::{ServiceExt, util::MapRequestLayer};
 
+/// A test value for the key that encrypts the private signing keys (not a secret).
+const KEK: &str = "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0";
 const HOUR: Duration = Duration::from_secs(3600);
 /// Requests that finding an instance takes: NodeInfo links, NodeInfo, WebFinger, actor.
 const DISCOVERY_REQUESTS: usize = 4;
@@ -50,6 +52,7 @@ fn config(domain: &str, insecure: bool, cache: Duration) -> FederationConfig {
         domain: Domain::parse(domain).unwrap(),
         allow_insecure_http: insecure,
         cache,
+        key_encryption_key: Secret::new(KEK),
     }
 }
 
@@ -95,7 +98,9 @@ async fn local(federation: Option<FederationConfig>) -> Local {
     let db = TestDb::start().await;
     let mut state = AppState::new(db.pool.clone());
     if let Some(federation) = federation {
-        state = state.with_federation(Arc::new(Federation::new(&federation, HttpClient::new())));
+        state = state.with_federation(Arc::new(
+            Federation::new(&federation, HttpClient::new(), db.pool.clone()).unwrap(),
+        ));
     }
     Local {
         app: app(state, &http_config()),
@@ -253,9 +258,13 @@ async fn the_actor_publishes_only_what_the_company_released_to_everybody() {
     for secret in ["+49 89 1", "DE123456789", "143/123", "DE8937", "taxNumber"] {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
     }
-    for field in ["phone", "vatId", "taxNumber", "bankAccounts", "publicKey"] {
+    for field in ["phone", "vatId", "taxNumber", "bankAccounts"] {
         assert!(actor.get(field).is_none(), "{field}");
     }
+    // The instance key is public data (E05-04), but never any private part.
+    assert_eq!(actor["publicKey"]["id"], "https://f1.com/actor#key-1");
+    assert_eq!(actor["publicKey"]["type"], "Multikey");
+    assert!(!text.contains("private"), "{text}");
 }
 
 #[tokio::test]
@@ -295,10 +304,14 @@ async fn instance(name: &str, cache: Duration) -> Instance {
     save_company(&db, company(name)).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let domain = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
-    let federation = Arc::new(Federation::new(
-        &config(&domain, true, cache),
-        HttpClient::new(),
-    ));
+    let federation = Arc::new(
+        Federation::new(
+            &config(&domain, true, cache),
+            HttpClient::new(),
+            db.pool.clone(),
+        )
+        .unwrap(),
+    );
     let hits = Arc::new(AtomicUsize::new(0));
     let counter = hits.clone();
     let router = app(
@@ -535,8 +548,13 @@ async fn instances_that_break_the_rules_are_rejected() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn without_insecure_mode_ip_addresses_are_not_looked_up() {
-    let production = Federation::new(&config("f1.com", false, HOUR), HttpClient::new());
     let target = instance("Beta AG", HOUR).await;
+    let production = Federation::new(
+        &config("f1.com", false, HOUR),
+        HttpClient::new(),
+        target._db.pool.clone(),
+    )
+    .unwrap();
     let error = production
         .discovery
         .resolve(&target.domain)

@@ -76,7 +76,9 @@ Unternehmensdaten. Schema: [`company.schema.json`](ns/v1/schema/company.schema.j
 | `registerCourt`, `registerNumber` | Text | | Handelsregister |
 | `managingDirectors` | Text[] | | Geschäftsführer/Vorstand/haftende Gesellschafter |
 | `bankAccounts` | `BankAccount`[] | | `accountHolder`, `bankName`, `iban`, `bic` |
-| `preferredUsername`, `inbox`, `outbox`, `publicKey` | | | Actor-Teil (ActivityPub). Schlüssel als `Multikey` (Ed25519, RFC 9421); die genaue Form legt E05-04 fest; die Actor-URL liefert Discovery (E05-03, [federation.md](federation.md#discovery-e05-03)) |
+| `preferredUsername`, `inbox`, `outbox` | | | Actor-Teil (ActivityPub); die Actor-URL liefert Discovery (E05-03, [federation.md](federation.md#discovery-e05-03)) |
+| `publicKey` | `Multikey` | | Schlüssel, mit dem die Instanz signiert (Ed25519, RFC 9421): `id` (Actor-URL mit `#key-<n>`), `type` = `Multikey`, `controller`, `publicKeyMultibase`. Verwaltung: [federation.md](federation.md#schlüsselverwaltung-e05-04) |
+| `retiredKeys` | `Multikey`[] | | Rotierte Schlüssel, die noch für eine Übergangsfrist veröffentlicht werden; jeder trägt `revoked` (Zeitpunkt der Ablösung). Signaturen davor bleiben gültig |
 
 Nie Teil des Vokabulars: Steuerprofil, Erscheinungsbild, Geschäftsjahr, Währung, interne Einstellungen. Nicht
 freigegebene Felder werden nicht gesendet.
@@ -213,4 +215,5 @@ Schemas: Draft 2020-12, `format` (`uri`, `date`, `date-time`) wird geprüft.
 
 ## Änderungsprotokoll
 
+- **1.0.0 (15.12.2026, E05-04):** Schlüsselform festgelegt: `publicKey` als `Multikey`, neu `retiredKeys` und `revoked` (noch Entwurf, daher keine neue Version).
 - **1.0.0 (15.12.2026, E05-02):** Erstfassung: Context, `Company`, `Invoice`, `InvoiceStatus`, Activity-Umschlag, Schemas, Beispiele.

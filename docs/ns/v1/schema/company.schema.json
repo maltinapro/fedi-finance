@@ -17,17 +17,26 @@
     "preferredUsername": { "type": "string", "minLength": 1, "maxLength": 100 },
     "inbox": { "$ref": "common.schema.json#/$defs/Iri" },
     "outbox": { "$ref": "common.schema.json#/$defs/Iri" },
-    "publicKey": {
-      "description": "Signing key (RFC 9421, Ed25519); the exact shape is fixed in E05-04.",
+    "publicKey": { "description": "The key the instance signs with (RFC 9421, Ed25519).", "$ref": "#/$defs/Multikey" },
+    "retiredKeys": {
+      "description": "Keys that were rotated out but are still published for a grace period, so that signatures made before the rotation stay verifiable. Absent if there are none.",
+      "type": "array",
+      "items": { "allOf": [{ "$ref": "#/$defs/Multikey" }, { "type": "object", "required": ["revoked"] }] },
+      "minItems": 1
+    }
+  },
+  "required": ["id", "type", "name", "legalForm", "version"],
+  "$defs": {
+    "Multikey": {
       "type": "object",
       "properties": {
-        "id": { "$ref": "common.schema.json#/$defs/Iri" },
+        "id": { "description": "The actor URL with a fragment, `#key-<n>`.", "$ref": "common.schema.json#/$defs/Iri" },
         "type": { "const": "Multikey" },
         "controller": { "$ref": "common.schema.json#/$defs/Iri" },
-        "publicKeyMultibase": { "type": "string", "pattern": "^z[1-9A-HJ-NP-Za-km-z]+$" }
+        "publicKeyMultibase": { "type": "string", "pattern": "^z[1-9A-HJ-NP-Za-km-z]+$" },
+        "revoked": { "description": "Only on keys in `retiredKeys`: from this time on the key no longer signs. Signatures made before are valid.", "$ref": "common.schema.json#/$defs/DateTime" }
       },
       "required": ["id", "type", "controller", "publicKeyMultibase"]
     }
-  },
-  "required": ["id", "type", "name", "legalForm", "version"]
+  }
 }

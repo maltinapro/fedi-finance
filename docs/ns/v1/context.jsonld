@@ -42,6 +42,8 @@
     "publicKey": { "@id": "sec:publicKey", "@type": "@id" },
     "controller": { "@id": "sec:controller", "@type": "@id" },
     "publicKeyMultibase": "sec:publicKeyMultibase",
+    "retiredKeys": { "@id": "ff:retiredKeys", "@container": "@set", "@type": "@id" },
+    "revoked": { "@id": "sec:revoked", "@type": "xsd:dateTime" },
 
     "seller": "ff:seller",
     "buyer": "ff:buyer",
