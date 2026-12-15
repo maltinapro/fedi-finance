@@ -12,7 +12,7 @@ Bankverbindung, Rechnungsadresse) werden abgerufen → A kann Rechnungen an F1 s
 
 - **Discovery**: WebFinger (`/.well-known/webfinger`) und NodeInfo (`/.well-known/nodeinfo`) auf der Domain; Actor-Typ `Organization`.
 - **Actor** je Unternehmen mit `inbox`, `outbox`, Public Key.
-- **Authentifizierung**: HTTP Signatures (Draft-cavage bzw. RFC 9421), Schlüsselrotation, Domain-Validierung.
+- **Authentifizierung**: HTTP Message Signatures nach RFC 9421 mit Ed25519, Schlüsselrotation, Domain-Validierung ([Entscheidung](#bibliothek-und-signaturstandard-adr-e05-01)).
 - **Zustellung**: Inbox/Outbox mit Queue, Retry/Backoff, Idempotenz (Activity-IDs), Dead-Letter.
 - **Freigabe**: Verknüpfung als Beziehung mit Handshake (`Follow`/`Accept` oder eigener Partner-Request); erst nach Annahme
   werden nicht-öffentliche Stammdaten geteilt.
@@ -29,6 +29,74 @@ Eigener Context, z. B. `https://fedifinance.org/ns/v1`:
 | `ff:CreditNote`, `ff:Reminder`, `ff:Quote`, `ff:Order` | weitere Belegtypen (später) |
 
 Das Vokabular wird versioniert und dokumentiert, damit auch Dritte kompatibel implementieren können.
+
+## Bibliothek und Signaturstandard (ADR, E05-01)
+
+**Status:** entschieden am 15.12.2026 (Spike E05-01). **Entscheidung: Eigenbau auf dem vorhandenen Backend-Stack, HTTP Message Signatures nach RFC 9421 mit Ed25519; die Bibliothek `activitypub_federation` wird nicht verwendet.**
+
+### Kontext
+
+FediFinance-Instanzen tauschen Stammdaten und Belege nur untereinander aus (Organisationen, kein soziales Netzwerk). Gebraucht werden
+WebFinger, NodeInfo, Actor-Dokument, Inbox/Outbox, signierte Zustellung und ein eigenes Vokabular (`ff:*`); Zustellung, Retry und
+Dead-Letter laufen über die Postgres-Job-Queue (E01, E05-09), nicht über eine Bibliothek. Die Wahl bindet über Lizenz, Abhängigkeitsbaum und
+Signaturformat alle Folgetickets E05-03 bis E05-10.
+
+### Optionen und Spike-Ergebnis
+
+Geprüft am 15.12.2026 mit einem Wegwerf-Crate, das nur die Bibliothek einbindet, und `cargo deny check` mit der `backend/deny.toml` des Repositorys
+(Reproduktion unten).
+
+| Option | Ergebnis |
+| --- | --- |
+| **A. `activitypub_federation`** 0.6.6 (Lemmy; 0.7.0-beta.14 mit den gleichen Punkten laut Abhängigkeitsliste) | **verworfen**, siehe unten |
+| **B. Eigenbau** auf `axum`, `ring`, `ureq`, `serde_json`, Postgres-Job-Queue | **gewählt** |
+| **C. Eigenbau + `httpsig-hyper`** 0.0.27 (MIT, RFC 9421) als Laufzeitabhängigkeit | verworfen als Laufzeitabhängigkeit: Version 0.0.x, bringt eine zweite Krypto-Familie (RustCrypto `p256`, `ed25519-compact`, `sha2` 0.11) neben `ring`. `cargo deny` ist grün; deshalb als **Dev-Abhängigkeit** für Interop-Tests brauchbar (unabhängige Referenzimplementierung, E05-05) |
+
+Gründe gegen A (alle durch `cargo deny` bzw. die Abhängigkeitsliste belegt):
+
+- **Lizenz:** `activitypub_federation` ist AGPL-3.0, ebenso `http-signature-normalization` und `http-signature-normalization-reqwest`; `activitystreams-kinds` ist GPL-3.0.
+  `cargo deny check licenses` lehnt alle vier ab (Allowlist: nur permissive Lizenzen und MPL-2.0). Die vorläufige Projektlizenz ist MIT ([decisions.md](decisions.md) Nr. 8);
+  die Bibliothek würde diese Entscheidung vorwegnehmen und die Einbindung in Fremdsysteme (E05-02) erschweren.
+- **Sicherheit:** die Bibliothek verlangt `rsa` `^0.9`; `cargo deny check advisories` meldet RUSTSEC-2023-0071 (Marvin Attack, Timing-Seitenkanal bei RSA-Schlüsseln).
+  Der Fix liegt in `rsa` 0.10, das die Bibliothek nicht zulässt. Aus demselben Grund verwendet das Backend kein `jsonwebtoken` ([backend.md](backend.md#lizenzprüfung-der-abhängigkeiten)).
+- **Signaturstandard:** nur Draft-cavage mit RSA-SHA256 (über `http-signature-normalization`), kein RFC 9421.
+- **Abhängigkeitsbaum:** zieht `chrono` (das Backend nutzt `time`, [backend.md](backend.md#lizenzprüfung-der-abhängigkeiten)), `reqwest` mit den Webpki-Root-Daten (`webpki-roots`, Lizenz nicht erlaubt;
+  das Backend nutzt die Systemzertifikate) und in 0.6.6 `axum` 0.7 neben dem eigenen `axum` 0.8.
+- **Passung:** die Bibliothek modelliert soziale Objekte (Lemmy: `Object`/`Actor`-Traits, Kollektionen, Follower). Wir brauchen Organisationen mit Sichtbarkeitsfilter
+  (`CompanyData::shared_with`), Belege hinter `DocumentTransport` und eine eigene Queue; der Nutzen gegenüber dem Eigenbau ist klein.
+
+### Entscheidung im Einzelnen
+
+1. **Eigenbau** in einer neuen Crate `fedifinance-federation` (Protokollbausteine ohne Axum: Signatur, WebFinger-/NodeInfo-/Actor-Dokumente, Vokabular-Typen); die HTTP-Routen
+   liegen in `fedifinance-api`. Der Zuschnitt im Einzelnen wird in E05-03 festgelegt.
+2. **Signaturstandard: RFC 9421** (HTTP Message Signatures) mit **Ed25519** (`alg="ed25519"`), implementiert mit `ring` (wie die JWT-Prüfung, `ring` ist über rustls ohnehin im Baum).
+   Festes Profil: abgedeckt werden `@method`, `@target-uri` und bei Anfragen mit Body `content-digest` (RFC 9530, SHA-256); Parameter `keyid`, `created`, `expires`, `nonce`, `tag`.
+   Prüfung: Frist aus `created`/`expires`, Nonce-Ablage gegen Replay und Digest-Vergleich (E05-05). Ein Schlüsselpaar je Instanz, `keyid` = Actor-URL mit Fragment `#main-key`;
+   der öffentliche Schlüssel steht im Actor-Dokument (E05-03, E05-04).
+3. **Kein Draft-cavage:** Gegenstellen sind FediFinance-Instanzen; Mastodon-Kompatibilität ist kein Ziel (Partner ohne FediFinance: E-Mail/Download E05-11, Peppol E18).
+   Mastodon prüft RFC 9421 seit 4.4 (anfangs hinter einem Feature-Flag; Quelle: [docs.joinmastodon.org/spec/security](https://docs.joinmastodon.org/spec/security/)).
+   Falls später Draft-cavage nötig wird, lässt es sich hinter derselben Signatur-Schnittstelle nachrüsten: `ring` kann RSA-PKCS#1 signieren und prüfen, ohne das Crate `rsa`.
+4. **Kein JSON-LD-Prozessor:** Dokumente sind JSON mit festem, versioniertem Context (E05-02), geprüft über typisierte `serde`-Strukturen bzw. JSON-Schema; fremde Contexts werden abgelehnt
+   und nie nachgeladen (kein Remote-Context-Abruf = kein SSRF-Pfad, kleine Angriffsfläche).
+5. **Abruf fremder Server:** der vorhandene `ureq`-Client mit rustls/ring und Systemzertifikaten (Timeouts, Größenlimit, keine Redirects, `backend/crates/api/src/auth/http.rs`).
+   SSRF-Schutz (Adressprüfung beim Auflösen) und Rate-Limits kommen in E05-10.
+6. **Neue Abhängigkeiten:** möglichst keine. Für die Structured Fields (RFC 8941) der festen Signature-Teilmenge ist `sfv` (MIT OR Apache-2.0) möglich; jede neue Abhängigkeit muss `cargo deny check` bestehen.
+
+### Folgen und Risiken
+
+- Mehr eigener Code in einem sicherheitskritischen Bereich: E05-05 verlangt Negativtests (falsche Signatur, fehlender/falscher Digest, abgelaufen, Replay, fremder `keyid`);
+  `httpsig-hyper` dient als unabhängige Gegenprobe in den Tests (Dev-Abhängigkeit, `cargo deny` bleibt grün).
+- Der Eigenbau ist klein und stabil begrenzt (WebFinger, NodeInfo, Actor, eine Signaturart); die Bibliothek hätte dagegen Lizenz, `rsa` und Draft-cavage mitgebracht.
+- Überprüfen, wenn sich die Grundlagen ändern: permissive Lizenz **und** RFC 9421 **und** kein `rsa`/`chrono` in `activitypub_federation`, oder Wunsch nach Mastodon-Interop.
+
+### Reproduktion des Spikes
+
+```
+cargo init --name spike --vcs none /tmp/spike && cd /tmp/spike
+cargo add activitypub_federation@0.6.6 --no-default-features --features axum
+cp <repo>/backend/deny.toml . && cargo deny check        # licenses und advisories schlagen fehl
+cargo tree -e normal --prefix none | sort -u              # chrono, rsa, webpki-roots, axum 0.7
+```
 
 ## Sicherheit & Datenschutz
 
@@ -47,4 +115,4 @@ werden auf `ff:InvoiceStatus` abgebildet.
 
 ## Offene Punkte
 
-Siehe [decisions.md](decisions.md): Rust-ActivityPub-Bibliothek vs. Eigenbau, Signaturstandard, Domain des Vokabulars.
+Siehe [decisions.md](decisions.md): Domain des Vokabulars (Nr. 9). Bibliothek und Signaturstandard sind entschieden (siehe oben).
