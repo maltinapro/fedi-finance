@@ -10,7 +10,7 @@ use ring::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::Error;
+use crate::{Domain, Error, Scheme};
 
 /// `type` of the key objects in the actor document.
 pub const MULTIKEY: &str = "Multikey";
@@ -72,6 +72,28 @@ pub fn verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> Result<(),
 /// accepted.
 pub fn key_id(actor_url: &str, serial: i64) -> String {
     format!("{actor_url}#key-{serial}")
+}
+
+/// The instance a key id (`keyid` of a signature) claims to belong to: its domain and the URL of its actor. Only
+/// the exact form produced by [`key_id`] for an actor at `{origin}/actor` is accepted, so a key id cannot point
+/// anywhere but to the actor of the domain it names.
+pub fn owner_of(key_id: &str, scheme: Scheme) -> Result<(Domain, String), Error> {
+    let invalid = || Error::InvalidKey(format!("`{key_id}` is not the id of an instance key"));
+    let rest = key_id
+        .strip_prefix(scheme.as_str())
+        .and_then(|rest| rest.strip_prefix("://"))
+        .ok_or_else(invalid)?;
+    let (host, serial) = rest.split_once("/actor#key-").ok_or_else(invalid)?;
+    if serial.is_empty() || !serial.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(invalid());
+    }
+    let domain = Domain::parse(host)?;
+    let actor_url = format!("{}/actor", domain.origin(scheme));
+    // `Domain::parse` normalises (case, whitespace); the key id has to be the canonical form.
+    if !key_id.starts_with(&actor_url) {
+        return Err(invalid());
+    }
+    Ok((domain, actor_url))
 }
 
 /// A public key as published in the actor document (`publicKey` and `retiredKeys`).
@@ -205,6 +227,37 @@ fn base58_decode(input: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_owner_of_a_key_id_is_found_in_its_canonical_form_only() {
+        let (domain, actor) = owner_of("https://f1.com/actor#key-12", Scheme::Https).unwrap();
+        assert_eq!(
+            (domain.as_str(), actor.as_str()),
+            ("f1.com", "https://f1.com/actor")
+        );
+        let (domain, actor) =
+            owner_of(&key_id("http://localhost:8080/actor", 3), Scheme::Http).unwrap();
+        assert_eq!(
+            (domain.as_str(), actor.as_str()),
+            ("localhost:8080", "http://localhost:8080/actor")
+        );
+        for bad in [
+            "http://f1.com/actor#key-1",
+            "https://F1.com/actor#key-1",
+            "https://f1.com/actor#key-",
+            "https://f1.com/actor#key-1a",
+            "https://f1.com/actor#key-1#x",
+            "https://f1.com/other#key-1",
+            "https://f1.com/actor",
+            "https://f1.com@evil.example/actor#key-1",
+            "https://f1.com/x/../actor#key-1",
+            "https:///actor#key-1",
+            "f1.com/actor#key-1",
+            "",
+        ] {
+            assert!(owner_of(bad, Scheme::Https).is_err(), "{bad}");
+        }
+    }
 
     const ACTOR: &str = "https://acme.example/actor";
     /// The Ed25519 example key of the did:key specification.

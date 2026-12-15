@@ -6,6 +6,7 @@ pub mod actor;
 pub mod domain;
 pub mod keys;
 pub mod nodeinfo;
+pub mod signature;
 pub mod webfinger;
 
 pub use actor::Actor;
