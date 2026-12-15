@@ -84,11 +84,11 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
   kann nur verlängert, nie verkürzt werden (z. B. bei Fristverlängerung); für Prüfungen/Streitfälle ist ein **Legal Hold** möglich.
 - **Modus:** Compliance (Produktion): auch Admins können vor Ablauf nicht löschen oder ändern. Governance (Dev/Test): nur mit
   besonderem Recht umgehbar, damit Testdaten wieder entfernt werden können. Helm-Wert `s3.archive.objectLockMode`.
-- **Berechtigungen:** Die Archiv-Credentials erlauben nur `GetObject`, `PutObject`, `PutObjectRetention`, `GetObjectRetention`,
-  `ListBucket` auf diesem Bucket: kein `DeleteObjectVersion`, kein `BypassGovernanceRetention`, keine Änderung der
-  Bucket-/Object-Lock-Konfiguration (per Bucket-Policy bzw. Nutzerrechte des Providers). Ob die IAM-Rechte von SeaweedFS
-  so fein einstellbar sind, ist im Spike E12-04 zu prüfen; sonst gilt als Mindestschutz der Compliance-Modus (auch mit
-  Bypass nicht löschbar).
+- **Berechtigungen:** Die Archiv-Credentials erlauben `ListBucket`, `ListBucketVersions`, `GetBucketVersioning` und
+  `GetBucketObjectLockConfiguration` (die letzten beiden für die Startup-Prüfung E08-01) sowie `GetObject`,
+  `GetObjectVersion`, `PutObject`, `PutObjectRetention`, `GetObjectRetention`, `PutObjectLegalHold` und
+  `GetObjectLegalHold`. Sie erlauben weder `DeleteObject*` noch `BypassGovernanceRetention` oder Änderungen an der
+  Bucket-/Object-Lock-Konfiguration. Die RustFS-Policies liegen als Vorlage in `deploy/rustfs/policies/`.
 - **Sicherheitsgrenze:** Object Lock ist in SeaweedFS eine Funktion der S3-Schicht (Retention in den Filer-Metadaten). Wer Zugriff auf
   Filer-, Master- oder Volume-Ports bzw. `weed shell` hat, umgeht sie. Diese Ports sind nur im Namespace `storage` erreichbar
   (NetworkPolicy, kein Ingress), Admin-Zugang haben nur Provisioner und Betreiber; zusätzlich schützt das Offsite-Replikat mit
@@ -111,10 +111,10 @@ Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer a
 
 | Schritt | Werkzeug | Ergebnis im Namespace `tenant-<id>` |
 | --- | --- | --- |
-| `data`-Bucket | **Provisioner-Job** des Mandanten-Provisionings (E12-07): legt mit SeaweedFS-Admin-Zugang den Bucket (ohne Versioning/Object Lock, Lifecycle-Regeln) und einen Benutzer mit Rechten nur auf diesen Bucket an, schreibt das Secret | Secret `fedifinance-s3-data` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), ConfigMap mit Bucketname und Endpoint |
+| `data`-Bucket | **Provisioner-Job** des Mandanten-Provisionings (E12-07): legt den Bucket (ohne Versioning/Object Lock, mit Lifecycle-Regeln) und einen Benutzer mit Rechten nur auf diesen Bucket an, schreibt das Secret | Secret `fedifinance-s3-data` (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), ConfigMap mit Bucketname und Endpoint |
 | `archive`-Bucket | derselbe Job: Bucket **mit Object Lock und Versioning**, eigener Benutzer mit eingeschränkten Rechten (siehe Abschnitt 4) | Secret `fedifinance-s3-archive` (gleiches Format), ConfigMap mit Bucketname |
 
-- **Ein Weg für beide Buckets:** Es gibt keinen Bucket-Claim-Mechanismus wie Rooks `ObjectBucketClaim` mehr; der Provisioner-Job (idempotent, Wiederholung ändert nichts) ersetzt ihn. Bietet SeaweedFS später ein COSI-Backend mit Object Lock, kann das den Job ersetzen. Das Chart bleibt davon unberührt (S3-Vertrag).
+- **Ein Weg für beide Buckets:** `deploy/rustfs/` enthält Policy- und Lifecycle-Vorlagen sowie das idempotente `provision-tenant.sh`; der Helm-Hook E12-07 führt es je Mandant gegen dessen RustFS-Cluster aus. Das Skript erhält die Root-Zugangsdaten aus `s3-root`; E12-07 erzeugt Zugangsdaten und schreibt die beiden Anwendung-Secrets.
 - **Reclaim-Policy:** Der `data`-Bucket wird beim Offboarding vom Provisioner geleert und gelöscht, der `archive`-Bucket **nie** automatisch (Object Lock verhindert es ohnehin, und das Provisioning legt ihn außerhalb des Release-Lebenszyklus an).
 - **Provisioner-Zugang:** Mit einem RustFS je Mandant (S9) liegt der Root-Zugang als Secret `s3-root` im Mandanten-Namespace und gilt nur für dessen Cluster; nur die RustFS-Pods und der Provisioning-Job (Helm-Hook) mounten ihn, der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur die beiden Zielsecrets. Das Backend darf keine Secrets lesen.
 - **Rotation:** Zugangsdaten werden regelmäßig rotiert (Provisioner legt neuen Key an, schreibt das Secret, Pods werden neu gestartet, alter Key wird nach einer Übergangszeit gelöscht, E12-09).
