@@ -72,6 +72,11 @@ pub fn router(state: AppState) -> Router {
             "/notifications/{id}/read",
             axum::routing::post(crate::notifications::mark_notification_read),
         )
+        .route("/federation/keys", get(crate::federation::admin::list_keys))
+        .route(
+            "/federation/keys/rotate",
+            axum::routing::post(crate::federation::admin::rotate_key),
+        )
         .merge(crate::import::routes())
         .merge(crate::branding::routes())
         .route("/openapi.json", get(openapi_json));

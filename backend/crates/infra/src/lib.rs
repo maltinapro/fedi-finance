@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod db;
 pub mod error;
+pub mod federation_keys;
 pub mod jobs;
 pub mod masterdata;
 pub mod notifications;

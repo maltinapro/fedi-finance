@@ -1120,6 +1120,138 @@
         ]
       }
     },
+    "/api/v1/federation/keys": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Lists the signing keys of this instance (public part only), the active one and the rotated ones.",
+        "operationId": "list_keys",
+        "responses": {
+          "200": {
+            "description": "The keys, the newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederationKeys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/keys/rotate": {
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Rotates the signing key: creates a new key pair, which signs from now on, and retires the old one. The old key\nstays in the actor document for the grace period.",
+        "operationId": "rotate_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new active key and the retired one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRotation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The grace period is longer than 30 days",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/import/pdfcraft": {
       "post": {
         "tags": [
@@ -3235,6 +3367,68 @@
           }
         }
       },
+      "FederationKey": {
+        "type": "object",
+        "description": "A public signing key of this instance.",
+        "required": [
+          "id",
+          "public_key_multibase",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "description": "Key id as used in signatures (`keyid`) and in the actor document: the actor URL with a fragment.",
+            "example": "https://f1.com/actor#key-1"
+          },
+          "public_key_multibase": {
+            "type": "string",
+            "description": "The Ed25519 public key as multibase string.",
+            "example": "z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+          },
+          "published_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when a retired key stays in the actor document; after that, partners no longer accept it."
+          },
+          "retired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the key was rotated out."
+          },
+          "status": {
+            "type": "string",
+            "description": "`active` (signs) or `retired` (rotated out; it no longer signs and its private key is deleted).",
+            "example": "active"
+          }
+        }
+      },
+      "FederationKeys": {
+        "type": "object",
+        "description": "The keys of the instance, the newest first.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FederationKey"
+            }
+          }
+        }
+      },
       "FieldError": {
         "type": "object",
         "description": "A single invalid field of a request.",
@@ -3339,6 +3533,28 @@
             "items": {
               "$ref": "#/components/schemas/RowReport"
             }
+          }
+        }
+      },
+      "KeyRotation": {
+        "type": "object",
+        "description": "The new active key and the one it replaced.",
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/FederationKey"
+          },
+          "retired": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FederationKey"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -3805,6 +4021,21 @@
             "type": "string",
             "description": "Problem type, a URN of the form `urn:fedifinance:problem:<slug>` (slug derived from the status, e.g. `not-found`).",
             "example": "urn:fedifinance:problem:not-found"
+          }
+        }
+      },
+      "RotateKey": {
+        "type": "object",
+        "properties": {
+          "grace_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long the old key stays in the actor document, in seconds (default 7 days, at most 30 days). Signatures\nmade before the rotation remain verifiable during this time. `0` removes the old key at once; use this if it\nwas compromised.",
+            "example": 604800,
+            "minimum": 0
           }
         }
       },
@@ -4291,7 +4522,7 @@
     },
     {
       "name": "federation",
-      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company (public, outside of /api/v1)"
+      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company (public, outside of /api/v1); signing keys and their rotation (requires the permission federation.manage)"
     }
   ]
 }

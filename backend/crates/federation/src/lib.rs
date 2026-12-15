@@ -1,9 +1,10 @@
 //! Building blocks of the federation (E05) that need no web framework: the domain of an instance, the discovery
-//! documents (WebFinger, NodeInfo) and the actor document `ff:Company` of the vocabulary `ns/v1`
+//! documents (WebFinger, NodeInfo), the signing keys and the actor document `ff:Company` of the vocabulary `ns/v1`
 //! (docs/federation.md, docs/vocabulary.md). The HTTP routes and the discovery client live in `fedifinance-api`.
 
 pub mod actor;
 pub mod domain;
+pub mod keys;
 pub mod nodeinfo;
 pub mod webfinger;
 
@@ -17,4 +18,6 @@ pub enum Error {
     InvalidDomain(String),
     #[error("invalid document: {0}")]
     InvalidDocument(String),
+    #[error("invalid key: {0}")]
+    InvalidKey(String),
 }

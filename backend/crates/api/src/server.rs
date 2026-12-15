@@ -83,10 +83,11 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     if let Some(federation) = &config.federation {
-        state = state.with_federation(Arc::new(crate::federation::Federation::new(
-            federation,
-            http.clone(),
-        )));
+        let federation =
+            crate::federation::Federation::new(federation, http.clone(), pool.clone())?;
+        // Creates the signing key at the first start and fails early if it cannot be opened (wrong encryption key).
+        federation.keys.active().await?;
+        state = state.with_federation(Arc::new(federation));
     } else {
         tracing::info!(
             "FEDIFINANCE_FEDERATION_DOMAIN is not set: the federation endpoints are disabled"

@@ -16,6 +16,8 @@ DEV_PARTNER_SSO_SECRET ?= devpartnerssoclientsecret00000000000000000000000000000
 # RustFS of the dev stack (bucket "data" of docs/storage.md is the dev bucket "fedifinance", user "fedifinance-data")
 DEV_S3_PORT ?= 9000
 DEV_S3_SECRET_KEY ?= fedifinance-dev
+# Key that encrypts the private federation signing key in the database (docs/federation.md); local-only dev value
+DEV_FEDERATION_KEY_ENCRYPTION_KEY ?= 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
 DEV_DB_HOST := 127.0.0.1:5432
 DEV_DB_CREDS := $(DEV_DB_USER):$(DEV_DB_PASSWORD)
 FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_CREDS)@$(DEV_DB_HOST)/fedifinance
@@ -68,6 +70,7 @@ run: ## Run the API against the dev stack on http://localhost:8080
 		FEDIFINANCE_S3_ENDPOINT=http://127.0.0.1:$(DEV_S3_PORT) FEDIFINANCE_S3_DATA_BUCKET=fedifinance \
 		FEDIFINANCE_S3_DATA_ACCESS_KEY_ID=fedifinance-data FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY=$(DEV_S3_SECRET_KEY) \
 		FEDIFINANCE_FEDERATION_DOMAIN=localhost:8080 FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP=true \
+		FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY=$(DEV_FEDERATION_KEY_ENCRYPTION_KEY) \
 		cargo run -p fedifinance-api -- serve
 
 openapi: ## Regenerate backend/openapi.json and the TypeScript types of the frontend

@@ -3,9 +3,13 @@
 //!
 //! The endpoints are public and live outside of `/api/v1`, because their paths are fixed by the standards. They
 //! answer 404 unless `FEDIFINANCE_FEDERATION_DOMAIN` is set. The actor document contains only the company data
-//! that is released to everybody ([`Audience::Public`]), see `docs/federation.md`.
+//! that is released to everybody ([`Audience::Public`]), see `docs/federation.md`. The signing keys of the instance
+//! (E05-04) are managed in [`keys`] and published in the actor document; [`admin`] has the endpoints to list and rotate
+//! them.
 
+pub mod admin;
 pub mod discovery;
+pub mod keys;
 
 use std::time::Duration;
 
@@ -23,7 +27,10 @@ use fedifinance_federation::{
     nodeinfo::{self, NodeInfo},
     webfinger::{self, Jrd},
 };
-use fedifinance_infra::masterdata::{COMPANY_ID, EntityType, MasterData};
+use fedifinance_infra::{
+    PgPool,
+    masterdata::{COMPANY_ID, EntityType, MasterData},
+};
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -37,6 +44,7 @@ use crate::{
 };
 
 pub use discovery::{Discovery, DiscoveryError, RemoteInstance};
+pub use keys::{KeyError, Keys};
 
 /// This instance in the federation: under which domain it is found, and the client for the other instances.
 pub struct Federation {
@@ -44,21 +52,29 @@ pub struct Federation {
     scheme: Scheme,
     cache: Duration,
     pub discovery: Discovery,
+    /// The signing keys of this instance (E05-04).
+    pub keys: Keys,
 }
 
 impl Federation {
-    pub fn new(config: &FederationConfig, http: crate::auth::http::HttpClient) -> Self {
+    pub fn new(
+        config: &FederationConfig,
+        http: crate::auth::http::HttpClient,
+        db: PgPool,
+    ) -> Result<Self, KeyError> {
         let scheme = if config.allow_insecure_http {
             Scheme::Http
         } else {
             Scheme::Https
         };
-        Self {
+        let origin = config.domain.origin(scheme);
+        Ok(Self {
             domain: config.domain.clone(),
             scheme,
             cache: config.cache,
             discovery: Discovery::new(http, scheme, config.allow_insecure_http, config.cache),
-        }
+            keys: Keys::new(db, &config.key_encryption_key, format!("{origin}/actor"))?,
+        })
     }
 
     /// `https://f1.com`
@@ -85,7 +101,7 @@ pub fn routes() -> Router<AppState> {
         .route("/actor", get(actor_document))
 }
 
-fn enabled(state: &AppState) -> Result<&Federation, ApiError> {
+pub(crate) fn enabled(state: &AppState) -> Result<&Federation, ApiError> {
     state.federation.as_deref().ok_or_else(|| {
         ApiError::not_found("the federation is not enabled (FEDIFINANCE_FEDERATION_DOMAIN)")
     })
@@ -248,7 +264,12 @@ pub async fn actor_document(
         .await?
         .ok_or_else(|| ApiError::not_found("the company is not configured"))?;
     let data: CompanyData = restore(&version)?;
-    let actor = build_actor(federation, &data, &version)?;
+    let keys = federation
+        .keys
+        .published()
+        .await
+        .map_err(ApiError::internal)?;
+    let actor = build_actor(federation, &data, &version, keys)?;
     document(federation, &headers, actor::MEDIA_TYPE, &actor)
 }
 
@@ -258,6 +279,7 @@ fn build_actor(
     federation: &Federation,
     data: &CompanyData,
     version: &fedifinance_infra::masterdata::Version,
+    keys: keys::PublishedKeys,
 ) -> Result<Actor, ApiError> {
     let shared = data.shared_with(Audience::Public);
     let origin = federation.origin();
@@ -271,6 +293,8 @@ fn build_actor(
     actor.preferred_username = Some(federation.domain.to_string());
     actor.inbox = Some(format!("{origin}/inbox"));
     actor.outbox = Some(format!("{origin}/outbox"));
+    actor.public_key = Some(keys.current);
+    actor.retired_keys = keys.retired;
     actor.updated = Some(
         version
             .valid_from

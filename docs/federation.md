@@ -29,7 +29,8 @@ Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Doma
 | `GET /.well-known/webfinger?resource=acct:f1.com@f1.com` | JRD (RFC 7033) mit dem `self`-Link auf den Actor. Als `resource` gelten `acct:<domain>@<domain>` (Groß-/Kleinschreibung egal) und die Actor-URL; andere Ressourcen → `404`, fehlender Parameter → `400` |
 | `GET /.well-known/nodeinfo` | Link auf das NodeInfo-Dokument (Relation 2.1) |
 | `GET /nodeinfo/2.1` | NodeInfo 2.1: Software `fedifinance`, Protokoll `activitypub`, `metadata.fedifinance.vocabularyVersion` (Version des Vokabulars, [vocabulary.md](vocabulary.md)); daran erkennt eine Instanz vor dem Actor, ob am Ziel FediFinance läuft |
-| `GET /actor` | `ff:Company` (`application/activity+json`) mit `preferredUsername` = Domain, `inbox` (`/inbox`) und `outbox` (`/outbox`; die Endpunkte kommen mit E05-05) und den Stammdaten. `publicKey` folgt mit E05-04 |
+| `GET /actor` | `ff:Company` (`application/activity+json`) mit `preferredUsername` = Domain, `inbox` (`/inbox`) und `outbox` (`/outbox`; die Endpunkte kommen mit E05-05) den Stammdaten, `publicKey` (aktiver Schlüssel) und `retiredKeys` (abgelöste Schlüssel in der Übergangsfrist, [Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) |
+| `GET /api/v1/federation/keys`, `POST /api/v1/federation/keys/rotate` | Schlüssel auflisten und rotieren (Berechtigung `federation.manage`, Rolle `owner`; nicht öffentlich) |
 
 - **Datenschutz:** Der Actor wird ausschließlich aus `CompanyData::shared_with(Audience::Public)` gebaut (E04-06), also Name und
   Rechtsform immer, alles andere nur, wenn das Unternehmen es für „öffentlich“ freigegeben hat (Standard: privat). Partner-Felder
@@ -55,6 +56,38 @@ Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Doma
 - **Test:** `backend/crates/api/tests/federation.rs` startet zwei Instanzen (je eine Postgres-Datenbank) auf dem Loopback-Interface,
   lässt sie sich gegenseitig über echtes HTTP finden und prüft Sichtbarkeit, ETag/304, Cache-Gültigkeit und Negativfälle
   (andere Software, Actor auf fremder Origin, falsches `subject`, nicht erreichbar, ungültige Domain).
+
+## Schlüsselverwaltung (E05-04)
+
+Jede Instanz hat **ein aktives Ed25519-Schlüsselpaar**, mit dem sie ausgehende Anfragen signiert (RFC 9421, E05-05). Code:
+`backend/crates/federation/src/keys.rs` (Schlüssel, Multikey, ohne Webframework), `backend/crates/infra/src/federation_keys.rs`
+(Tabelle `federation_keys`) und `backend/crates/api/src/federation/{keys,admin}.rs` (Verschlüsselung, Endpunkte).
+
+- **Erzeugung:** Beim ersten Start mit gesetzter `FEDIFINANCE_FEDERATION_DOMAIN` legt die Instanz den Schlüssel an (unter Advisory-Lock,
+  also auch bei parallel startenden Replikas nur einer). Der Start schlägt fehl, wenn der vorhandene Schlüssel nicht entschlüsselt werden
+  kann.
+- **Sichere Ablage:** Der private Schlüssel (PKCS#8) liegt **nur verschlüsselt** in der Datenbank: AES-256-GCM, zufällige Nonce, die
+  Authentifizierungsdaten binden den Blob an den öffentlichen Schlüssel. Der Schlüssel zur Verschlüsselung (`FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY`
+  bzw. `…_FILE`, 64 Hexzeichen, z. B. `openssl rand -hex 32`) ist ein Geheimnis des Deployments (Kubernetes-Secret) und steht nie in der
+  Datenbank; ein Datenbank-Dump oder Backup allein reicht also nicht zum Signieren. Er ist Pflicht, sobald die Föderation aktiv ist.
+  Geht er verloren, kann die Instanz nicht mehr mit dem alten Schlüssel signieren: dann rotieren ist nicht möglich, die Instanz muss
+  ihren Schlüssel neu anlegen (Zeile in `federation_keys` entfernen) und Partner müssen den Actor neu abrufen; deshalb gehört er in dieselbe
+  Sicherung wie die übrigen Secrets des Mandanten. Ein abgelöster Schlüssel verliert seinen privaten Teil sofort (die Spalte wird geleert).
+- **Veröffentlichung:** `publicKey` im Actor ist der aktive Schlüssel als `Multikey` (`z` + Base58btc von Multicodec `0xed01` + 32 Byte), die
+  `id` ist `<actor>#key-<n>`. `retiredKeys` enthält abgelöste Schlüssel, die noch in der Übergangsfrist liegen, jeweils mit `revoked`
+  (Zeitpunkt der Ablösung): Signaturen davor bleiben gültig, danach gibt es keine neuen mehr. So bleiben Zustellungen in der Warteschlange und
+  Dokumente prüfbar, obwohl Partner den Actor bis zu 24 Stunden cachen. Spezifikation: [vocabulary.md](vocabulary.md).
+- **Rotation:** `POST /api/v1/federation/keys/rotate` mit optionalem Body `{"grace_seconds": n}` (Standard 7 Tage, höchstens 30 Tage;
+  `400` darüber). In einer Transaktion wird der alte Schlüssel abgelöst und ein neuer erzeugt; es gibt immer genau einen aktiven (Datenbank
+  erzwingt das). `grace_seconds: 0` entfernt den alten Schlüssel sofort aus dem Actor – für einen kompromittierten Schlüssel. Danach
+  signiert die Instanz mit dem neuen Schlüssel. `GET /api/v1/federation/keys` listet alle Schlüssel (nur öffentliche Teile, mit Status und
+  Zeitpunkten). Beides erfordert `federation.manage`; die Rotation steht im Audit-Log (`federation.key_rotated`, Entität `federation_key`).
+- **Offen:** automatische Rotation nach Zeitplan und ein Einstieg im UI folgen bei Bedarf; die Prüfung fremder Schlüssel gegen
+  `publicKey`/`retiredKeys` (mit Cache-Ablauf und `revoked`) kommt mit E05-05.
+- **Tests:** `backend/crates/infra/tests/federation_keys.rs` (genau ein aktiver Schlüssel, Parallelität, Rotation löscht den privaten
+  Teil, Übergangsfrist), `backend/crates/api/tests/federation_keys.rs` (Actor veröffentlicht den Schlüssel, Rotation mit alter und neuer
+  Signatur, sofortige Ablösung, Blob nur verschlüsselt und falscher Schlüssel, Berechtigung und Audit) sowie Unit-Tests in
+  `fedifinance-federation` (Multikey gegen den did:key-Testvektor, Actor-Prüfung).
 
 ## Eigenes Vokabular (JSON-LD)
 
@@ -112,7 +145,7 @@ Gründe gegen A (alle durch `cargo deny` bzw. die Abhängigkeitsliste belegt):
    liegen in `fedifinance-api`. Der Zuschnitt im Einzelnen wird in E05-03 festgelegt.
 2. **Signaturstandard: RFC 9421** (HTTP Message Signatures) mit **Ed25519** (`alg="ed25519"`), implementiert mit `ring` (wie die JWT-Prüfung, `ring` ist über rustls ohnehin im Baum).
    Festes Profil: abgedeckt werden `@method`, `@target-uri` und bei Anfragen mit Body `content-digest` (RFC 9530, SHA-256); Parameter `keyid`, `created`, `expires`, `nonce`, `tag`.
-   Prüfung: Frist aus `created`/`expires`, Nonce-Ablage gegen Replay und Digest-Vergleich (E05-05). Ein Schlüsselpaar je Instanz, `keyid` = Actor-URL mit Fragment `#main-key`;
+   Prüfung: Frist aus `created`/`expires`, Nonce-Ablage gegen Replay und Digest-Vergleich (E05-05). Ein Schlüsselpaar je Instanz, `keyid` = Actor-URL mit Fragment `#key-<n>` (`<n>` = laufende Nummer des Schlüssels, bei der Rotation steigt sie; Verwaltung: [Schlüsselverwaltung](#schlüsselverwaltung-e05-04));
    der öffentliche Schlüssel steht im Actor-Dokument (E05-03, E05-04).
 3. **Kein Draft-cavage:** Gegenstellen sind FediFinance-Instanzen; Mastodon-Kompatibilität ist kein Ziel (Partner ohne FediFinance: E-Mail/Download E05-11, Peppol E18).
    Mastodon prüft RFC 9421 seit 4.4 (anfangs hinter einem Feature-Flag; Quelle: [docs.joinmastodon.org/spec/security](https://docs.joinmastodon.org/spec/security/)).

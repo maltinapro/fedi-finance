@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, domain::is_on_origin};
+use crate::{Error, domain::is_on_origin, keys::Multikey};
 
 /// Media type of actor documents.
 pub const MEDIA_TYPE: &str = "application/activity+json";
@@ -32,9 +32,13 @@ pub struct Actor {
     pub inbox: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outbox: Option<String>,
-    /// The signing key; its form is fixed with the key management (E05-04), until then it is passed through.
+    /// The key the instance signs with at the moment (E05-04).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub public_key: Option<serde_json::Value>,
+    pub public_key: Option<Multikey>,
+    /// Keys that were rotated out but are still published, so that signatures made before the rotation stay
+    /// verifiable. Each carries `revoked`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retired_keys: Vec<Multikey>,
     /// Version number of the master data.
     pub version: u32,
     /// RFC 3339 timestamp from which this version is valid.
@@ -102,6 +106,7 @@ impl Actor {
             inbox: None,
             outbox: None,
             public_key: None,
+            retired_keys: Vec::new(),
             version,
             updated: None,
             name: name.to_owned(),
@@ -147,6 +152,28 @@ impl Actor {
                 return invalid(&format!("`{property}` must be on {origin}"));
             }
         }
+        if let Some(key) = &self.public_key {
+            key.validate(&self.id)?;
+            if key.revoked.is_some() {
+                return invalid("`publicKey` must be the current key, not a revoked one");
+            }
+        }
+        for key in &self.retired_keys {
+            key.validate(&self.id)?;
+            if key.revoked.is_none() {
+                return invalid("every entry of `retiredKeys` needs `revoked`");
+            }
+        }
+        let mut ids: Vec<&str> = self
+            .public_key
+            .iter()
+            .chain(&self.retired_keys)
+            .map(|key| key.id.as_str())
+            .collect();
+        ids.sort_unstable();
+        if ids.windows(2).any(|pair| pair[0] == pair[1]) {
+            return invalid("key ids must be unique");
+        }
         Ok(())
     }
 }
@@ -163,6 +190,29 @@ mod tests {
         actor.inbox = Some(format!("{ORIGIN}/inbox"));
         actor.outbox = Some(format!("{ORIGIN}/outbox"));
         actor
+    }
+
+    fn key(serial: i64, revoked: Option<&str>, controller: &str) -> Multikey {
+        let (pair, _) = crate::keys::SigningKey::generate().unwrap();
+        let mut key = Multikey::ed25519(
+            &crate::keys::key_id(URL, serial),
+            controller,
+            &pair.public_key(),
+        );
+        key.revoked = revoked.map(str::to_owned);
+        key
+    }
+
+    #[test]
+    fn current_and_retired_keys_are_published_and_accepted() {
+        let mut actor = actor();
+        actor.public_key = Some(key(2, None, URL));
+        actor.retired_keys = vec![key(1, Some("2026-12-01T00:00:00Z"), URL)];
+        assert_eq!(actor.validate(URL, ORIGIN), Ok(()));
+        let json = serde_json::to_value(&actor).unwrap();
+        assert_eq!(json["publicKey"]["id"], "https://acme.example/actor#key-2");
+        assert_eq!(json["retiredKeys"][0]["revoked"], "2026-12-01T00:00:00Z");
+        assert_eq!(serde_json::from_value::<Actor>(json).unwrap(), actor);
     }
 
     #[test]
@@ -191,6 +241,7 @@ mod tests {
             "bankAccounts",
             "managingDirectors",
             "publicKey",
+            "retiredKeys",
         ] {
             assert!(json.get(absent).is_none(), "{absent}");
         }
@@ -286,6 +337,36 @@ mod tests {
                 "outbox",
                 Actor {
                     outbox: Some("https://acme.example.evil.example/outbox".to_owned()),
+                    ..actor()
+                },
+            ),
+            (
+                "foreign key",
+                Actor {
+                    public_key: Some(key(1, None, "https://evil.example/actor")),
+                    ..actor()
+                },
+            ),
+            (
+                "revoked current key",
+                Actor {
+                    public_key: Some(key(1, Some("2026-12-01T00:00:00Z"), URL)),
+                    ..actor()
+                },
+            ),
+            (
+                "retired key without revoked",
+                Actor {
+                    public_key: Some(key(2, None, URL)),
+                    retired_keys: vec![key(1, None, URL)],
+                    ..actor()
+                },
+            ),
+            (
+                "duplicate key id",
+                Actor {
+                    public_key: Some(key(1, None, URL)),
+                    retired_keys: vec![key(1, Some("2026-12-01T00:00:00Z"), URL)],
                     ..actor()
                 },
             ),

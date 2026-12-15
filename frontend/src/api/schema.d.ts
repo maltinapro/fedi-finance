@@ -192,6 +192,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/federation/keys': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the signing keys of this instance (public part only), the active one and the rotated ones. */
+    get: operations['list_keys']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/keys/rotate': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Rotates the signing key: creates a new key pair, which signs from now on, and retires the old one. The old key
+     *     stays in the actor document for the grace period.
+     */
+    post: operations['rotate_key']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/import/pdfcraft': {
     parameters: {
       query?: never
@@ -772,6 +809,40 @@ export interface components {
       /** @description Invoices need the note on the small business exemption. */
       small_business_note: boolean
     }
+    /** @description A public signing key of this instance. */
+    FederationKey: {
+      /** Format: date-time */
+      created_at: string
+      /**
+       * @description Key id as used in signatures (`keyid`) and in the actor document: the actor URL with a fragment.
+       * @example https://f1.com/actor#key-1
+       */
+      id: string
+      /**
+       * @description The Ed25519 public key as multibase string.
+       * @example z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK
+       */
+      public_key_multibase: string
+      /**
+       * Format: date-time
+       * @description Until when a retired key stays in the actor document; after that, partners no longer accept it.
+       */
+      published_until?: string | null
+      /**
+       * Format: date-time
+       * @description When the key was rotated out.
+       */
+      retired_at?: string | null
+      /**
+       * @description `active` (signs) or `retired` (rotated out; it no longer signs and its private key is deleted).
+       * @example active
+       */
+      status: string
+    }
+    /** @description The keys of the instance, the newest first. */
+    FederationKeys: {
+      items: components['schemas']['FederationKey'][]
+    }
     /** @description A single invalid field of a request. */
     FieldError: {
       /**
@@ -816,6 +887,11 @@ export interface components {
       /** @description Columns of the CSV file that are not known and were ignored. */
       ignored_columns: string[]
       rows: components['schemas']['RowReport'][]
+    }
+    /** @description The new active key and the one it replaced. */
+    KeyRotation: {
+      active: components['schemas']['FederationKey']
+      retired?: components['schemas']['FederationKey'] | null
     }
     /**
      * @description Legal form of the company. It decides which features and processes apply (E04-02, E09).
@@ -1002,6 +1078,16 @@ export interface components {
        * @example urn:fedifinance:problem:not-found
        */
       type: string
+    }
+    RotateKey: {
+      /**
+       * Format: int64
+       * @description How long the old key stays in the actor document, in seconds (default 7 days, at most 30 days). Signatures
+       *     made before the rotation remain verifiable during this time. `0` removes the old key at once; use this if it
+       *     was compromised.
+       * @example 604800
+       */
+      grace_seconds?: number | null
     }
     /** @description The outcome for one row of the file. */
     RowReport: {
@@ -2060,6 +2146,113 @@ export interface operations {
         }
       }
       /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_keys: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The keys, the newest first */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederationKeys']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  rotate_key: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RotateKey']
+      }
+    }
+    responses: {
+      /** @description The new active key and the retired one */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['KeyRotation']
+        }
+      }
+      /** @description The grace period is longer than 30 days */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
       404: {
         headers: {
           [name: string]: unknown

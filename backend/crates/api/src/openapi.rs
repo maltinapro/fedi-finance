@@ -56,7 +56,9 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::webfinger,
         crate::federation::nodeinfo_links,
         crate::federation::nodeinfo_document,
-        crate::federation::actor_document
+        crate::federation::actor_document,
+        crate::federation::admin::list_keys,
+        crate::federation::admin::rotate_key
     ),
     components(schemas(
         error::Problem,
@@ -91,7 +93,11 @@ use crate::{articles, company, error, partners, routes, users};
         crate::vat::Outcome,
         crate::notifications::Notification,
         crate::notifications::NotificationPage,
-        crate::notifications::MarkedRead
+        crate::notifications::MarkedRead,
+        crate::federation::admin::FederationKey,
+        crate::federation::admin::FederationKeys,
+        crate::federation::admin::RotateKey,
+        crate::federation::admin::KeyRotation
     )),
     modifiers(&BearerAuth),
     tags(
@@ -105,7 +111,7 @@ use crate::{articles, company, error, partners, routes, users};
         (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
         (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
         (name = "notifications", description = "Notifications of the signed-in user"),
-        (name = "federation", description = "Discovery for other instances: WebFinger, NodeInfo and the actor of the company (public, outside of /api/v1)")
+        (name = "federation", description = "Discovery for other instances: WebFinger, NodeInfo and the actor of the company (public, outside of /api/v1); signing keys and their rotation (requires the permission federation.manage)")
     )
 )]
 pub struct ApiDoc;

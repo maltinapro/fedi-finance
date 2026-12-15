@@ -189,6 +189,22 @@ pub struct FederationConfig {
     /// How long other servers may cache our discovery documents (`Cache-Control: max-age`), and at most how long
     /// we cache those of other instances. `0` turns caching off.
     pub cache: Duration,
+    /// Key that encrypts the private signing keys in the database (AES-256, 64 hexadecimal characters). It lives
+    /// outside of the database (a Kubernetes secret), so a database dump or backup does not contain usable
+    /// private keys (docs/federation.md, key management).
+    pub key_encryption_key: Secret,
+}
+
+/// Decodes the key that encrypts the private signing keys: 64 hexadecimal characters, 32 bytes.
+pub fn parse_key_encryption_key(value: &str) -> Option<[u8; 32]> {
+    if value.len() != 64 || !value.is_ascii() {
+        return None;
+    }
+    let mut key = [0; 32];
+    for (byte, pair) in key.iter_mut().zip(value.as_bytes().chunks(2)) {
+        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+    }
+    Some(key)
 }
 
 #[derive(Debug, Clone)]
@@ -617,10 +633,21 @@ impl Loader<'_> {
                 "{ENV_PREFIX}FEDERATION_CACHE_SECS must be at most 86400"
             ));
         }
+        let key_encryption_key = self.secret("FEDERATION_KEY_ENCRYPTION_KEY");
+        match &key_encryption_key {
+            None => self.error(format!(
+                "{ENV_PREFIX}FEDERATION_KEY_ENCRYPTION_KEY (or {ENV_PREFIX}FEDERATION_KEY_ENCRYPTION_KEY_FILE) is required if {ENV_PREFIX}FEDERATION_DOMAIN is set"
+            )),
+            Some(key) if parse_key_encryption_key(key.expose()).is_none() => self.error(format!(
+                "{ENV_PREFIX}FEDERATION_KEY_ENCRYPTION_KEY must be 64 hexadecimal characters (e.g. `openssl rand -hex 32`)"
+            )),
+            Some(_) => {}
+        }
         Some(FederationConfig {
             domain,
             allow_insecure_http,
             cache: Duration::from_secs(cache_secs),
+            key_encryption_key: key_encryption_key?,
         })
     }
 
@@ -723,6 +750,8 @@ mod tests {
     }
 
     const URL: &str = concat!("postgres", "://fedi:pw@db/fedifinance");
+    /// Bytes 0 to 31 (a test value, not a secret).
+    const KEK: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
     #[test]
     fn defaults_apply_when_only_the_database_url_is_set() {
@@ -1050,7 +1079,9 @@ mod tests {
         let base = || TestSource::default().with("DATABASE_URL", URL);
         assert!(Config::load(&base()).unwrap().federation.is_none());
 
-        let source = base().with("FEDERATION_DOMAIN", " F1.com ");
+        let source = base()
+            .with("FEDERATION_DOMAIN", " F1.com ")
+            .with("FEDERATION_KEY_ENCRYPTION_KEY", KEK);
         let federation = Config::load(&source).unwrap().federation.unwrap();
         assert_eq!(federation.domain.as_str(), "f1.com");
         assert!(!federation.allow_insecure_http);
@@ -1058,6 +1089,7 @@ mod tests {
 
         let source = base()
             .with("FEDERATION_DOMAIN", "localhost:8080")
+            .with("FEDERATION_KEY_ENCRYPTION_KEY", KEK)
             .with("FEDERATION_ALLOW_INSECURE_HTTP", "true")
             .with("FEDERATION_CACHE_SECS", "0");
         let federation = Config::load(&source).unwrap().federation.unwrap();
@@ -1069,10 +1101,35 @@ mod tests {
             ("FEDERATION_CACHE_SECS", "86401"),
             ("FEDERATION_ALLOW_INSECURE_HTTP", "maybe"),
         ] {
-            let source = base().with("FEDERATION_DOMAIN", "f1.com").with(name, value);
+            let source = base()
+                .with("FEDERATION_DOMAIN", "f1.com")
+                .with("FEDERATION_KEY_ENCRYPTION_KEY", KEK)
+                .with(name, value);
             let err = Config::load(&source).unwrap_err();
             assert!(err.to_string().contains(name), "{name}: {err}");
         }
+        // The key that encrypts the private keys is required, must have 32 bytes and may come from a file.
+        let domain = || base().with("FEDERATION_DOMAIN", "f1.com");
+        let err = Config::load(&domain()).unwrap_err();
+        assert!(
+            err.to_string().contains("FEDERATION_KEY_ENCRYPTION_KEY"),
+            "{err}"
+        );
+        for bad in ["abc", &KEK[..62], &"zz".repeat(32)] {
+            let err =
+                Config::load(&domain().with("FEDERATION_KEY_ENCRYPTION_KEY", bad)).unwrap_err();
+            assert!(err.to_string().contains("64 hexadecimal"), "{bad}: {err}");
+        }
+        let source = domain()
+            .with("FEDERATION_KEY_ENCRYPTION_KEY_FILE", "/run/secrets/kek")
+            .with_file("/run/secrets/kek", &format!("{KEK}\n"));
+        let federation = Config::load(&source).unwrap().federation.unwrap();
+        assert_eq!(federation.key_encryption_key.expose(), KEK);
+        assert_eq!(
+            parse_key_encryption_key(KEK).unwrap()[..3],
+            [0x00, 0x01, 0x02]
+        );
+        assert!(!format!("{federation:?}").contains(KEK));
         // Without a domain the other settings are ignored, like the S3 settings without an endpoint.
         let source = base().with("FEDERATION_CACHE_SECS", "x");
         assert!(Config::load(&source).unwrap().federation.is_none());

@@ -73,6 +73,7 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_S3_DATA_BUCKET`, `FEDIFINANCE_S3_DATA_ACCESS_KEY_ID`, `FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY` (`…_FILE`) | – | Pflicht, wenn der Endpoint gesetzt ist |
 | `FEDIFINANCE_FEDERATION_DOMAIN` | – (Föderation aus) | Öffentliche Domain der Instanz, z. B. `f1.com` (optional mit Port); schaltet WebFinger, NodeInfo und `/actor` frei ([federation.md](federation.md#discovery-e05-03)). Ohne Angabe antworten diese Endpunkte mit 404 |
 | `FEDIFINANCE_FEDERATION_CACHE_SECS` | `3600` | Wie lange andere Server unsere Discovery-Dokumente zwischenspeichern dürfen (`max-age`) und höchstens, wie lange wir fremde Instanzen cachen; `0` = kein Caching, höchstens `86400`. Nur mit Domain wirksam |
+| `FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY` (oder `…_FILE`) | – (Pflicht, sobald die Domain gesetzt ist) | 64 Hexzeichen (32 Byte, `openssl rand -hex 32`): Schlüssel, mit dem der private Signaturschlüssel der Instanz verschlüsselt in der Datenbank liegt ([federation.md](federation.md#schlüsselverwaltung-e05-04)); Geheimnis des Deployments, nicht in der Datenbank ablegen |
 | `FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP` | `false` | `http` statt `https` und IP-Adressen als Domain – nur für lokale Tests und die Dev-Umgebung, nie produktiv |
 | `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
