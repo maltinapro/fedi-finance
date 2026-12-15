@@ -48,6 +48,7 @@ pub struct HttpResponse {
     pub location: Option<String>,
     pub content_type: Option<String>,
     pub etag: Option<String>,
+    pub cache_control: Option<String>,
     /// `x-continuation-token` (Rauthy: more pages of a list follow).
     pub continuation_token: Option<String>,
     pub body: Vec<u8>,
@@ -162,6 +163,7 @@ impl HttpClient {
             let location = header("location");
             let content_type = header("content-type");
             let etag = header("etag");
+            let cache_control = header("cache-control");
             let continuation_token = header("x-continuation-token");
             let body = response
                 .body_mut()
@@ -174,6 +176,7 @@ impl HttpClient {
                 location,
                 content_type,
                 etag,
+                cache_control,
                 continuation_token,
                 body,
             })

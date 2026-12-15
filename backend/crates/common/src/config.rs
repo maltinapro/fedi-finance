@@ -4,6 +4,7 @@
 //! provided as files by appending `_FILE` to the variable name (e.g. `FEDIFINANCE_DATABASE_URL_FILE`, as used by
 //! Kubernetes secret volumes). The configuration is validated completely at startup; all problems are reported at once.
 
+use fedifinance_federation::Domain;
 use std::{fmt, net::SocketAddr, path::Path, str::FromStr, time::Duration};
 
 /// Prefix of all environment variables.
@@ -177,6 +178,19 @@ pub struct StorageConfig {
     pub data_secret_access_key: Secret,
 }
 
+/// The federation (E05): under which domain the instance is found and how long discovery documents are cached.
+#[derive(Debug, Clone)]
+pub struct FederationConfig {
+    /// Public domain of the instance, e.g. `f1.com` (docs/federation.md, Discovery).
+    pub domain: Domain,
+    /// Use `http` instead of `https` for the URLs of this and of other instances. Only for local tests and the dev
+    /// stack, never in production.
+    pub allow_insecure_http: bool,
+    /// How long other servers may cache our discovery documents (`Cache-Control: max-age`), and at most how long
+    /// we cache those of other instances. `0` turns caching off.
+    pub cache: Duration,
+}
+
 #[derive(Debug, Clone)]
 pub struct LogConfig {
     /// `tracing` filter directive, e.g. `info` or `fedifinance_api=debug,info`.
@@ -194,6 +208,8 @@ pub struct Config {
     pub outbound: OutboundConfig,
     /// File storage; `None` if `FEDIFINANCE_S3_ENDPOINT` is not set (uploads then answer 503).
     pub storage: Option<StorageConfig>,
+    /// Federation; `None` if `FEDIFINANCE_FEDERATION_DOMAIN` is not set (the discovery endpoints then answer 404).
+    pub federation: Option<FederationConfig>,
     pub log: LogConfig,
 }
 
@@ -247,6 +263,7 @@ impl Config {
         let auth = loader.auth();
         let outbound = loader.outbound(auth.is_some());
         let storage = loader.storage();
+        let federation = loader.federation();
 
         let filter = loader.string("LOG").unwrap_or_else(|| "info".to_owned());
         let format = match loader.string("LOG_FORMAT").as_deref() {
@@ -283,6 +300,7 @@ impl Config {
             auth,
             outbound,
             storage,
+            federation,
             log: LogConfig { filter, format },
         })
     }
@@ -579,6 +597,30 @@ impl Loader<'_> {
             data_bucket,
             data_access_key_id,
             data_secret_access_key,
+        })
+    }
+
+    /// Federation settings; all `FEDERATION_*` variables are ignored unless `FEDERATION_DOMAIN` is set.
+    fn federation(&mut self) -> Option<FederationConfig> {
+        let raw = self.string("FEDERATION_DOMAIN")?;
+        let domain = match Domain::parse(&raw) {
+            Ok(domain) => domain,
+            Err(error) => {
+                self.error(format!("{ENV_PREFIX}FEDERATION_DOMAIN: {error}"));
+                return None;
+            }
+        };
+        let allow_insecure_http = self.boolean("FEDERATION_ALLOW_INSECURE_HTTP", false);
+        let cache_secs: u64 = self.parsed("FEDERATION_CACHE_SECS", 3600);
+        if cache_secs > 86_400 {
+            self.error(format!(
+                "{ENV_PREFIX}FEDERATION_CACHE_SECS must be at most 86400"
+            ));
+        }
+        Some(FederationConfig {
+            domain,
+            allow_insecure_http,
+            cache: Duration::from_secs(cache_secs),
         })
     }
 
@@ -1001,6 +1043,39 @@ mod tests {
             config.http.cors_allowed_origins,
             ["http://localhost:5173", "https://app.example.com"]
         );
+    }
+
+    #[test]
+    fn federation_is_optional_and_validated() {
+        let base = || TestSource::default().with("DATABASE_URL", URL);
+        assert!(Config::load(&base()).unwrap().federation.is_none());
+
+        let source = base().with("FEDERATION_DOMAIN", " F1.com ");
+        let federation = Config::load(&source).unwrap().federation.unwrap();
+        assert_eq!(federation.domain.as_str(), "f1.com");
+        assert!(!federation.allow_insecure_http);
+        assert_eq!(federation.cache, Duration::from_secs(3600));
+
+        let source = base()
+            .with("FEDERATION_DOMAIN", "localhost:8080")
+            .with("FEDERATION_ALLOW_INSECURE_HTTP", "true")
+            .with("FEDERATION_CACHE_SECS", "0");
+        let federation = Config::load(&source).unwrap().federation.unwrap();
+        assert!(federation.allow_insecure_http);
+        assert_eq!(federation.cache, Duration::ZERO);
+
+        for (name, value) in [
+            ("FEDERATION_DOMAIN", "https://f1.com"),
+            ("FEDERATION_CACHE_SECS", "86401"),
+            ("FEDERATION_ALLOW_INSECURE_HTTP", "maybe"),
+        ] {
+            let source = base().with("FEDERATION_DOMAIN", "f1.com").with(name, value);
+            let err = Config::load(&source).unwrap_err();
+            assert!(err.to_string().contains(name), "{name}: {err}");
+        }
+        // Without a domain the other settings are ignored, like the S3 settings without an endpoint.
+        let source = base().with("FEDERATION_CACHE_SECS", "x");
+        assert!(Config::load(&source).unwrap().federation.is_none());
     }
 
     #[test]

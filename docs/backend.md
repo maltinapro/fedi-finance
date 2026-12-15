@@ -9,12 +9,13 @@ Die Wahl ist in [decisions.md](decisions.md) bestätigt.
 | Crate | Aufgabe | Abhängigkeiten |
 | --- | --- | --- |
 | `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen, Prüfregeln der Stammdaten wie IBAN, BIC, USt-IdNr. und Dezimalbeträge) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
-| `fedifinance-common` | Typisierte Konfiguration (12-Factor) | – |
+| `fedifinance-common` | Typisierte Konfiguration (12-Factor) | federation (`Domain`) |
+| `fedifinance-federation` | Dokumente der Föderation ohne Webframework: Domain, WebFinger, NodeInfo, Actor `ff:Company` samt Prüfung ([federation.md](federation.md#discovery-e05-03)) | nur serde, thiserror |
 | `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, versionierte Stammdaten, Test-Support (Testcontainers) | domain, common, SQLx |
-| `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Authentifizierung (JWT/JWKS), Telemetrie, Binary `fedifinance-api` | common, domain, infra |
+| `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Authentifizierung (JWT/JWKS), Discovery-Endpunkte und -Client der Föderation, Telemetrie, Binary `fedifinance-api` | common, domain, federation, infra |
 
-Abhängigkeitsrichtung: `api → infra → domain`, `api`/`infra` → `common`. Die Domain kennt weder Axum noch SQLx; neue
-Fachlogik kommt in `domain`, Persistenz in `infra`, Endpunkte in `api`. Weitere Crates (Föderation, Archiv, …) folgen mit
+Abhängigkeitsrichtung: `api → infra → domain`, `api`/`infra` → `common`, `api`/`common` → `federation`. Die Domain kennt weder Axum noch SQLx; neue
+Fachlogik kommt in `domain`, Persistenz in `infra`, Endpunkte in `api`. Weitere Crates (Archiv, …) folgen mit
 ihren Epics.
 
 ## Binary und Befehle
@@ -70,6 +71,9 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_S3_ENDPOINT` | – (keine Dateiablage) | S3-Endpunkt des Buckets `data` (Logo, Unterschrift; [storage.md](storage.md#2-s3-vertrag-der-anwendung)); ohne Angabe antworten die Uploads mit 503 |
 | `FEDIFINANCE_S3_REGION` / `FEDIFINANCE_S3_FORCE_PATH_STYLE` | `us-east-1` / `true` | Region der Signatur, Path-Style-Adressierung (Standard; RustFS) |
 | `FEDIFINANCE_S3_DATA_BUCKET`, `FEDIFINANCE_S3_DATA_ACCESS_KEY_ID`, `FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY` (`…_FILE`) | – | Pflicht, wenn der Endpoint gesetzt ist |
+| `FEDIFINANCE_FEDERATION_DOMAIN` | – (Föderation aus) | Öffentliche Domain der Instanz, z. B. `f1.com` (optional mit Port); schaltet WebFinger, NodeInfo und `/actor` frei ([federation.md](federation.md#discovery-e05-03)). Ohne Angabe antworten diese Endpunkte mit 404 |
+| `FEDIFINANCE_FEDERATION_CACHE_SECS` | `3600` | Wie lange andere Server unsere Discovery-Dokumente zwischenspeichern dürfen (`max-age`) und höchstens, wie lange wir fremde Instanzen cachen; `0` = kein Caching, höchstens `86400`. Nur mit Domain wirksam |
+| `FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP` | `false` | `http` statt `https` und IP-Adressen als Domain – nur für lokale Tests und die Dev-Umgebung, nie produktiv |
 | `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
 | `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |

@@ -10,12 +10,51 @@ Bankverbindung, Rechnungsadresse) werden abgerufen → A kann Rechnungen an F1 s
 
 ## Protokollbausteine
 
-- **Discovery**: WebFinger (`/.well-known/webfinger`) und NodeInfo (`/.well-known/nodeinfo`) auf der Domain; Actor-Typ `Organization`.
+- **Discovery** ([Details](#discovery-e05-03)): WebFinger (`/.well-known/webfinger`) und NodeInfo (`/.well-known/nodeinfo`) auf der Domain; Actor-Typ `Organization`.
 - **Actor** je Unternehmen mit `inbox`, `outbox`, Public Key.
 - **Authentifizierung**: HTTP Message Signatures nach RFC 9421 mit Ed25519, Schlüsselrotation, Domain-Validierung ([Entscheidung](#bibliothek-und-signaturstandard-adr-e05-01)).
 - **Zustellung**: Inbox/Outbox mit Queue, Retry/Backoff, Idempotenz (Activity-IDs), Dead-Letter.
 - **Freigabe**: Verknüpfung als Beziehung mit Handshake (`Follow`/`Accept` oder eigener Partner-Request); erst nach Annahme
   werden nicht-öffentliche Stammdaten geteilt.
+
+## Discovery (E05-03)
+
+Eine Instanz gehört zu **einer Domain** (`FEDIFINANCE_FEDERATION_DOMAIN`, z. B. `f1.com`, optional mit Port) und hat **einen Actor**
+(wie ein Instanz-Actor bei Mastodon): das Unternehmen. Die Endpunkte sind öffentlich, liegen außerhalb von `/api/v1`, weil die
+Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Domain gesetzt ist. Implementiert in
+`backend/crates/api/src/federation/`; die Dokumenttypen (ohne Webframework) stehen im Crate `fedifinance-federation`.
+
+| Endpunkt | Inhalt |
+| --- | --- |
+| `GET /.well-known/webfinger?resource=acct:f1.com@f1.com` | JRD (RFC 7033) mit dem `self`-Link auf den Actor. Als `resource` gelten `acct:<domain>@<domain>` (Groß-/Kleinschreibung egal) und die Actor-URL; andere Ressourcen → `404`, fehlender Parameter → `400` |
+| `GET /.well-known/nodeinfo` | Link auf das NodeInfo-Dokument (Relation 2.1) |
+| `GET /nodeinfo/2.1` | NodeInfo 2.1: Software `fedifinance`, Protokoll `activitypub`, `metadata.fedifinance.vocabularyVersion` (Version des Vokabulars, [vocabulary.md](vocabulary.md)); daran erkennt eine Instanz vor dem Actor, ob am Ziel FediFinance läuft |
+| `GET /actor` | `ff:Company` (`application/activity+json`) mit `preferredUsername` = Domain, `inbox` (`/inbox`) und `outbox` (`/outbox`; die Endpunkte kommen mit E05-05) und den Stammdaten. `publicKey` folgt mit E05-04 |
+
+- **Datenschutz:** Der Actor wird ausschließlich aus `CompanyData::shared_with(Audience::Public)` gebaut (E04-06), also Name und
+  Rechtsform immer, alles andere nur, wenn das Unternehmen es für „öffentlich“ freigegeben hat (Standard: privat). Partner-Felder
+  erscheinen erst nach dem Handshake (E05-06/E05-07). Steuerprofil und Darstellung werden nie veröffentlicht. `version` ist die
+  Stammdatenversion (E04-05), `updated` der Beginn ihrer Gültigkeit. Ohne Unternehmen antwortet `/actor` mit `404`.
+- **Caching der eigenen Dokumente:** `Cache-Control: public, max-age=<FEDIFINANCE_FEDERATION_CACHE_SECS>` (Standard 3600 s), dazu
+  `ETag` (SHA-256 des Dokuments) und `304` bei `If-None-Match`.
+- **Discovery-Client** (`federation::Discovery`, `resolve`/`refresh`): zu einer Domain wie `f1.com` fragt er NodeInfo (muss
+  FediFinance mit ActivityPub sein), WebFinger (`subject` muss der angefragte `acct:`-URI sein) und den Actor ab und prüft diesen
+  (`Actor::validate`: fester Context, `id` = abgerufene URL, Typ, Pflichtfelder, `inbox`/`outbox` auf derselben Origin). Alle
+  Links (NodeInfo, Actor) müssen auf der **Origin der angefragten Domain** liegen; Weiterleitungen werden nicht verfolgt, Antworten sind
+  auf 256 KiB begrenzt, der Timeout beträgt 5 s. So kann ein Server weder den Actor eines anderen ausgeben noch den Client auf
+  beliebige Adressen schicken. IP-Adressen sind als Domain nur im unsicheren Entwicklungsmodus zugelassen. Weiterer SSRF-Schutz
+  (Adressbereiche beim Auflösen, Rate-Limits, Blocklist) folgt mit E05-10; deshalb gibt es bewusst **keinen** API-Endpunkt, der
+  beliebige Domains abruft – der Client wird von E04-04/E05-06 intern genutzt.
+- **Caching fremder Instanzen:** im Speicher (höchstens 1024 Einträge), je Domain; die Gültigkeit folgt `Cache-Control: max-age` des
+  Actors, höchstens aber `FEDIFINANCE_FEDERATION_CACHE_SECS`; `no-store`, `no-cache`, `private` und `max-age=0` schalten das
+  Caching ab. `refresh` fragt immer neu und ersetzt den Eintrag (z. B. nach einer Änderungsmeldung des Partners). Fehler werden
+  nicht gecacht.
+- **Konfiguration:** `FEDIFINANCE_FEDERATION_DOMAIN`, `FEDIFINANCE_FEDERATION_CACHE_SECS`, `FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP`
+  ([backend.md](backend.md#konfiguration)). Produktiv wird `https` verwendet; mit `ALLOW_INSECURE_HTTP=true` (nur lokal und in Tests)
+  `http`.
+- **Test:** `backend/crates/api/tests/federation.rs` startet zwei Instanzen (je eine Postgres-Datenbank) auf dem Loopback-Interface,
+  lässt sie sich gegenseitig über echtes HTTP finden und prüft Sichtbarkeit, ETag/304, Cache-Gültigkeit und Negativfälle
+  (andere Software, Actor auf fremder Origin, falsches `subject`, nicht erreichbar, ungültige Domain).
 
 ## Eigenes Vokabular (JSON-LD)
 

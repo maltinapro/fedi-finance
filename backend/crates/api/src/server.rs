@@ -82,6 +82,16 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             "FEDIFINANCE_S3_ENDPOINT is not set: logo and signature uploads are disabled"
         );
     }
+    if let Some(federation) = &config.federation {
+        state = state.with_federation(Arc::new(crate::federation::Federation::new(
+            federation,
+            http.clone(),
+        )));
+    } else {
+        tracing::info!(
+            "FEDIFINANCE_FEDERATION_DOMAIN is not set: the federation endpoints are disabled"
+        );
+    }
     if let Some(key) = &auth.admin_api_key {
         state = state.with_admin(Arc::new(RauthyAdmin::new(
             http,

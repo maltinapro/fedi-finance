@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+fedifinance-federation = { version = "0.1.0", path = "../federation" }
 thiserror = "2.0.21"
 
 [lints]

@@ -1,0 +1,332 @@
+//! Discovery of the federation (E05-03): the endpoints through which other instances find this one (WebFinger,
+//! NodeInfo, actor document) and the client with which this instance finds others ([`discovery`]).
+//!
+//! The endpoints are public and live outside of `/api/v1`, because their paths are fixed by the standards. They
+//! answer 404 unless `FEDIFINANCE_FEDERATION_DOMAIN` is set. The actor document contains only the company data
+//! that is released to everybody ([`Audience::Public`]), see `docs/federation.md`.
+
+pub mod discovery;
+
+use std::time::Duration;
+
+use axum::{
+    Router,
+    extract::State,
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use fedifinance_common::config::FederationConfig;
+use fedifinance_federation::{
+    Actor, Domain, Scheme,
+    actor::{self, PostalAddress},
+    nodeinfo::{self, NodeInfo},
+    webfinger::{self, Jrd},
+};
+use fedifinance_infra::masterdata::{COMPANY_ID, EntityType, MasterData};
+use ring::digest;
+use serde::{Deserialize, Serialize};
+use time::format_description::well_known::Rfc3339;
+
+use crate::{
+    AppState,
+    company::{Audience, CompanyData},
+    error::{ApiError, Problem},
+    extract::ApiQuery,
+    masterdata::restore,
+};
+
+pub use discovery::{Discovery, DiscoveryError, RemoteInstance};
+
+/// This instance in the federation: under which domain it is found, and the client for the other instances.
+pub struct Federation {
+    pub domain: Domain,
+    scheme: Scheme,
+    cache: Duration,
+    pub discovery: Discovery,
+}
+
+impl Federation {
+    pub fn new(config: &FederationConfig, http: crate::auth::http::HttpClient) -> Self {
+        let scheme = if config.allow_insecure_http {
+            Scheme::Http
+        } else {
+            Scheme::Https
+        };
+        Self {
+            domain: config.domain.clone(),
+            scheme,
+            cache: config.cache,
+            discovery: Discovery::new(http, scheme, config.allow_insecure_http, config.cache),
+        }
+    }
+
+    /// `https://f1.com`
+    pub fn origin(&self) -> String {
+        self.domain.origin(self.scheme)
+    }
+
+    /// The URL of the actor of this instance.
+    pub fn actor_url(&self) -> String {
+        format!("{}/actor", self.origin())
+    }
+
+    fn cache_control(&self) -> HeaderValue {
+        HeaderValue::from_str(&format!("public, max-age={}", self.cache.as_secs()))
+            .unwrap_or_else(|_| HeaderValue::from_static("no-cache"))
+    }
+}
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/.well-known/webfinger", get(webfinger))
+        .route("/.well-known/nodeinfo", get(nodeinfo_links))
+        .route("/nodeinfo/2.1", get(nodeinfo_document))
+        .route("/actor", get(actor_document))
+}
+
+fn enabled(state: &AppState) -> Result<&Federation, ApiError> {
+    state.federation.as_deref().ok_or_else(|| {
+        ApiError::not_found("the federation is not enabled (FEDIFINANCE_FEDERATION_DOMAIN)")
+    })
+}
+
+/// A JSON document that other instances may cache: with `Cache-Control` and `ETag`; `304` if they have it already.
+fn document(
+    federation: &Federation,
+    request: &HeaderMap,
+    content_type: &'static str,
+    body: &impl Serialize,
+) -> Result<Response, ApiError> {
+    let bytes = serde_json::to_vec(body).map_err(ApiError::internal)?;
+    let etag = etag(&bytes);
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, federation.cache_control());
+    if let Ok(value) = HeaderValue::from_str(&etag) {
+        headers.insert(header::ETAG, value);
+    }
+    if matches_etag(request, &etag) {
+        return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+    }
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    Ok((StatusCode::OK, headers, bytes).into_response())
+}
+
+fn etag(bytes: &[u8]) -> String {
+    let hash: String = digest::digest(&digest::SHA256, bytes)
+        .as_ref()
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("\"{hash}\"")
+}
+
+/// Whether `If-None-Match` names the current version (weak comparison, as for GET).
+fn matches_etag(request: &HeaderMap, etag: &str) -> bool {
+    request
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .any(|candidate| candidate == "*" || candidate.trim_start_matches("W/") == etag)
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct WebFingerParams {
+    /// The resource to look up: `acct:<domain>@<domain>` or the URL of the actor.
+    #[param(example = "acct:f1.com@f1.com")]
+    pub resource: String,
+    /// Only links of this relation are requested; the answer always contains the actor link.
+    pub rel: Option<String>,
+}
+
+/// WebFinger (RFC 7033): finds the actor of the company by its `acct:` URI. The user part of the URI is the domain
+/// itself, as the instance has one actor (like an instance actor in Mastodon).
+#[utoipa::path(
+    get,
+    path = "/.well-known/webfinger",
+    tag = "federation",
+    params(WebFingerParams),
+    responses(
+        (status = 200, description = "The JSON Resource Descriptor with the link to the actor",
+            content_type = "application/jrd+json"),
+        (status = 304, description = "The document did not change (`If-None-Match`)"),
+        (status = 400, description = "The parameter `resource` is missing",
+            body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "The resource is not this instance, or the federation is not enabled",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn webfinger(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(params): ApiQuery<WebFingerParams>,
+) -> Result<Response, ApiError> {
+    let federation = enabled(&state)?;
+    let actor_url = federation.actor_url();
+    if !webfinger::names_actor(&params.resource, &federation.domain, &actor_url) {
+        return Err(ApiError::not_found("this instance has no such resource"));
+    }
+    document(
+        federation,
+        &headers,
+        webfinger::MEDIA_TYPE,
+        &Jrd::for_actor(&federation.domain, &actor_url),
+    )
+}
+
+/// The NodeInfo discovery document (`/.well-known/nodeinfo`): links to the NodeInfo document.
+#[utoipa::path(
+    get,
+    path = "/.well-known/nodeinfo",
+    tag = "federation",
+    responses(
+        (status = 200, description = "Links to the NodeInfo documents", content_type = "application/json"),
+        (status = 304, description = "The document did not change (`If-None-Match`)"),
+        (status = 404, description = "The federation is not enabled",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn nodeinfo_links(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let federation = enabled(&state)?;
+    let links = nodeinfo::Links::new(&format!("{}/nodeinfo/2.1", federation.origin()));
+    document(federation, &headers, "application/json", &links)
+}
+
+/// The NodeInfo 2.1 document: software, protocol and the vocabulary version. Other instances use it to recognise
+/// FediFinance before they look at the actor.
+#[utoipa::path(
+    get,
+    path = "/nodeinfo/2.1",
+    tag = "federation",
+    responses(
+        (status = 200, description = "NodeInfo 2.1", content_type = "application/json"),
+        (status = 304, description = "The document did not change (`If-None-Match`)"),
+        (status = 404, description = "The federation is not enabled",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn nodeinfo_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let federation = enabled(&state)?;
+    document(
+        federation,
+        &headers,
+        nodeinfo::MEDIA_TYPE_2_1,
+        &NodeInfo::new(env!("CARGO_PKG_VERSION")),
+    )
+}
+
+/// The actor of the company (`ff:Company`, vocabulary `ns/v1`): name, legal form and the data the company released
+/// to everybody (`visibility` of the company; private by default).
+#[utoipa::path(
+    get,
+    path = "/actor",
+    tag = "federation",
+    responses(
+        (status = 200, description = "The actor document", content_type = "application/activity+json"),
+        (status = 304, description = "The document did not change (`If-None-Match`)"),
+        (status = 404, description = "The company is not configured yet, or the federation is not enabled",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn actor_document(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let federation = enabled(&state)?;
+    let version = MasterData::new(state.db.clone())
+        .get(EntityType::Company, COMPANY_ID, None)
+        .await?
+        .ok_or_else(|| ApiError::not_found("the company is not configured"))?;
+    let data: CompanyData = restore(&version)?;
+    let actor = build_actor(federation, &data, &version)?;
+    document(federation, &headers, actor::MEDIA_TYPE, &actor)
+}
+
+/// Maps the public view of the company to the actor. Only [`CompanyData::shared_with`] is used, so a field that
+/// is not released cannot leak into the document.
+fn build_actor(
+    federation: &Federation,
+    data: &CompanyData,
+    version: &fedifinance_infra::masterdata::Version,
+) -> Result<Actor, ApiError> {
+    let shared = data.shared_with(Audience::Public);
+    let origin = federation.origin();
+    let version_number = u32::try_from(version.version).map_err(ApiError::internal)?;
+    let mut actor = Actor::new(
+        &federation.actor_url(),
+        &shared.name,
+        shared.legal_form.as_str(),
+        version_number,
+    );
+    actor.preferred_username = Some(federation.domain.to_string());
+    actor.inbox = Some(format!("{origin}/inbox"));
+    actor.outbox = Some(format!("{origin}/outbox"));
+    actor.updated = Some(
+        version
+            .valid_from
+            .format(&Rfc3339)
+            .map_err(ApiError::internal)?,
+    );
+    actor.address = shared.address.map(|address| PostalAddress {
+        street: address.street,
+        postal_code: address.postal_code,
+        city: address.city,
+        country: address.country,
+    });
+    actor.email = shared.email;
+    actor.phone = shared.phone;
+    actor.url = shared.website;
+    actor.vat_id = shared.vat_id;
+    actor.tax_number = shared.tax_number;
+    actor.register_court = shared.register_court;
+    actor.register_number = shared.register_number;
+    actor.managing_directors = shared.managing_directors;
+    actor.bank_accounts = shared
+        .bank_accounts
+        .into_iter()
+        .map(|account| actor::BankAccount {
+            account_holder: account.account_holder,
+            bank_name: account.bank_name,
+            iban: account.iban,
+            bic: account.bic,
+        })
+        .collect();
+    Ok(actor)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn if_none_match_is_compared_weakly_and_accepts_lists() {
+        let tag = etag(b"{}");
+        let request = |value: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::IF_NONE_MATCH, HeaderValue::from_str(value).unwrap());
+            headers
+        };
+        assert!(matches_etag(&request(&tag), &tag));
+        assert!(matches_etag(&request(&format!("W/{tag}")), &tag));
+        assert!(matches_etag(&request(&format!("\"other\", {tag}")), &tag));
+        assert!(matches_etag(&request("*"), &tag));
+        assert!(!matches_etag(&request("\"other\""), &tag));
+        assert!(!matches_etag(&HeaderMap::new(), &tag));
+    }
+
+    #[test]
+    fn the_etag_depends_on_the_content() {
+        assert_eq!(etag(b"a"), etag(b"a"));
+        assert_ne!(etag(b"a"), etag(b"b"));
+    }
+}

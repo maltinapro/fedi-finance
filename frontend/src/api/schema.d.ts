@@ -4,6 +4,63 @@
  */
 
 export interface paths {
+  '/.well-known/nodeinfo': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The NodeInfo discovery document (`/.well-known/nodeinfo`): links to the NodeInfo document. */
+    get: operations['nodeinfo_links']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/.well-known/webfinger': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * WebFinger (RFC 7033): finds the actor of the company by its `acct:` URI. The user part of the URI is the domain
+     *     itself, as the instance has one actor (like an instance actor in Mastodon).
+     */
+    get: operations['webfinger']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/actor': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The actor of the company (`ff:Company`, vocabulary `ns/v1`): name, legal form and the data the company released
+     *     to everybody (`visibility` of the company; private by default).
+     */
+    get: operations['actor_document']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/articles': {
     parameters: {
       query?: never
@@ -457,6 +514,26 @@ export interface paths {
     }
     /** Liveness probe: the process is running and serving requests. Does not touch dependencies. */
     get: operations['health']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/nodeinfo/2.1': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The NodeInfo 2.1 document: software, protocol and the vocabulary version. Other instances use it to recognise
+     *     FediFinance before they look at the actor.
+     */
+    get: operations['nodeinfo_document']
     put?: never
     post?: never
     delete?: never
@@ -1122,6 +1199,131 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  nodeinfo_links: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Links to the NodeInfo documents */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description The document did not change (`If-None-Match`) */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  webfinger: {
+    parameters: {
+      query: {
+        /**
+         * @description The resource to look up: `acct:<domain>@<domain>` or the URL of the actor.
+         * @example acct:f1.com@f1.com
+         */
+        resource: string
+        /** @description Only links of this relation are requested; the answer always contains the actor link. */
+        rel?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The JSON Resource Descriptor with the link to the actor */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/jrd+json': unknown
+        }
+      }
+      /** @description The document did not change (`If-None-Match`) */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The parameter `resource` is missing */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The resource is not this instance, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  actor_document: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The actor document */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/activity+json': unknown
+        }
+      }
+      /** @description The document did not change (`If-None-Match`) */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The company is not configured yet, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   list_articles: {
     parameters: {
       query?: {
@@ -2995,6 +3197,42 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['Status']
+        }
+      }
+    }
+  }
+  nodeinfo_document: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description NodeInfo 2.1 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description The document did not change (`If-None-Match`) */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
         }
       }
     }
