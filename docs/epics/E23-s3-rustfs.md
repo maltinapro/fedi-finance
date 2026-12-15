@@ -145,11 +145,20 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   *Umsetzung (11.12.2026):* Entscheidung „RustFS statt SeaweedFS“ in allen genannten Dokumenten eingetragen; Nr. 17 trennt
   die in E23-01 belegten Punkte von den Hardware-Nachweisen (E12-04/E12-15). storage.md trägt oben einen Hinweis, die
   Abschnitte 2–8 folgen in E23-06.
-- [ ] **E23-03 Bucket- und Benutzer-Provisioning als Code** (#180) – `deploy/rustfs/` mit Policy-Vorlagen `data`/`archive`,
+- [x] **E23-03 Bucket- und Benutzer-Provisioning als Code** (#180) – `deploy/rustfs/` mit Policy-Vorlagen `data`/`archive`,
   Lifecycle-Regeln, idempotentem `provision-tenant.sh` (`rc`; nur `lifecycle rule import`, nicht `rule add`),
   `check-archive.sh`, statischem Policy-Test. Seit 12.12.2026 läuft das Skript je Mandant als Helm-Hook-Job im
   Mandanten-Namespace gegen dessen eigenen RustFS (Root aus `s3-root`), nicht mehr zentral
   ([Topologie](#topologie-ein-rustfs-cluster-je-mandant)). AK: zwei Läufe ohne Fehler und mit gleichem Ergebnis, Test grün.
+  *Umsetzung (15.12.2026):* [`deploy/rustfs/`](../../deploy/rustfs/README.md), gegen `rustfs/rustfs:1.0.7` (`rc` 0.1.38) geprüft:
+  zwei Läufe fehlerfrei; je Benutzer genau seine Policy, 4 Lifecycle-Regeln, Archiv „Versioning: enabled, Object Lock: enabled
+  (verified)“; `check-archive.sh` grün mit `GOVERNANCE` und `COMPLIANCE` (und rot, wenn man ihm Root-Zugang als Archiv-Benutzer gibt).
+  Ergebnisse: `rc bucket create --with-lock --ignore-existing` auf einem Bucket **ohne** Lock endet mit einem Konflikt
+  (Exit 6, „cannot be enabled retroactively“), das Skript meldet das klar; `rule import` ersetzt alle Regeln (idempotent);
+  das Importformat kennt `abortIncompleteMultipartUploadDays` und steht in jeder der vier Regeln (so bleibt es bei genau 4 Regeln);
+  `rc object copy --retention-mode … --retain-until …` setzt die Retention beim Upload (kein `curl` nötig); `rc` weigert sich,
+  eine GOVERNANCE-Frist ohne `--bypass` zu verkürzen (clientseitig), mit `--bypass` lehnt der Server wegen der fehlenden Policy-Aktion ab.
+  Der Test `tests/s3_policies.rs` prüft die Policy-Dateien statisch; CI prüft die Skripte mit `sh -n`.
 - [ ] **E23-04 Dev-Stack: RustFS statt SeaweedFS** (#181) – Compose-Service `s3` mit `rustfs/rustfs`, Volume `rustfs-data`,
   Konsole 9001, `init-s3.sh` und `make dev-check-s3`, Makefile (`run` mit Data-Benutzer), `.env.example`, CI, Doku. AK:
   `make dev` zweimal fehlerfrei, Logo-Upload, CI grün, RAM dokumentiert.

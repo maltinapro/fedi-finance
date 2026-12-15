@@ -84,11 +84,13 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
   kann nur verlängert, nie verkürzt werden (z. B. bei Fristverlängerung); für Prüfungen/Streitfälle ist ein **Legal Hold** möglich.
 - **Modus:** Compliance (Produktion): auch Admins können vor Ablauf nicht löschen oder ändern. Governance (Dev/Test): nur mit
   besonderem Recht umgehbar, damit Testdaten wieder entfernt werden können. Helm-Wert `s3.archive.objectLockMode`.
-- **Berechtigungen:** Die Archiv-Credentials erlauben nur `GetObject`, `PutObject`, `PutObjectRetention`, `GetObjectRetention`,
-  `ListBucket` auf diesem Bucket: kein `DeleteObjectVersion`, kein `BypassGovernanceRetention`, keine Änderung der
-  Bucket-/Object-Lock-Konfiguration (per Bucket-Policy bzw. Nutzerrechte des Providers). Ob die IAM-Rechte von SeaweedFS
-  so fein einstellbar sind, ist im Spike E12-04 zu prüfen; sonst gilt als Mindestschutz der Compliance-Modus (auch mit
-  Bypass nicht löschbar).
+- **Berechtigungen:** Die Archiv-Credentials (Vorlage `deploy/rustfs/policies/archive.json`, Test `tests/s3_policies.rs`) erlauben
+  nur auf dem Bucket `ListBucket`, `ListBucketVersions`, `GetBucketVersioning` und `GetBucketObjectLockConfiguration` (die beiden
+  letzten braucht die Startup-Prüfung aus E08-01) und auf den Objekten `GetObject`, `GetObjectVersion`, `PutObject`,
+  `PutObjectRetention`, `GetObjectRetention`, `PutObjectLegalHold` und `GetObjectLegalHold` (Legal Hold für Prüfungen/Streitfälle).
+  Bewusst **nicht**: `DeleteObject*`, `BypassGovernanceRetention`, `PutBucket*` (u. a. `PutBucketLifecycle`,
+  `PutBucketObjectLockConfiguration`) und `s3:*`. `deploy/rustfs/check-archive.sh` prüft das mit den echten Zugangsdaten
+  (Löschen der Version und Verkürzen der Frist scheitern; Stand E23-03, gegen `rustfs/rustfs:1.0.7`, im Cluster in E12-04 zu wiederholen).
 - **Sicherheitsgrenze:** Object Lock ist in SeaweedFS eine Funktion der S3-Schicht (Retention in den Filer-Metadaten). Wer Zugriff auf
   Filer-, Master- oder Volume-Ports bzw. `weed shell` hat, umgeht sie. Diese Ports sind nur im Namespace `storage` erreichbar
   (NetworkPolicy, kein Ingress), Admin-Zugang haben nur Provisioner und Betreiber; zusätzlich schützt das Offsite-Replikat mit
@@ -115,6 +117,7 @@ Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer a
 | `archive`-Bucket | derselbe Job: Bucket **mit Object Lock und Versioning**, eigener Benutzer mit eingeschränkten Rechten (siehe Abschnitt 4) | Secret `fedifinance-s3-archive` (gleiches Format), ConfigMap mit Bucketname |
 
 - **Ein Weg für beide Buckets:** Es gibt keinen Bucket-Claim-Mechanismus wie Rooks `ObjectBucketClaim` mehr; der Provisioner-Job (idempotent, Wiederholung ändert nichts) ersetzt ihn. Bietet SeaweedFS später ein COSI-Backend mit Object Lock, kann das den Job ersetzen. Das Chart bleibt davon unberührt (S3-Vertrag).
+- **Als Code:** Policy-Vorlagen, Lifecycle-Regeln, das idempotente `provision-tenant.sh` und `check-archive.sh` liegen in [`deploy/rustfs/`](../deploy/rustfs/README.md) (E23-03); der Rest dieses Abschnitts folgt in E23-06.
 - **Reclaim-Policy:** Der `data`-Bucket wird beim Offboarding vom Provisioner geleert und gelöscht, der `archive`-Bucket **nie** automatisch (Object Lock verhindert es ohnehin, und das Provisioning legt ihn außerhalb des Release-Lebenszyklus an).
 - **Provisioner-Zugang:** Mit einem RustFS je Mandant (S9) liegt der Root-Zugang als Secret `s3-root` im Mandanten-Namespace und gilt nur für dessen Cluster; nur die RustFS-Pods und der Provisioning-Job (Helm-Hook) mounten ihn, der Job schreibt per ServiceAccount mit minimaler RBAC-Berechtigung nur die beiden Zielsecrets. Das Backend darf keine Secrets lesen.
 - **Rotation:** Zugangsdaten werden regelmäßig rotiert (Provisioner legt neuen Key an, schreibt das Secret, Pods werden neu gestartet, alter Key wird nach einer Übergangszeit gelöscht, E12-09).
