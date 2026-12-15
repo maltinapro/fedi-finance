@@ -3,12 +3,14 @@
 ## Deployment
 
 - Zielplattform: Kubernetes (**k3s**, siehe [Node-Plattform](#node-plattform)). Bereitstellung mit Helm.
-- Chart `fedifinance` (Backend, Frontend, AI-Gateway, DB-Cluster-CR, PVCs, Ingress, NetworkPolicy, ServiceAccount, Secret-Referenzen;
+- Chart `fedifinance` (Backend, Frontend, AI-Gateway, DB-Cluster-CR, RustFS-Cluster des Mandanten (`rustfs.enabled`) samt Provisioning-Job, PVCs, Ingress, NetworkPolicy, ServiceAccount, Secret-Referenzen;
   PDFCraft optional im Namespace mit `pdfcraft.enabled`, sonst geteilter Dienst über `pdfcraft.url`, siehe [pdfcraft.md](pdfcraft.md#4-betrieb)).
 - Neuer Kunde = neuer Helm-Release im Namespace `tenant-<id>`: `helm install tenant-<id> deploy/helm/fedifinance -n tenant-<id> -f values-<id>.yaml`.
   Ein Provisioning-Skript/Operator legt Namespace, Quota, Domain/Zertifikat und Release an; der Release bringt die Rauthy-Instanz des Mandanten mit (Identity je Namespace, [identity.md](identity.md), E12-17).
-- Cluster-Basis (einmalig): **k3s** (mind. 3 Server-Nodes, eingebettetes etcd), **CloudNativePG** (Operator) auf lokalen SSDs der Nodes, StorageClasses für die lokalen Platten; die S3-Dienste (**RustFS**) und PostgreSQL-Cluster laufen **je Mandant** im Namespace und replizieren ihre Daten selbst (siehe [storage.md](storage.md#6-cluster-storage)), Ingress-Controller, cert-manager, Velero, Monitoring (Prometheus/Grafana/Loki),
+- Cluster-Basis (einmalig): **k3s** (mind. 3 Server-Nodes, eingebettetes etcd), **CloudNativePG** (nur der Operator) und StorageClasses für die lokalen Platten auf den SSDs der Nodes, Ingress-Controller, cert-manager, Velero, Monitoring (Prometheus/Grafana/Loki),
   PDFCraft + Valkey (geteilt, ohne Ingress; Image `ghcr.io/maltinapro/pdfcraft-backend`, Version gepinnt), später GPU Operator.
+- Zustandsbehaftete Dienste gehören **nicht** zur Cluster-Basis, sondern zum Mandanten-Release: PostgreSQL (CloudNativePG-Cluster) und der **RustFS-Cluster** (3 Pods, Erasure Coding) laufen je Mandant im eigenen Namespace und verteilen ihre Daten selbst
+  (siehe [storage.md](storage.md#6-cluster-storage)); es gibt keinen gemeinsamen S3-Cluster im Namespace `storage`.
 - Alle Komponenten Open Source.
 
 ## Mandanten-Lebenszyklus
@@ -134,7 +136,7 @@ Start mit drei Servern, dann einzeln weitere Server dazu (Scale-out). Das passt 
   altes entfernen), RustFS per Decommission/neuem Pool ([E23](epics/E23-s3-rustfs.md#topologie-ein-rustfs-cluster-je-mandant)); Runbook in E12-15, kein Muss beim Wachstum.
 - **Ausfallreserve:** Mit N Nodes muss die Last eines ausgefallenen Nodes auf die übrigen passen (Auslastung je Node unter (N−1)/N, bei 3 Nodes ca. 2/3, bei 6 Nodes ca. 5/6).
   Ab vier Nodes kann ein ausgefallener Node durch einen anderen ersetzt werden: Die betroffenen Mandanten bauen ihr drittes Replikat (PostgreSQL) bzw. ihr drittes
-  Laufwerk (RustFS, nach Plattentausch/Heal) auf einem freien Node neu auf, statt zu warten.
+  Laufwerk (RustFS: neues PV auf dem freien Node, danach Heal; die Pods sind über lokale PVs an Nodes gebunden) neu auf, statt zu warten.
 - **Steuerung:** etcd bleibt auf den ersten drei Server-Nodes; ab ca. 7–10 Nodes optional auf 5 Server-Nodes erhöhen. Netzwerk: SFP+-Switch mit genug Ports einplanen.
 - **Wann ein neuer Node:** Alarm bei RAM-Requests > ca. 60 % des Clusters oder Plattenfüllstand > 70 % (E17-04, Profile in E12-11).
 
@@ -142,20 +144,20 @@ Start mit drei Servern, dann einzeln weitere Server dazu (Scale-out). Das passt 
 
 Entscheidungen (11/2026), Begründung der Storage-Seite in [storage.md](storage.md#8-offsite-backup-und-archiv-replikat):
 
-- **PostgreSQL** (WAL, PITR) sichert **CloudNativePG/Barman**; das **Archiv** (SeaweedFS-Buckets mit Object Lock) sichert ein eigener Replikationsjob; **Velero** sichert nur Kubernetes-Objekte, keine Volume-Daten (es gibt keine CSI-Snapshots auf lokalen PVs; Velero sichert auch keine S3-Objekte). Jeder Dienst sichert also seine Daten selbst.
-- **Offsite ist Pflicht:** Alle Backups liegen in einem anderen Fehlerbereich als der Cluster (anderer Standort, in der EU, eigene Zugangsdaten). Die Replikation im Cluster (CloudNativePG, SeaweedFS) ist kein Backup.
+- **PostgreSQL** (WAL, PITR) sichert **CloudNativePG/Barman**; das **Archiv** (RustFS-Buckets mit Object Lock) sichert ein eigener Replikationsjob; **Velero** sichert nur Kubernetes-Objekte, keine Volume-Daten (es gibt keine CSI-Snapshots auf lokalen PVs; Velero sichert auch keine S3-Objekte). Jeder Dienst sichert also seine Daten selbst.
+- **Offsite ist Pflicht:** Alle Backups liegen in einem anderen Fehlerbereich als der Cluster (anderer Standort, in der EU, eigene Zugangsdaten). Die Replikation im Cluster (CloudNativePG, RustFS-Erasure-Coding) ist kein Backup.
 - Regel **3-2-1**: Live-Daten (Cluster, repliziert) + Offsite-Kopie auf einem zweiten System; zusätzlich schützt Versioning/Object Lock im Offsite-Ziel vor Ransomware und Fehlbedienung.
 
 | Ebene | Werkzeug | Inhalt | Ziel (Offsite) | Rhythmus / RPO |
 | --- | --- | --- | --- | --- |
 | Kubernetes-Objekte | **Velero** (nur Objekte, kein Volume-Backup; optional Kopia-Dateibackup für einzelne nicht reproduzierbare PVCs, die kein hostPath-Volume sind) | Manifeste, CRs (CloudNativePG, Helm-Release-Werte), Secrets | Bucket `velero` | täglich (Nacht), RPO 24 h |
-| PostgreSQL (Mandanten-DBs inkl. Rauthy-DB, SeaweedFS-Filer-Metastore) | CloudNativePG: Barman-Cloud-Plugin, fortlaufende WAL-Archivierung, Basis-Backup täglich | Datenbanken, PITR | Bucket `postgres` | RPO ≤ 5 min (`archive_timeout` 5 min) |
+| PostgreSQL (Mandanten-DBs inkl. Rauthy-DB) | CloudNativePG: Barman-Cloud-Plugin, fortlaufende WAL-Archivierung, Basis-Backup täglich | Datenbanken, PITR | Bucket `postgres` | RPO ≤ 5 min (`archive_timeout` 5 min) |
 | Dokumentenarchiv | **Archiv-Replikator** (CronJob des Backends, siehe unten) | `archive`-Bucket (PDFs/XML/Snapshots mit Retention) und `data/uploads/` | Bucket je Mandant mit Object Lock | RPO ≤ 15 min nach Freigabe, Alarm bei > 1 h Rückstand |
 | Reine Daten | Logischer Export (E13-04), unabhängig von Kubernetes | Portable Sicherung | auf Anforderung | – |
 | Cluster-Steuerung | k3s-etcd-Snapshots (S3-Upload), Cluster-Konfiguration per GitOps/Velero | Cluster-Zustand | Bucket `cluster` | täglich |
 
 **Offsite-Ziel (Entscheidung):** S3-API mit Object Lock und Versioning, EU, getrennte Verwaltung/Zugangsdaten vom Cluster.
-Referenzimplementierung ist ein eigener **SeaweedFS**-Server an einem zweiten Standort (Object Lock getestet, OSS, mit eigener Redundanz der Platten); gleichwertig ist jeder
+Referenzimplementierung ist ein eigener **RustFS**-Server an einem zweiten Standort (Object Lock getestet, OSS, mit eigener Redundanz: mindestens zwei Platten mit Erasure Coding oder zwei Server; ein Betreiber-Ziel mit einem Offsite-Bucket je Mandant); gleichwertig ist jeder
 EU-S3-Dienst eines anderen Anbieters mit nachgewiesenem Object Lock, da nur die S3-API verwendet wird. Garage und MinIO scheiden aus (kein Object Lock bzw. Lizenz/Images).
 Bevor das Ziel produktiv genutzt wird, ist der Object-Lock-Test aus E13-01 zu bestehen.
 
@@ -186,8 +188,8 @@ Nach einem Restore werden Löschungen und Sperren aus dem Löschprotokoll erneut
 | --- | --- | --- |
 | Einzelner Mandant (Namespace, Fehlbedienung) | RTO ≤ 4 h | Velero-Restore der Objekte in den Namespace, DB per PITR (CloudNativePG `recovery`), Archiv unverändert |
 | Datenbank-Korruption | RTO ≤ 2 h | PITR auf Zeitpunkt vor dem Fehler |
-| Ausfall eines Nodes oder einer SSD | kein Ausfall, RTO 0 | Kein Restore nötig: CloudNativePG-Failover, SeaweedFS-Replikate; nach Plattentausch Replikate neu aufbauen (Runbook E12-15) |
-| Verlust des Clusters / des Standorts | RTO ≤ 48 h | Neuer Cluster (min. 3 Nodes, k3s aus etcd-Snapshot oder neu per GitOps), SeaweedFS neu aufsetzen, Velero-Restore der Cluster-Basis, danach Mandanten nacheinander (DB per Barman); Archiv-Buckets aus dem Offsite-Replikat zurückspielen (Retention wird mit übernommen) |
+| Ausfall eines Nodes oder einer SSD | kein Ausfall, RTO 0 | Kein Restore nötig: CloudNativePG-Failover, RustFS-Erasure-Coding je Mandant; nach Plattentausch Heal aller Mandanten (Runbook E12-15) |
+| Verlust des Clusters / des Standorts | RTO ≤ 48 h | Neuer Cluster (min. 3 Nodes, k3s aus etcd-Snapshot oder neu per GitOps), Velero-Restore der Cluster-Basis, danach Mandanten nacheinander: RustFS-Cluster der Mandanten mit dem Mandanten-Release neu aufsetzen, DB per Barman, Archiv aus dem Offsite-Replikat (Retention wird mit übernommen) |
 | Offsite-Ziel verloren | RPO-Lücke bis Neuaufbau | Neues Ziel anlegen, Velero/Barman starten neue Backups, Archiv-Replikator kopiert alles erneut |
 
 - **Restore-Tests:** monatlich automatisiert (ein Mandant in Test-Namespace, DB-PITR, Hash-Prüfung aller Archivobjekte, Bericht), zusätzlich halbjährlich ein vollständiger Notfall-Test des Cluster-Verlusts nach Runbook (E13-07, E13-08).
