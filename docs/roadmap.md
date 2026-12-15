@@ -48,7 +48,7 @@ speichert Belege und PDFs und übernimmt Gestaltung und Editor. Details: [pdfcra
 | [E20](epics/E20-steuerberatung-umstieg.md) | Steuerberatung & Umstieg (DATEV-Export, Migration) | 2 | E04, E06, E08 | offen |
 | [E21](epics/E21-elster-anbindung.md) | ELSTER-Anbindung (ERiC) | 2 | E06, E08, E09, E12 | offen |
 | [E22](epics/E22-identity-rauthy.md) | Identity-Provider je Mandant: Umstieg von Keycloak auf Rauthy | 1 | E02, E03 | fertig (Test gegen echten Drittanbieter offen, siehe [identity.md](identity.md#10-offen)) |
-| [E23](epics/E23-s3-rustfs.md) | S3-Speicher: Umstieg von SeaweedFS auf RustFS | 1 | E00, E04-01 | in Arbeit (E23-01 Spike überwiegend erledigt, E23-02 Entscheidung dokumentiert, E23-03 Provisioning als Code erledigt, E23-04 Dev-Stack auf RustFS erledigt, E23-05 Backend-Tests auf RustFS erledigt, E23-06 Storage-Konzept erledigt) |
+| [E23](epics/E23-s3-rustfs.md) | S3-Speicher: Umstieg von SeaweedFS auf RustFS | 1 | E00, E04-01 | in Arbeit (E23-01 Spike überwiegend erledigt, E23-02 Entscheidung dokumentiert, E23-03 Provisioning als Code erledigt, E23-04 Dev-Stack auf RustFS erledigt, E23-05 Backend-Tests auf RustFS erledigt, E23-06 Storage-Konzept erledigt, E23-07 Betriebsplanung der Epics erledigt) |
 
 (E18 ist seit 11/2026 die Peppol-Anbindung, E20 seit 24.11.2026 Steuerberatung & Umstieg, E21 ELSTER-Anbindung ([elster.md](elster.md)), E22 seit 09.12.2026 der Umstieg auf Rauthy, E23 seit 10.12.2026 der Umstieg auf RustFS; E24 ff. sind frei für spätere Epics, z. B. Mobile, Reporting; Konzept: [peppol.md](peppol.md).)
 
@@ -72,6 +72,6 @@ E-Rechnung, GoBD und DATEV-Export sind Pflicht, aber kein Unterscheidungsmerkmal
    damit Archiv-Bucket und Object-Lock-Tests gleich gegen RustFS entstehen
 4. E05 (Föderation) parallel/danach, sobald E04 steht; mit E05-13 (Demo Unternehmensgruppe) als erstem Vorzeigeszenario
 5. E22 (Rauthy je Mandant) vor E12, damit Deployment und Backup gleich auf den neuen IdP aufsetzen
-6. E12 + E13 (Deployment inkl. PDFCraft-Betrieb E12-12, Backup) und E20 (DATEV-Export, Umstieg) vor dem ersten echten Kunden
+6. E12 + E13 (Deployment inkl. PDFCraft-Betrieb E12-12, Backup) und E20 (DATEV-Export, Umstieg) vor dem ersten echten Kunden; E23 kommt vorher: E12/E13/E17 beschreiben RustFS als Cluster je Mandanten-Namespace, nicht mehr SeaweedFS
 7. E09, E10, E11, E17, E18 (Peppol, nach E05/E07/E08/E12), E21 (ELSTER, mit bzw. nach E09-05; Hersteller-ID früh beantragen, E21-01)
 8. E14 → E15 → E16, später E19

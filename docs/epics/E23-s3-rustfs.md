@@ -188,9 +188,13 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   `git grep -n -i seaweed docs/storage.md docs/operations.md docs/compliance.md` findet nur den Historiensatz im Kopf von storage.md.
   Als **offen** markiert (Hardware, E12-04/E12-15): NetworkPolicy im echten Kubernetes, gezogene SSD, Heal-Dauer und parallele Heals, freier Platz
   auf geteilter Platte, zweiter Pool, stündliche Lifecycle-Regeln (erst RustFS 1.1.0).
-- [ ] **E23-07 Betriebsplanung: Epics auf RustFS** (#184) – E08-01, E12-01/04/07/09/10/11/15/16, E13-01/11, E17-04, Roadmap.
-  E12-01/04/07/10/11 sind am 12.12.2026 schon auf RustFS je Mandant umgestellt; offen sind die übrigen Stellen. AK: E12-04
+- [x] **E23-07 Betriebsplanung: Epics auf RustFS** (#184) – E08-01, E12-01/04/07/09/10/11/15/16, E13-01/11, E17-04, Roadmap.
+  E12-01/04/07/10/11/14 und E19-02 waren am 12.12.2026 schon auf RustFS je Mandant umgestellt und sind gegen die Topologie geprüft; AK: E12-04
   trennt Belegtes (E23-01) und Hardware-Nachweis.
+  *Umsetzung (15.12.2026):* E08-01 (Dev/Test, Startup-Prüfung mit Archiv-Benutzer, Endpoint je Mandant), E12-09 (Rotation per `rc admin service-account`),
+  E12-10 (konkrete Offboarding-Schritte im Mandanten-RustFS), E12-11 (Erweiterung nur per Pool), E12-15 (RustFS-Heal, gestaffelt, Messung auf den Dell-Servern),
+  E12-16 (Drittimage RustFS), E13-01 (RustFS-Referenz, ein Offsite-Ziel mit Bucket je Mandant, `check-archive.sh COMPLIANCE`), E13-11 (Quelle im Mandanten-Namespace,
+  Archivmodus), E17-04 (Alarme je Mandanten-Cluster) und die Roadmap („Empfohlene Reihenfolge“) angepasst. `git grep -n -i seaweed docs/epics` findet nur noch E00-04 und E23.
 - [ ] **E23-08 SeaweedFS entfernen, Doku abschließen** (#185) – Restsuche, README, AGENTS.md, alle Docs, Gesamttest.
   AK: `git grep -i seaweed` nur Historie, `make check` grün.
 
