@@ -168,9 +168,15 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   (`tests/branding.rs`, vorübergehend gegen den Dev-RustFS gerichtet) funktioniert mit dem Data-Benutzer. Leerlauf-RAM rund 31 MiB.
   Die Konsole liegt unter `/rustfs/console/index.html` (die Wurzel `/` antwortet mit 403). Das alte Volume `fedifinance-dev_s3-data` bleibt
   liegen (`docker volume rm fedifinance-dev_s3-data`). Das Backend-Testimage (`branding.rs`) folgt in E23-05.
-- [ ] **E23-05 Backend: Tests und Konfiguration auf RustFS** (#182) – `fedifinance_infra::testing::TestS3` (Buckets per `rc`
+- [x] **E23-05 Backend: Tests und Konfiguration auf RustFS** (#182) – `fedifinance_infra::testing::TestS3` (Buckets per `rc`
   im Container, Archiv-Bucket für E08-01), `branding.rs`, ein Image-Pin mit Test „Compose-Tag = Test-Tag“ und Renovate-Regex,
   `config.rs`, backend.md. AK: `cargo test --workspace` und `cargo deny check` grün, kein SeaweedFS in `backend/`.
+  *Umsetzung (15.12.2026):* `TestS3` (`infra/src/testing.rs`, `RUSTFS_IMAGE`) startet RustFS 1.0.7 per Testcontainers, wartet per
+  `curl /health/ready` im Container (statt `WaitFor::http`: das Feature `http_wait` zöge `reqwest` nach) und legt Buckets per `rc` an
+  (`create_bucket`, `create_archive_bucket` mit Versionierung und Object Lock; geprüft); `branding.rs` nutzt es (3/3 grün). Der Test
+  `infra/tests/rustfs_image.rs` vergleicht `RUSTFS_IMAGE` mit `deploy/dev/compose.yaml` (schlägt nachweislich fehl, wenn nur ein Tag
+  geändert wird). `renovate.json`: Regex-Manager für `RUSTFS_IMAGE` und Gruppe `rustfs` ohne Automerge (Konfiguration validiert).
+  `config.rs`-Kommentare/Test und backend.md auf RustFS.
 - [ ] **E23-06 Storage-Konzept umschreiben** (#183) – storage.md (S4/S7/S8/S9, §2, §4 Sicherheitsgrenze, §5 Provisioning und
   Rotation, §6 Erasure Coding, Kapazität, Plattentausch mit Heal, Quotas, §8) und operations.md; S9 und §5–§7 nach der
   [Topologie je Mandant](#topologie-ein-rustfs-cluster-je-mandant) (S4/S6/S9 sind schon umgestellt). AK: nur noch historische

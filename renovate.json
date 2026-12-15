@@ -47,6 +47,15 @@
       "groupName": "mailpit",
       "automerge": false,
       "pinDigests": true
+    },
+    {
+      "description": "RustFS is young: every update (compose, test constant, later Helm values) is one reviewed PR, never merged automatically. Renovate only moves the default pin; tenants override the image tag in the chart and follow with their next helm upgrade",
+      "matchPackageNames": ["rustfs/rustfs"],
+      "groupName": "rustfs",
+      "automerge": false,
+      "prBodyNotes": [
+        "**RustFS is young.** Read the release notes (https://github.com/rustfs/rustfs/releases) before merging: check the `rc` CLI, health endpoints, Object Lock and lifecycle behaviour against `docs/storage.md` and `deploy/rustfs`. The integration tests `backend/crates/api/tests/branding.rs` and `make dev-check-s3` run against the real image."
+      ]
     }
   ],
   "customManagers": [
@@ -56,6 +65,15 @@
       "managerFilePatterns": ["/^backend/crates/api/tests/rauthy\\.rs$/"],
       "matchStrings": [
         "const \\w+_IMAGE: &str =\\s*\"(?<depName>[^:\"@]+):(?<currentValue>[^@\"]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?\";"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "RUSTFS_IMAGE of the backend test helper (kept equal to deploy/dev/compose.yaml by backend/crates/infra/tests/rustfs_image.rs)",
+      "managerFilePatterns": ["/^backend/crates/infra/src/testing\\.rs$/"],
+      "matchStrings": [
+        "RUSTFS_IMAGE: \\(&str, &str\\) = \\(\"(?<depName>[^\"]+)\", \"(?<currentValue>[^\"]+)\"\\);"
       ],
       "datasourceTemplate": "docker"
     }

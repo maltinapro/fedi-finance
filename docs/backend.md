@@ -68,7 +68,7 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_AI_GATEWAY_CLIENT_ID` / `…_SECRET` (`…_SECRET_FILE`) | – | Client `fedifinance-backend-ai`; seine Tokens tragen die Audience `fedifinance-ai-gateway` |
 | `FEDIFINANCE_VIES_URL` | – (Abfrage aus) | VIES-REST-Endpunkt `…/rest-api/check-vat-number` für die USt-IdNr.-Prüfung (E04-07), z. B. `https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number` |
 | `FEDIFINANCE_S3_ENDPOINT` | – (keine Dateiablage) | S3-Endpunkt des Buckets `data` (Logo, Unterschrift; [storage.md](storage.md#2-s3-vertrag-der-anwendung)); ohne Angabe antworten die Uploads mit 503 |
-| `FEDIFINANCE_S3_REGION` / `FEDIFINANCE_S3_FORCE_PATH_STYLE` | `us-east-1` / `true` | Region der Signatur, Path-Style-Adressierung (SeaweedFS) |
+| `FEDIFINANCE_S3_REGION` / `FEDIFINANCE_S3_FORCE_PATH_STYLE` | `us-east-1` / `true` | Region der Signatur, Path-Style-Adressierung (Standard; RustFS) |
 | `FEDIFINANCE_S3_DATA_BUCKET`, `FEDIFINANCE_S3_DATA_ACCESS_KEY_ID`, `FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY` (`…_FILE`) | – | Pflicht, wenn der Endpoint gesetzt ist |
 | `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
@@ -274,6 +274,10 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
 - `cargo test` startet für Integrationstests ein Postgres per **Testcontainers** (`fedifinance_infra::testing::TestDb`,
   Feature `test-support`); **Docker muss laufen**, weitere manuelle Setups gibt es nicht. Jeder Test erhält eine frische,
   migrierte Datenbank.
+- S3-Tests (`api/tests/branding.rs`) starten **RustFS** per Testcontainers (`fedifinance_infra::testing::TestS3`, gleiche Software
+  wie im Dev-Stack und im Cluster): Buckets legt `create_bucket` bzw. `create_archive_bucket` (Versionierung + Object Lock,
+  für E08-01) per `rc` im Container an. Die Image-Version steht in `RUSTFS_IMAGE` (`infra/src/testing.rs`) und muss
+  `deploy/dev/compose.yaml` entsprechen (`infra/tests/rustfs_image.rs`); Renovate aktualisiert beide in einem PR.
 - Authentifizierung (`tests/auth.rs`, ohne Docker): Verifier mit selbst erzeugten ES256-Schlüsseln und einem festen
   RS256-Vektor (abgelaufen, falscher Issuer/Audience, manipuliert, Algorithmus-Verwechslung, Schlüsselrotation,
   Schlüsselabruf fehlgeschlagen, …), Rollenmatrix über HTTP und JWKS-Abruf gegen einen lokalen Server;
