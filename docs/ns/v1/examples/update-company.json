@@ -1,0 +1,17 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", "https://fedifinance.org/ns/v1"],
+  "id": "https://acme.example/activities/b1c2d3e4-0000-4000-8000-000000000001",
+  "type": "Update",
+  "actor": "https://acme.example/actor",
+  "to": ["https://beta.example/actor"],
+  "published": "2026-12-01T09:30:05Z",
+  "object": {
+    "id": "https://acme.example/actor",
+    "type": ["Organization", "Company"],
+    "version": 4,
+    "updated": "2026-12-01T09:30:00Z",
+    "name": "Acme GmbH",
+    "legalForm": "gmbh",
+    "bankAccounts": [{ "iban": "DE89370400440532013000" }]
+  }
+}

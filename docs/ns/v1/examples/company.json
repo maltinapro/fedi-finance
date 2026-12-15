@@ -1,0 +1,38 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", "https://fedifinance.org/ns/v1"],
+  "id": "https://acme.example/actor",
+  "type": ["Organization", "Company"],
+  "preferredUsername": "acme.example",
+  "inbox": "https://acme.example/inbox",
+  "outbox": "https://acme.example/outbox",
+  "publicKey": {
+    "id": "https://acme.example/actor#main-key",
+    "type": "Multikey",
+    "controller": "https://acme.example/actor",
+    "publicKeyMultibase": "z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+  },
+  "version": 3,
+  "updated": "2026-12-01T09:30:00Z",
+  "name": "Acme GmbH",
+  "legalForm": "gmbh",
+  "address": {
+    "street": "Musterstraße 1",
+    "postalCode": "80331",
+    "city": "München",
+    "country": "DE"
+  },
+  "email": "buchhaltung@acme.example",
+  "url": "https://acme.example/",
+  "vatId": "DE136695976",
+  "registerCourt": "Amtsgericht München",
+  "registerNumber": "HRB 12345",
+  "managingDirectors": ["Erika Mustermann"],
+  "bankAccounts": [
+    {
+      "accountHolder": "Acme GmbH",
+      "bankName": "Musterbank",
+      "iban": "DE89370400440532013000",
+      "bic": "COBADEFFXXX"
+    }
+  ]
+}

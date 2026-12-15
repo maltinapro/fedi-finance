@@ -1,0 +1,86 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", "https://fedifinance.org/ns/v1"],
+  "id": "https://acme.example/invoices/7b8f0f4e-2c3d-4a53-9a47-0d8f3c0b6a11",
+  "type": "Invoice",
+  "attributedTo": "https://acme.example/actor",
+  "to": ["https://beta.example/actor"],
+  "published": "2026-12-15T10:00:00Z",
+  "seller": {
+    "id": "https://acme.example/actor",
+    "name": "Acme GmbH",
+    "legalForm": "gmbh",
+    "address": { "street": "Musterstraße 1", "postalCode": "80331", "city": "München", "country": "DE" },
+    "vatId": "DE136695976",
+    "registerCourt": "Amtsgericht München",
+    "registerNumber": "HRB 12345",
+    "managingDirectors": ["Erika Mustermann"]
+  },
+  "buyer": {
+    "id": "https://beta.example/actor",
+    "name": "Beta AG",
+    "address": { "street": "Beispielweg 7", "postalCode": "10115", "city": "Berlin", "country": "DE" },
+    "vatId": "DE811128135"
+  },
+  "invoiceNumber": "RE-2026-0042",
+  "issueDate": "2026-12-15",
+  "dueDate": "2026-12-29",
+  "deliveryStart": "2026-11-01",
+  "deliveryEnd": "2026-11-30",
+  "currency": "EUR",
+  "vatScheme": "regular",
+  "eInvoiceProfile": "en16931",
+  "buyerReference": "PO-4711",
+  "paymentTerms": "Zahlbar innerhalb von 14 Tagen ohne Abzug.",
+  "paymentReference": "RE-2026-0042",
+  "paymentAccount": { "accountHolder": "Acme GmbH", "iban": "DE89370400440532013000", "bic": "COBADEFFXXX" },
+  "lines": [
+    {
+      "position": 1,
+      "description": "Beratung",
+      "quantity": "10",
+      "unit": "h",
+      "unitPrice": "100.00",
+      "netAmount": "1000.00",
+      "taxCategory": "standard",
+      "taxRate": "19"
+    },
+    {
+      "position": 2,
+      "description": "Fachbuch",
+      "quantity": "2",
+      "unit": "Stk",
+      "unitPrice": "50.00",
+      "netAmount": "100.00",
+      "taxCategory": "standard",
+      "taxRate": "7"
+    }
+  ],
+  "taxBreakdown": [
+    { "taxCategory": "standard", "taxRate": "19", "taxableAmount": "1000.00", "taxAmount": "190.00" },
+    { "taxCategory": "standard", "taxRate": "7", "taxableAmount": "100.00", "taxAmount": "7.00" }
+  ],
+  "netTotal": "1100.00",
+  "taxTotal": "197.00",
+  "grossTotal": "1297.00",
+  "amountDue": "1297.00",
+  "attachment": [
+    {
+      "type": "Document",
+      "name": "RE-2026-0042.pdf",
+      "mediaType": "application/pdf",
+      "url": "https://acme.example/invoices/7b8f0f4e-2c3d-4a53-9a47-0d8f3c0b6a11/document.pdf",
+      "role": "pdf",
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "size": 48213
+    },
+    {
+      "type": "Document",
+      "name": "RE-2026-0042.xml",
+      "mediaType": "application/xml",
+      "url": "https://acme.example/invoices/7b8f0f4e-2c3d-4a53-9a47-0d8f3c0b6a11/einvoice.xml",
+      "role": "xml",
+      "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+      "size": 9120
+    }
+  ]
+}

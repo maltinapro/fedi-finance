@@ -1,0 +1,14 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", "https://fedifinance.org/ns/v1"],
+  "id": "https://beta.example/invoice-status/0c1b7a34-5f5e-4a38-b3a5-7a3c3a2b8d90",
+  "type": "InvoiceStatus",
+  "attributedTo": "https://beta.example/actor",
+  "to": ["https://acme.example/actor"],
+  "published": "2026-12-20T14:12:00Z",
+  "invoice": "https://acme.example/invoices/7b8f0f4e-2c3d-4a53-9a47-0d8f3c0b6a11",
+  "invoiceNumber": "RE-2026-0042",
+  "status": "paid",
+  "paymentDate": "2026-12-20",
+  "paidAmount": "1297.00",
+  "paymentReference": "RE-2026-0042"
+}
