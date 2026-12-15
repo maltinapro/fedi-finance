@@ -7,8 +7,8 @@ genutzt; E03-10 ersetzt sie bevorzugt durch das Paket `@maltinapro/pdfcraft-desi
 | | |
 | --- | --- |
 | Quelle | `frontend/packages/design/src/` in `maltinapro/pdfcraft` (Paket `@maltinapro/pdfcraft-design` 0.1.0) |
-| Gepinnter Commit | [`7ebe7f84daf4b0493b30bba44e2114128f0a95f9`](https://github.com/maltinapro/pdfcraft/tree/7ebe7f84daf4b0493b30bba44e2114128f0a95f9/frontend/packages/design/src) |
-| Übernommen am | 08.12.2026 |
+| Gepinnter Commit | [`76a47ac2af1b98b13cd6d3b3f5ba7d7fe6e37aaa`](https://github.com/maltinapro/pdfcraft/tree/76a47ac2af1b98b13cd6d3b3f5ba7d7fe6e37aaa/frontend/packages/design/src) |
+| Übernommen am | 15.12.2026 |
 
 ## Zuordnung
 

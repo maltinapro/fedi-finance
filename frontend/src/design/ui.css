@@ -72,7 +72,7 @@
 
 .ui-banner-success { color: var(--color-on-surface); background: var(--color-success-container); }
 
-.ui-snackbar { position: fixed; z-index: 20; inset: auto 16px calc(88px + env(safe-area-inset-bottom)) 16px; max-width: 600px; margin-inline: auto; padding: 14px 20px; border-radius: var(--radius-m); background: var(--color-surface-container-highest); color: var(--color-on-surface); box-shadow: 0 4px 16px rgb(0 0 0 / 20%); }
+.ui-snackbar { position: fixed; z-index: 20; inset: auto 16px calc(88px + env(safe-area-inset-bottom)) 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; max-width: 600px; margin-inline: auto; padding: 14px 20px; border-radius: var(--radius-m); background: var(--color-surface-container-highest); color: var(--color-on-surface); box-shadow: 0 4px 16px rgb(0 0 0 / 20%); }
 
 .ui-bottom-sheet { width: 100%; max-width: none; max-height: 85dvh; margin: auto 0 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
 
