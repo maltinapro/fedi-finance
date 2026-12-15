@@ -84,11 +84,12 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
   kann nur verlängert, nie verkürzt werden (z. B. bei Fristverlängerung); für Prüfungen/Streitfälle ist ein **Legal Hold** möglich.
 - **Modus:** Compliance (Produktion): auch Admins können vor Ablauf nicht löschen oder ändern. Governance (Dev/Test): nur mit
   besonderem Recht umgehbar, damit Testdaten wieder entfernt werden können. Helm-Wert `s3.archive.objectLockMode`.
-- **Berechtigungen:** Die Archiv-Credentials erlauben nur `GetObject`, `PutObject`, `PutObjectRetention`, `GetObjectRetention`,
-  `ListBucket` auf diesem Bucket: kein `DeleteObjectVersion`, kein `BypassGovernanceRetention`, keine Änderung der
-  Bucket-/Object-Lock-Konfiguration (per Bucket-Policy bzw. Nutzerrechte des Providers). Ob die IAM-Rechte von SeaweedFS
-  so fein einstellbar sind, ist im Spike E12-04 zu prüfen; sonst gilt als Mindestschutz der Compliance-Modus (auch mit
-  Bypass nicht löschbar).
+- **Berechtigungen:** Die Archiv-Credentials erlauben nur `ListBucket`, `ListBucketVersions`, `GetBucketVersioning` und
+  `GetBucketObjectLockConfiguration` (die beiden letzten für die Startup-Prüfung, E08-01) auf dem Bucket sowie `GetObject`,
+  `GetObjectVersion`, `PutObject`, `PutObjectRetention`, `GetObjectRetention`, `PutObjectLegalHold`, `GetObjectLegalHold`
+  auf den Objekten: kein `DeleteObject*`, kein `BypassGovernanceRetention`, keine Änderung der Bucket-, Lifecycle- oder
+  Object-Lock-Konfiguration (`PutBucket*`). Vorlage: [`deploy/rustfs/policies/archive.json`](../deploy/rustfs/policies/archive.json),
+  festgehalten durch `backend/crates/api/tests/s3_policies.rs`.
 - **Sicherheitsgrenze:** Object Lock ist in SeaweedFS eine Funktion der S3-Schicht (Retention in den Filer-Metadaten). Wer Zugriff auf
   Filer-, Master- oder Volume-Ports bzw. `weed shell` hat, umgeht sie. Diese Ports sind nur im Namespace `storage` erreichbar
   (NetworkPolicy, kein Ingress), Admin-Zugang haben nur Provisioner und Betreiber; zusätzlich schützt das Offsite-Replikat mit
@@ -108,6 +109,8 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
 ## 5. Zugangsdaten und Provisioning
 
 Ziel: Niemand tippt Zugangsdaten ab. Der Provisioner legt Buckets und Benutzer an und schreibt die Zugangsdaten als Secret in den Mandanten-Namespace.
+Buckets, Benutzer, Policies, Lifecycle-Regeln und Quota entstehen aus [`deploy/rustfs/`](../deploy/rustfs/README.md)
+(`provision-tenant.sh`, idempotent, mit `rc` aus dem RustFS-Image; E23-03); die Tabelle unten wird in E23-06 angepasst.
 
 | Schritt | Werkzeug | Ergebnis im Namespace `tenant-<id>` |
 | --- | --- | --- |

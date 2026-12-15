@@ -1,0 +1,9 @@
+{
+  "rules": [
+    { "id": "uploads", "status": "Enabled", "prefix": "uploads/", "expiration": { "days": 30 } },
+    { "id": "previews", "status": "Enabled", "prefix": "previews/", "expiration": { "days": 7 } },
+    { "id": "exports", "status": "Enabled", "prefix": "exports/", "expiration": { "days": 7 } },
+    { "id": "tmp", "status": "Enabled", "prefix": "tmp/", "expiration": { "days": 1 } },
+    { "id": "abort-multipart", "status": "Enabled", "prefix": "", "abortIncompleteMultipartUploadDays": 1 }
+  ]
+}

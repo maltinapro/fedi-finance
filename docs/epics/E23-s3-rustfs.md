@@ -145,11 +145,16 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   *Umsetzung (11.12.2026):* Entscheidung „RustFS statt SeaweedFS“ in allen genannten Dokumenten eingetragen; Nr. 17 trennt
   die in E23-01 belegten Punkte von den Hardware-Nachweisen (E12-04/E12-15). storage.md trägt oben einen Hinweis, die
   Abschnitte 2–8 folgen in E23-06.
-- [ ] **E23-03 Bucket- und Benutzer-Provisioning als Code** (#180) – `deploy/rustfs/` mit Policy-Vorlagen `data`/`archive`,
+- [x] **E23-03 Bucket- und Benutzer-Provisioning als Code** (#180) – `deploy/rustfs/` mit Policy-Vorlagen `data`/`archive`,
   Lifecycle-Regeln, idempotentem `provision-tenant.sh` (`rc`; nur `lifecycle rule import`, nicht `rule add`),
   `check-archive.sh`, statischem Policy-Test. Seit 12.12.2026 läuft das Skript je Mandant als Helm-Hook-Job im
   Mandanten-Namespace gegen dessen eigenen RustFS (Root aus `s3-root`), nicht mehr zentral
   ([Topologie](#topologie-ein-rustfs-cluster-je-mandant)). AK: zwei Läufe ohne Fehler und mit gleichem Ergebnis, Test grün.
+  *Umgesetzt (15.12.2026):* gegen `rustfs/rustfs:1.0.7` geprüft (zwei Läufe, `check-archive.sh` grün). `rc` kann
+  abgebrochene Multipart-Uploads im Importformat (`abortIncompleteMultipartUploadDays`), daher fünfte Regel `abort-multipart`
+  (Präfix leer, 1 Tag). `rc bucket create --with-lock --ignore-existing` bricht bei bestehendem Bucket ohne Lock selbst ab
+  („cannot be enabled retroactively“); das Skript prüft Versioning und Lock zusätzlich per `--json`. Retention beim Upload
+  setzt `rc pipe --retention-mode … --retain-until …`, curl wird nicht gebraucht.
 - [ ] **E23-04 Dev-Stack: RustFS statt SeaweedFS** (#181) – Compose-Service `s3` mit `rustfs/rustfs`, Volume `rustfs-data`,
   Konsole 9001, `init-s3.sh` und `make dev-check-s3`, Makefile (`run` mit Data-Benutzer), `.env.example`, CI, Doku. AK:
   `make dev` zweimal fehlerfrei, Logo-Upload, CI grün, RAM dokumentiert.
