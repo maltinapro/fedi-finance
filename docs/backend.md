@@ -313,6 +313,8 @@ Webpki-Root-Daten (Lizenz CDLA-Permissive-2.0, nicht in der Allowlist), und Zeit
 Einzige Ausnahme in `deny.toml`: `webpki-root-certs` (CDLA-Permissive-2.0) kommt nur testseitig über `testcontainers` → `bollard` →
 `rustls-platform-verifier` in den Baum (Feature `test-support`, nicht im Produktions-Image) und ist deshalb crate-genau erlaubt.
 
+Auch die Föderation (E05) baut deshalb auf dem vorhandenen Stack statt auf `activitypub_federation` (AGPL-3.0, `rsa`, `chrono`, Webpki-Root-Daten; [federation.md](federation.md#bibliothek-und-signaturstandard-adr-e05-01)).
+
 Für die Token-Prüfung gilt dasselbe: Signaturen prüft `ring` (ohnehin über rustls im Abhängigkeitsbaum), kein
 `jsonwebtoken` (zöge `rsa`, RUSTSEC-2023-0071, bzw. aws-lc mit nicht erlaubter OpenSSL-Lizenz). Der JWKS-Abruf nutzt
 `ureq` mit rustls/ring und den Systemzertifikaten (`rustls-native-certs`), nicht die Webpki-Root-Daten.
