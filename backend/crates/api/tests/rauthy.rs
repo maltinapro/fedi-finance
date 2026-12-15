@@ -36,7 +36,7 @@ use uuid::Uuid;
 
 /// The images of the dev stack (`deploy/dev/compose.yaml`, checked by `images_match_the_dev_stack`) and the lines
 /// Renovate updates together with it (`renovate.json`: custom manager for `*_IMAGE` constants). Pinned by digest.
-const RAUTHY_IMAGE: &str = "ghcr.io/sebadob/rauthy:0.38.3@sha256:f49977b946078400e6e112cfea020d4d242b8fa6f99661dd7e9eef63cf36f69d";
+const RAUTHY_IMAGE: &str = "ghcr.io/sebadob/rauthy:0.38.4@sha256:59681c630b6665947a28561fd25267741c6163663eb5ec7acd048bb2846fe51c";
 const MAILPIT_IMAGE: &str =
     "axllent/mailpit:v1.35@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721";
 
