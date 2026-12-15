@@ -159,9 +159,15 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   `rc object copy --retention-mode … --retain-until …` setzt die Retention beim Upload (kein `curl` nötig); `rc` weigert sich,
   eine GOVERNANCE-Frist ohne `--bypass` zu verkürzen (clientseitig), mit `--bypass` lehnt der Server wegen der fehlenden Policy-Aktion ab.
   Der Test `tests/s3_policies.rs` prüft die Policy-Dateien statisch; CI prüft die Skripte mit `sh -n`.
-- [ ] **E23-04 Dev-Stack: RustFS statt SeaweedFS** (#181) – Compose-Service `s3` mit `rustfs/rustfs`, Volume `rustfs-data`,
+- [x] **E23-04 Dev-Stack: RustFS statt SeaweedFS** (#181) – Compose-Service `s3` mit `rustfs/rustfs`, Volume `rustfs-data`,
   Konsole 9001, `init-s3.sh` und `make dev-check-s3`, Makefile (`run` mit Data-Benutzer), `.env.example`, CI, Doku. AK:
   `make dev` zweimal fehlerfrei, Logo-Upload, CI grün, RAM dokumentiert.
+  *Umsetzung (15.12.2026):* Service `s3` mit `rustfs/rustfs:1.0.7` im Single-Drive-Modus (Ports 9000/9001, Healthcheck `/health/ready`,
+  `deploy/rustfs/` read-only gemountet), `deploy/dev/init-s3.sh` (zweimal fehlerfrei geprüft) und `check-s3.sh` (`make dev-check-s3`, alle
+  Prüfungen grün, im CI-Job `frontend-e2e` nach `make dev`); `make run` nutzt den Benutzer `fedifinance-data`. Der Logo-Upload des Backends
+  (`tests/branding.rs`, vorübergehend gegen den Dev-RustFS gerichtet) funktioniert mit dem Data-Benutzer. Leerlauf-RAM rund 31 MiB.
+  Die Konsole liegt unter `/rustfs/console/index.html` (die Wurzel `/` antwortet mit 403). Das alte Volume `fedifinance-dev_s3-data` bleibt
+  liegen (`docker volume rm fedifinance-dev_s3-data`). Das Backend-Testimage (`branding.rs`) folgt in E23-05.
 - [ ] **E23-05 Backend: Tests und Konfiguration auf RustFS** (#182) – `fedifinance_infra::testing::TestS3` (Buckets per `rc`
   im Container, Archiv-Bucket für E08-01), `branding.rs`, ein Image-Pin mit Test „Compose-Tag = Test-Tag“ und Renovate-Regex,
   `config.rs`, backend.md. AK: `cargo test --workspace` und `cargo deny check` grün, kein SeaweedFS in `backend/`.

@@ -13,7 +13,7 @@ DEV_BACKEND_API_KEY_SECRET ?= devbackendapikeysecret0000000000000000000000000000
 DEV_PROVISION_KEY_SECRET ?= devprovisionkeysecret0000000000000000000000000000000000000000000
 # Client secret of "company-sso" at the test partner IdP (deploy/dev/rauthy-partner/clients.json)
 DEV_PARTNER_SSO_SECRET ?= devpartnerssoclientsecret000000000000000000000000000000000000000
-# SeaweedFS of the dev stack (bucket "data" of docs/storage.md is the dev bucket "fedifinance")
+# RustFS of the dev stack (bucket "data" of docs/storage.md is the dev bucket "fedifinance", user "fedifinance-data")
 DEV_S3_PORT ?= 9000
 DEV_S3_SECRET_KEY ?= fedifinance-dev
 DEV_DB_HOST := 127.0.0.1:5432
@@ -22,10 +22,10 @@ FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_CREDS)@$(DEV_DB_HOST)/fedifinanc
 export FEDIFINANCE_DATABASE_URL
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp migrate run openapi lint test build fmt helm-lint check
+.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp dev-check-s3 migrate run openapi lint test build fmt helm-lint check
 
 help: ## Show this help
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 dev-idp: ## Render the Rauthy bootstrap files (deploy/rauthy) for the dev tenant, with the dev users
 	USERS_FILE=deploy/dev/rauthy/users.json FORCE_MFA=false AI_CLIENT_SECRET=$(DEV_AI_CLIENT_SECRET) \
@@ -33,13 +33,14 @@ dev-idp: ## Render the Rauthy bootstrap files (deploy/rauthy) for the dev tenant
 		PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) \
 		bash deploy/rauthy/render-bootstrap.sh dev http://localhost:5173 deploy/dev/.generated/rauthy
 
-dev: dev-idp ## Start the dev stack (Postgres, Rauthy + branding + partner IdP, Mailpit, S3, Valkey, PDFCraft) and create the PDFCraft token
+dev: dev-idp ## Start the dev stack (Postgres, Rauthy + branding + partner IdP, Mailpit, S3 (RustFS), Valkey, PDFCraft), creates buckets/users and the PDFCraft token
 	$(COMPOSE) up -d --wait
 	cd deploy/dev && RAUTHY_PORT=$(DEV_RAUTHY_PORT) bash ./wait-for-rauthy.sh
 	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) bash deploy/rauthy/provision.sh http://localhost:$(DEV_RAUTHY_PORT)
 	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) bash deploy/rauthy/apply-branding.sh http://localhost:$(DEV_RAUTHY_PORT)
 	PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) IDP_CLIENT_SECRET=$(DEV_PARTNER_SSO_SECRET) \
 		bash deploy/rauthy/apply-idp.sh http://localhost:$(DEV_RAUTHY_PORT) deploy/dev/rauthy/company-sso.json
+	cd deploy/dev && ./init-s3.sh
 	cd deploy/dev && ./init-pdfcraft-token.sh
 
 dev-down: ## Stop the dev stack (data is kept)
@@ -55,6 +56,9 @@ dev-check: ## Smoke test: PDFCraft /health and POST /v1/invoices
 dev-check-idp: ## SSO test: login through the partner IdP, group -> role (needs `make dev`, `make run`; once: `cd frontend && npx playwright install chromium`)
 	cd frontend && CI= npx playwright test e2e/sso.e2e.ts
 
+dev-check-s3: ## Check the protection of the dev archive bucket (Object Lock, GOVERNANCE; needs `make dev`)
+	cd deploy/dev && ./check-s3.sh
+
 migrate: ## Apply the database migrations (needs `make dev`)
 	cd backend && cargo run -q -p fedifinance-api -- migrate
 
@@ -62,7 +66,7 @@ run: ## Run the API against the dev stack on http://localhost:8080
 	cd backend && FEDIFINANCE_LOG_FORMAT=text FEDIFINANCE_AUTH_ISSUER=$(DEV_AUTH_ISSUER) \
 		FEDIFINANCE_AUTH_ADMIN_API_KEY='fedifinance-backend$$$(DEV_BACKEND_API_KEY_SECRET)' \
 		FEDIFINANCE_S3_ENDPOINT=http://127.0.0.1:$(DEV_S3_PORT) FEDIFINANCE_S3_DATA_BUCKET=fedifinance \
-		FEDIFINANCE_S3_DATA_ACCESS_KEY_ID=fedifinance FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY=$(DEV_S3_SECRET_KEY) \
+		FEDIFINANCE_S3_DATA_ACCESS_KEY_ID=fedifinance-data FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY=$(DEV_S3_SECRET_KEY) \
 		cargo run -p fedifinance-api -- serve
 
 openapi: ## Regenerate backend/openapi.json and the TypeScript types of the frontend

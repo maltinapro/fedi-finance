@@ -1,4 +1,4 @@
-# Local development stack: PostgreSQL, Rauthy (+ Mailpit), S3 (SeaweedFS), PDFCraft (+ Valkey).
+# Local development stack: PostgreSQL, Rauthy (+ Mailpit), S3 (RustFS), PDFCraft (+ Valkey).
 # Start with `make dev` from the repository root. Credentials are for local development only.
 name: fedifinance-dev
 
@@ -165,21 +165,23 @@ services:
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
-  # S3-compatible object storage (SeaweedFS, Apache-2.0). Stands in for the backup target of E13;
-  # the MinIO community images are no longer published.
+  # S3-compatible object storage (RustFS, Apache-2.0), the same software as in the cluster (docs/storage.md).
+  # Buckets and users come from deploy/rustfs/provision-tenant.sh, run by `make dev` (init-s3.sh).
+  # One tenant: one container in single-drive mode (the cluster of a tenant has 3 pods, docs/storage.md S9).
   s3:
-    image: chrislusf/seaweedfs:4.57
-    command: ["mini", "-dir=/data", "-ip.bind=0.0.0.0"]
+    image: rustfs/rustfs:1.0.7
     environment:
-      AWS_ACCESS_KEY_ID: fedifinance
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-fedifinance-dev}
-      S3_BUCKET: fedifinance
+      RUSTFS_ACCESS_KEY: fedifinance-admin
+      RUSTFS_SECRET_KEY: ${S3_ADMIN_SECRET_KEY:-fedifinance-dev-admin}
+      RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "127.0.0.1:${S3_PORT:-9000}:8333"
+      - "127.0.0.1:${S3_PORT:-9000}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
     volumes:
-      - s3-data:/data
+      - rustfs-data:/data
+      - ../rustfs:/etc/fedifinance/rustfs:ro
     healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -212,5 +214,5 @@ services:
 
 volumes:
   postgres-data:
-  s3-data:
+  rustfs-data:
   valkey-data:

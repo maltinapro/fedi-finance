@@ -32,7 +32,8 @@ Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `c
 
 | Befehl | Zweck |
 | --- | --- |
-| `make dev` | Dev-Umgebung starten (Postgres, Rauthy, Mailpit, S3, Valkey, PDFCraft) und PDFCraft-Token anlegen |
+| `make dev` | Dev-Umgebung starten (Postgres, Rauthy, Mailpit, S3 (RustFS), Valkey, PDFCraft), Buckets/Benutzer und PDFCraft-Token anlegen |
+| `make dev-check-s3` | Schutz des Archiv-Buckets prüfen (Object Lock, Dev-Zugangsdaten) |
 | `make dev-check` | Smoke-Test: PDFCraft `/health` und `POST /v1/invoices` |
 | `make dev-down` / `make dev-reset` | Dev-Umgebung stoppen / inkl. Daten löschen |
 | `make migrate` · `make run` | Migrationen anwenden / Backend gegen die Dev-Umgebung starten (<http://localhost:8080>, [docs/backend.md](docs/backend.md)) |
@@ -41,7 +42,7 @@ Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `c
 | `make check` | Alles wie in der CI |
 | `make fmt` | Code formatieren |
 
-Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173> (leitet `/api` an das Backend auf Port 8080 weiter; Anmeldung über Rauthy, Konfiguration in `frontend/public/config.json`, siehe [docs/frontend.md](docs/frontend.md)). Dienste der Dev-Umgebung: Rauthy <http://localhost:8081/auth/v1>, Mailpit <http://localhost:8025>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, Postgres `localhost:5432`.
+Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173> (leitet `/api` an das Backend auf Port 8080 weiter; Anmeldung über Rauthy, Konfiguration in `frontend/public/config.json`, siehe [docs/frontend.md](docs/frontend.md)). Dienste der Dev-Umgebung: Rauthy <http://localhost:8081/auth/v1>, Mailpit <http://localhost:8025>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, S3-Konsole <http://localhost:9001/rustfs/console/index.html> (Login `fedifinance-admin`), Postgres `localhost:5432`.
 
 Struktur: `backend/` (Rust), `frontend/` (TypeScript/React), `deploy/` (Helm, Dev-Umgebung), `ai/`, `docs/`.
 
