@@ -40,6 +40,22 @@ pub enum LegalForm {
     Ev,
 }
 
+impl LegalForm {
+    /// The code of the legal form in the API and in the federation vocabulary.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SoleProprietor => "sole_proprietor",
+            Self::Freelancer => "freelancer",
+            Self::Gbr => "gbr",
+            Self::Ohg => "ohg",
+            Self::Kg => "kg",
+            Self::Ug => "ug",
+            Self::Gmbh => "gmbh",
+            Self::Ev => "ev",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct BankAccount {
     pub account_holder: Option<String>,

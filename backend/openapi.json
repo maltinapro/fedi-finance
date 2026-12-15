@@ -9,6 +9,127 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/.well-known/nodeinfo": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "The NodeInfo discovery document (`/.well-known/nodeinfo`): links to the NodeInfo document.",
+        "operationId": "nodeinfo_links",
+        "responses": {
+          "200": {
+            "description": "Links to the NodeInfo documents",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "304": {
+            "description": "The document did not change (`If-None-Match`)"
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/webfinger": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "WebFinger (RFC 7033): finds the actor of the company by its `acct:` URI. The user part of the URI is the domain\nitself, as the instance has one actor (like an instance actor in Mastodon).",
+        "operationId": "webfinger",
+        "parameters": [
+          {
+            "name": "resource",
+            "in": "query",
+            "description": "The resource to look up: `acct:<domain>@<domain>` or the URL of the actor.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "acct:f1.com@f1.com"
+          },
+          {
+            "name": "rel",
+            "in": "query",
+            "description": "Only links of this relation are requested; the answer always contains the actor link.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The JSON Resource Descriptor with the link to the actor",
+            "content": {
+              "application/jrd+json": {}
+            }
+          },
+          "304": {
+            "description": "The document did not change (`If-None-Match`)"
+          },
+          "400": {
+            "description": "The parameter `resource` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource is not this instance, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actor": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "The actor of the company (`ff:Company`, vocabulary `ns/v1`): name, legal form and the data the company released\nto everybody (`visibility` of the company; private by default).",
+        "operationId": "actor_document",
+        "responses": {
+          "200": {
+            "description": "The actor document",
+            "content": {
+              "application/activity+json": {}
+            }
+          },
+          "304": {
+            "description": "The document did not change (`If-None-Match`)"
+          },
+          "404": {
+            "description": "The company is not configured yet, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/articles": {
       "get": {
         "tags": [
@@ -2524,6 +2645,36 @@
         }
       }
     },
+    "/nodeinfo/2.1": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "The NodeInfo 2.1 document: software, protocol and the vocabulary version. Other instances use it to recognise\nFediFinance before they look at the actor.",
+        "operationId": "nodeinfo_document",
+        "responses": {
+          "200": {
+            "description": "NodeInfo 2.1",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "304": {
+            "description": "The document did not change (`If-None-Match`)"
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ready": {
       "get": {
         "tags": [
@@ -4137,6 +4288,10 @@
     {
       "name": "notifications",
       "description": "Notifications of the signed-in user"
+    },
+    {
+      "name": "federation",
+      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company (public, outside of /api/v1)"
     }
   ]
 }

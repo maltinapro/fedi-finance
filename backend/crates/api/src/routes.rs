@@ -79,6 +79,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/ready", get(ready))
         .nest(API_V1, v1)
+        .merge(crate::federation::routes())
         .with_state(state)
 }
 

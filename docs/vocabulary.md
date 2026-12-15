@@ -76,7 +76,7 @@ Unternehmensdaten. Schema: [`company.schema.json`](ns/v1/schema/company.schema.j
 | `registerCourt`, `registerNumber` | Text | | Handelsregister |
 | `managingDirectors` | Text[] | | Geschäftsführer/Vorstand/haftende Gesellschafter |
 | `bankAccounts` | `BankAccount`[] | | `accountHolder`, `bankName`, `iban`, `bic` |
-| `preferredUsername`, `inbox`, `outbox`, `publicKey` | | | Actor-Teil (ActivityPub). Schlüssel als `Multikey` (Ed25519, RFC 9421); die genaue Form legt E05-04 fest, Discovery E05-03 |
+| `preferredUsername`, `inbox`, `outbox`, `publicKey` | | | Actor-Teil (ActivityPub). Schlüssel als `Multikey` (Ed25519, RFC 9421); die genaue Form legt E05-04 fest; die Actor-URL liefert Discovery (E05-03, [federation.md](federation.md#discovery-e05-03)) |
 
 Nie Teil des Vokabulars: Steuerprofil, Erscheinungsbild, Geschäftsjahr, Währung, interne Einstellungen. Nicht
 freigegebene Felder werden nicht gesendet.

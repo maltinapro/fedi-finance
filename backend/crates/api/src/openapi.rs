@@ -52,7 +52,11 @@ use crate::{articles, company, error, partners, routes, users};
         crate::vat::vat_check_history,
         crate::notifications::list_notifications,
         crate::notifications::mark_notification_read,
-        crate::notifications::mark_all_notifications_read
+        crate::notifications::mark_all_notifications_read,
+        crate::federation::webfinger,
+        crate::federation::nodeinfo_links,
+        crate::federation::nodeinfo_document,
+        crate::federation::actor_document
     ),
     components(schemas(
         error::Problem,
@@ -100,7 +104,8 @@ use crate::{articles, company, error, partners, routes, users};
         (name = "articles", description = "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)"),
         (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
         (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
-        (name = "notifications", description = "Notifications of the signed-in user")
+        (name = "notifications", description = "Notifications of the signed-in user"),
+        (name = "federation", description = "Discovery for other instances: WebFinger, NodeInfo and the actor of the company (public, outside of /api/v1)")
     )
 )]
 pub struct ApiDoc;

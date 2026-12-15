@@ -6,6 +6,7 @@ pub mod branding;
 pub mod company;
 pub mod error;
 pub mod extract;
+pub mod federation;
 pub mod import;
 pub mod masterdata;
 pub mod middleware;
@@ -47,6 +48,8 @@ pub struct AppState {
     pub vies: Option<Arc<vat::Vies>>,
     /// Bucket `data` for logo and signature (E04-01); `None` if `FEDIFINANCE_S3_ENDPOINT` is not set.
     pub data_store: Option<Arc<storage::DataStore>>,
+    /// Discovery endpoints and client (E05-03); `None` if `FEDIFINANCE_FEDERATION_DOMAIN` is not set.
+    pub federation: Option<Arc<federation::Federation>>,
 }
 
 impl AppState {
@@ -59,6 +62,7 @@ impl AppState {
             outbound: Arc::default(),
             vies: None,
             data_store: None,
+            federation: None,
         }
     }
 
@@ -79,6 +83,11 @@ impl AppState {
 
     pub fn with_data_store(mut self, store: Arc<storage::DataStore>) -> Self {
         self.data_store = Some(store);
+        self
+    }
+
+    pub fn with_federation(mut self, federation: Arc<federation::Federation>) -> Self {
+        self.federation = Some(federation);
         self
     }
 

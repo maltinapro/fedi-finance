@@ -67,6 +67,7 @@ run: ## Run the API against the dev stack on http://localhost:8080
 		FEDIFINANCE_AUTH_ADMIN_API_KEY='fedifinance-backend$$$(DEV_BACKEND_API_KEY_SECRET)' \
 		FEDIFINANCE_S3_ENDPOINT=http://127.0.0.1:$(DEV_S3_PORT) FEDIFINANCE_S3_DATA_BUCKET=fedifinance \
 		FEDIFINANCE_S3_DATA_ACCESS_KEY_ID=fedifinance-data FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY=$(DEV_S3_SECRET_KEY) \
+		FEDIFINANCE_FEDERATION_DOMAIN=localhost:8080 FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP=true \
 		cargo run -p fedifinance-api -- serve
 
 openapi: ## Regenerate backend/openapi.json and the TypeScript types of the frontend
