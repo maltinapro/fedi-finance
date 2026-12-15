@@ -1,0 +1,8 @@
+{
+  "rules": [
+    {"id": "uploads", "status": "Enabled", "prefix": "uploads/", "expiration": {"days": 30}, "abortIncompleteMultipartUploadDays": 1},
+    {"id": "previews", "status": "Enabled", "prefix": "previews/", "expiration": {"days": 7}, "abortIncompleteMultipartUploadDays": 1},
+    {"id": "exports", "status": "Enabled", "prefix": "exports/", "expiration": {"days": 7}, "abortIncompleteMultipartUploadDays": 1},
+    {"id": "tmp", "status": "Enabled", "prefix": "tmp/", "expiration": {"days": 1}, "abortIncompleteMultipartUploadDays": 1}
+  ]
+}
