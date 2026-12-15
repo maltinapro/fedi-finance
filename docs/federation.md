@@ -19,7 +19,8 @@ Bankverbindung, Rechnungsadresse) werden abgerufen → A kann Rechnungen an F1 s
 
 ## Eigenes Vokabular (JSON-LD)
 
-Eigener Context, z. B. `https://fedifinance.org/ns/v1`:
+Eigener Context `https://fedifinance.org/ns/v1` (Domain vorläufig, [decisions.md](decisions.md) Nr. 9). Die vollständige, offene
+Spezifikation mit JSON-Schemas steht in [vocabulary.md](vocabulary.md) (E05-02); hier nur die Übersicht:
 
 | Objekt | Zweck |
 | --- | --- |
@@ -28,7 +29,8 @@ Eigener Context, z. B. `https://fedifinance.org/ns/v1`:
 | `ff:InvoiceStatus` | Empfangsbestätigung, Ablehnung, Zahlungsbestätigung |
 | `ff:CreditNote`, `ff:Reminder`, `ff:Quote`, `ff:Order` | weitere Belegtypen (später) |
 
-Das Vokabular wird versioniert und dokumentiert, damit auch Dritte kompatibel implementieren können.
+Das Vokabular ist versioniert (Pfad der Context-URL, `ns/v1`) und dokumentiert, damit auch Dritte kompatibel implementieren können.
+Dateien: `docs/ns/v1/` (Context, Schemas, Beispiele).
 
 ## Bibliothek und Signaturstandard (ADR, E05-01)
 

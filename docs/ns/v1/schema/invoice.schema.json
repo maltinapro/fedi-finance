@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fedifinance.org/ns/v1/schema/invoice.schema.json",
+  "title": "ff:Invoice",
+  "description": "An issued invoice. It is immutable: corrections are sent as new documents (credit note), never as a changed invoice (GoBD).",
+  "type": "object",
+  "$defs": {
+    "Party": {
+      "description": "Snapshot of the seller or buyer as of the invoice date (not the current master data).",
+      "allOf": [{ "$ref": "common.schema.json#/$defs/CompanyFields" }],
+      "type": "object",
+      "properties": {
+        "id": { "description": "Actor URL, if the party is a FediFinance instance.", "$ref": "common.schema.json#/$defs/Iri" }
+      },
+      "required": ["name"]
+    },
+    "TaxCategory": {
+      "description": "VAT case, same values as the PDFCraft taxCategory: standard (S), exempt (E, § 4 UStG), reverse-charge (AE, § 13b UStG), intra-community (K), export (G).",
+      "type": "string",
+      "enum": ["standard", "exempt", "reverse-charge", "intra-community", "export"]
+    },
+    "Percent": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,4})?$"
+    },
+    "InvoiceLine": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "InvoiceLine" },
+        "position": { "type": "integer", "minimum": 1 },
+        "description": { "$ref": "common.schema.json#/$defs/Text" },
+        "quantity": { "$ref": "common.schema.json#/$defs/Amount" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "unitPrice": { "description": "Net price per unit.", "$ref": "common.schema.json#/$defs/Amount" },
+        "discountPercent": { "$ref": "#/$defs/Percent" },
+        "netAmount": { "description": "Net amount of the line after discount.", "$ref": "common.schema.json#/$defs/Amount" },
+        "taxCategory": { "$ref": "#/$defs/TaxCategory" },
+        "taxRate": { "$ref": "#/$defs/Percent" },
+        "vatexCode": { "type": "string", "pattern": "^VATEX-[A-Z0-9-]+$" },
+        "taxNote": { "$ref": "common.schema.json#/$defs/Text" }
+      },
+      "required": ["description", "quantity", "unitPrice", "netAmount", "taxCategory", "taxRate"]
+    },
+    "TaxBreakdown": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "TaxBreakdown" },
+        "taxCategory": { "$ref": "#/$defs/TaxCategory" },
+        "taxRate": { "$ref": "#/$defs/Percent" },
+        "taxableAmount": { "$ref": "common.schema.json#/$defs/Amount" },
+        "taxAmount": { "$ref": "common.schema.json#/$defs/Amount" },
+        "vatexCode": { "type": "string", "pattern": "^VATEX-[A-Z0-9-]+$" },
+        "taxNote": { "$ref": "common.schema.json#/$defs/Text" }
+      },
+      "required": ["taxCategory", "taxRate", "taxableAmount", "taxAmount"]
+    },
+    "Attachment": {
+      "description": "The rendered document or its e-invoice XML. The recipient fetches it with a signed request; the checksum ties it to the invoice.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "Document" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "mediaType": { "type": "string", "pattern": "^[a-z]+/[a-z0-9.+-]+$" },
+        "url": { "$ref": "common.schema.json#/$defs/Iri" },
+        "role": { "type": "string", "enum": ["pdf", "xml", "other"] },
+        "sha256": { "description": "SHA-256 of the content, lower-case hex.", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "description": "Size in bytes.", "type": "integer", "minimum": 0 }
+      },
+      "required": ["mediaType", "url", "role", "sha256", "size"]
+    }
+  },
+  "properties": {
+    "@context": { "description": "Required in a standalone document (fetched by its URL), omitted in an object embedded in an activity.", "$ref": "common.schema.json#/$defs/Context" },
+    "id": { "description": "URL of the invoice on the issuer's server; only the addressed recipient can fetch it.", "$ref": "common.schema.json#/$defs/Iri" },
+    "type": { "const": "Invoice" },
+    "attributedTo": { "description": "Actor URL of the issuer (the instance that signs the delivery).", "$ref": "common.schema.json#/$defs/Iri" },
+    "to": { "description": "Actor URL of the recipient, exactly one.", "type": "array", "items": { "$ref": "common.schema.json#/$defs/Iri" }, "minItems": 1, "maxItems": 1 },
+    "published": { "description": "When the invoice was issued (released).", "$ref": "common.schema.json#/$defs/DateTime" },
+    "seller": { "$ref": "#/$defs/Party" },
+    "buyer": { "$ref": "#/$defs/Party" },
+    "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "issueDate": { "$ref": "common.schema.json#/$defs/Date" },
+    "dueDate": { "$ref": "common.schema.json#/$defs/Date" },
+    "deliveryDate": { "description": "Date of supply or service (Leistungsdatum).", "$ref": "common.schema.json#/$defs/Date" },
+    "deliveryStart": { "description": "Start of the period of supply (Leistungszeitraum).", "$ref": "common.schema.json#/$defs/Date" },
+    "deliveryEnd": { "$ref": "common.schema.json#/$defs/Date" },
+    "currency": { "$ref": "common.schema.json#/$defs/Currency" },
+    "vatScheme": { "description": "regular, or small_business (§ 19 UStG, no VAT charged).", "type": "string", "enum": ["regular", "small_business"] },
+    "eInvoiceProfile": { "type": "string", "enum": ["en16931", "xrechnung"] },
+    "buyerReference": { "description": "Buyer reference, e.g. the Leitweg-ID of an XRechnung.", "type": "string", "minLength": 1, "maxLength": 100 },
+    "orderReference": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "paymentTerms": { "$ref": "common.schema.json#/$defs/Text" },
+    "paymentReference": { "type": "string", "minLength": 1, "maxLength": 140 },
+    "paymentAccount": { "description": "Account to pay to.", "$ref": "common.schema.json#/$defs/BankAccount" },
+    "note": { "$ref": "common.schema.json#/$defs/Text" },
+    "lines": { "type": "array", "items": { "$ref": "#/$defs/InvoiceLine" }, "minItems": 1, "maxItems": 1000 },
+    "taxBreakdown": { "type": "array", "items": { "$ref": "#/$defs/TaxBreakdown" }, "maxItems": 20 },
+    "netTotal": { "$ref": "common.schema.json#/$defs/Amount" },
+    "taxTotal": { "$ref": "common.schema.json#/$defs/Amount" },
+    "grossTotal": { "$ref": "common.schema.json#/$defs/Amount" },
+    "amountDue": { "description": "Amount to pay; defaults to grossTotal.", "$ref": "common.schema.json#/$defs/Amount" },
+    "attachment": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Attachment" },
+      "contains": { "type": "object", "properties": { "role": { "const": "pdf" } }, "required": ["role"] },
+      "minItems": 1,
+      "maxItems": 10
+    }
+  },
+  "required": [
+    "id", "type", "attributedTo", "to", "published", "seller", "buyer", "invoiceNumber", "issueDate",
+    "currency", "vatScheme", "lines", "netTotal", "taxTotal", "grossTotal", "attachment"
+  ],
+  "anyOf": [
+    { "required": ["deliveryDate"] },
+    { "required": ["deliveryStart", "deliveryEnd"] }
+  ]
+}

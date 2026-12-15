@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fedifinance.org/ns/v1/schema/company.schema.json",
+  "title": "ff:Company",
+  "description": "The actor and master data document of a FediFinance instance: an Organization that is also a Company. Properties that are not released to the audience are absent.",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/CompanyFields" }],
+  "type": "object",
+  "properties": {
+    "@context": { "description": "Required in a standalone document (fetched by its URL), omitted in an object embedded in an activity.", "$ref": "common.schema.json#/$defs/Context" },
+    "id": { "description": "Actor URL.", "$ref": "common.schema.json#/$defs/Iri" },
+    "type": {
+      "type": "array",
+      "allOf": [{ "contains": { "const": "Organization" } }, { "contains": { "const": "Company" } }]
+    },
+    "version": { "description": "Version number of the master data, increases with every change (E04-05).", "type": "integer", "minimum": 1 },
+    "updated": { "description": "When this version became valid.", "$ref": "common.schema.json#/$defs/DateTime" },
+    "preferredUsername": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "inbox": { "$ref": "common.schema.json#/$defs/Iri" },
+    "outbox": { "$ref": "common.schema.json#/$defs/Iri" },
+    "publicKey": {
+      "description": "Signing key (RFC 9421, Ed25519); the exact shape is fixed in E05-04.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/Iri" },
+        "type": { "const": "Multikey" },
+        "controller": { "$ref": "common.schema.json#/$defs/Iri" },
+        "publicKeyMultibase": { "type": "string", "pattern": "^z[1-9A-HJ-NP-Za-km-z]+$" }
+      },
+      "required": ["id", "type", "controller", "publicKeyMultibase"]
+    }
+  },
+  "required": ["id", "type", "name", "legalForm", "version"]
+}

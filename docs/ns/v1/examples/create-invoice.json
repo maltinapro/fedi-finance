@@ -1,0 +1,46 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", "https://fedifinance.org/ns/v1"],
+  "id": "https://acme.example/activities/3e5d6a2c-8f3b-4c0e-9d3a-1f6a7b2c4d55",
+  "type": "Create",
+  "actor": "https://acme.example/actor",
+  "to": ["https://beta.example/actor"],
+  "published": "2026-12-15T10:00:00Z",
+  "object": {
+    "id": "https://acme.example/invoices/7b8f0f4e-2c3d-4a53-9a47-0d8f3c0b6a11",
+    "type": "Invoice",
+    "attributedTo": "https://acme.example/actor",
+    "to": ["https://beta.example/actor"],
+    "published": "2026-12-15T10:00:00Z",
+    "seller": { "id": "https://acme.example/actor", "name": "Acme GmbH", "address": { "country": "DE" } },
+    "buyer": { "id": "https://beta.example/actor", "name": "Beta AG" },
+    "invoiceNumber": "RE-2026-0043",
+    "issueDate": "2026-12-15",
+    "deliveryDate": "2026-12-14",
+    "currency": "EUR",
+    "vatScheme": "regular",
+    "lines": [
+      {
+        "position": 1,
+        "description": "Workshop",
+        "quantity": "1",
+        "unitPrice": "500.00",
+        "netAmount": "500.00",
+        "taxCategory": "standard",
+        "taxRate": "19"
+      }
+    ],
+    "netTotal": "500.00",
+    "taxTotal": "95.00",
+    "grossTotal": "595.00",
+    "attachment": [
+      {
+        "type": "Document",
+        "mediaType": "application/pdf",
+        "url": "https://acme.example/invoices/7b8f0f4e-2c3d-4a53-9a47-0d8f3c0b6a11/document.pdf",
+        "role": "pdf",
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 31022
+      }
+    ]
+  }
+}

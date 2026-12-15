@@ -1,6 +1,6 @@
 # E05 – Föderation mit ActivityPub
 
-**Phase:** 1 · **Abhängig von:** E04 · **Status:** in Arbeit (E05-01 entschieden) · GitHub: #95
+**Phase:** 1 · **Abhängig von:** E04 · **Status:** in Arbeit (E05-01 entschieden, E05-02 spezifiziert) · GitHub: #95
 
 ## Ziel
 Instanzen finden sich über die Domain, tauschen Stammdaten aus und übermitteln Belege (z. B. Rechnungen) sicher über ActivityPub.
@@ -10,12 +10,13 @@ Instanzen finden sich über die Domain, tauschen Stammdaten aus und übermitteln
 
 ## Definition of Done
 - Zwei lokale Instanzen (Dev-Umgebung) verknüpfen sich per Domain, tauschen Stammdaten, Rechnung wird zugestellt und bestätigt.
-- Vokabular dokumentiert und versioniert.
+- Vokabular dokumentiert und versioniert ([vocabulary.md](../vocabulary.md)).
 
 ## Issues
 - [x] **E05-01 Spike & Entscheidung Bibliothek** – `activitypub_federation` (Rust) vs. Eigenbau, HTTP-Signatures-Standard. AK: ADR.
   *Umgesetzt:* ADR in [federation.md](../federation.md#bibliothek-und-signaturstandard-adr-e05-01) und [decisions.md](../decisions.md) Nr. 2: **Eigenbau** (`axum`, `ring`, `ureq`, Postgres-Job-Queue) in der neuen Crate `fedifinance-federation`, Signaturen nach **RFC 9421 mit Ed25519** (kein Draft-cavage), kein JSON-LD-Prozessor. `activitypub_federation` ist per `cargo deny` nicht einsetzbar (AGPL-3.0, `rsa` mit RUSTSEC-2023-0071, `chrono`, nur Draft-cavage); `httpsig-hyper` dient als Referenz in den Interop-Tests (E05-05).
-- [ ] **E05-02 Vokabular-Spezifikation** – JSON-LD-Context, `ff:Company`, `ff:Invoice`, Status-Objekte, Versionierung; früh als offene Spezifikation veröffentlichen (Domain: decisions.md Nr. 9), damit Dritte (ERP-Hersteller, andere Open-Source-Buchhaltungen) andocken können ([market.md](../market.md#6-positionierungsvorschlag)). AK: Spezifikation in `docs/` + JSON-Schema, öffentlich abrufbar unter der Context-URL.
+- [x] **E05-02 Vokabular-Spezifikation** – JSON-LD-Context, `ff:Company`, `ff:Invoice`, Status-Objekte, Versionierung; früh als offene Spezifikation veröffentlichen (Domain: decisions.md Nr. 9), damit Dritte (ERP-Hersteller, andere Open-Source-Buchhaltungen) andocken können ([market.md](../market.md#6-positionierungsvorschlag)). AK: Spezifikation in `docs/` + JSON-Schema, öffentlich abrufbar unter der Context-URL.
+  *Umgesetzt:* Spezifikation [vocabulary.md](../vocabulary.md) (Version 1.0.0): feste Context-Liste (ActivityStreams + `ff`), `ff:Company` (Actor + Stammdaten, nur freigegebene Felder), `ff:Invoice` (unveränderlich, Partei-Snapshots zum Rechnungsdatum, Positionen als `@list`, Beträge als Dezimal-Strings, Steuerfälle wie PDFCraft, PDF/XML-Anhänge mit SHA-256), `ff:InvoiceStatus` (sieben Zustände, Abbildung auf Peppol Invoice Response), Activity-Umschlag (`Create`/`Update`), Versionierung über den Pfad `/ns/v1`. Dateien in [`docs/ns/v1/`](../ns/v1/): `context.jsonld`, `schema/*.schema.json` (Draft 2020-12), `examples/`. Geprüft mit `frontend/src/vocabulary.test.mjs` (Schemas gültig, Beispiele valide, Negativfälle, Context definiert jede verwendete Eigenschaft; `npm test`). Abrufbar im öffentlichen Repository (raw-URL); die kanonische URL `https://fedifinance.org/ns/v1` hängt an der Domain-Entscheidung [decisions.md](../decisions.md) Nr. 9, danach wird `docs/ns/` dort statisch ausgeliefert (Hosting-Vorgaben in vocabulary.md Abschnitt 1). Die Schlüsselform im Actor (`Multikey`) und der Zustandsautomat der Statusfolge werden in E05-04 bzw. E05-08 festgelegt.
 - [ ] **E05-03 Discovery** – WebFinger, NodeInfo, Actor-Dokument (Unternehmensdaten nur in der öffentlichen Sicht `CompanyData::shared_with`, E04-06), Caching. AK: Interop-Test zwischen zwei Instanzen.
 - [ ] **E05-04 Schlüsselverwaltung** – Schlüsselpaar je Instanz, Rotation, sichere Ablage. AK: Rotation getestet.
 - [ ] **E05-05 Inbox/Outbox & Signaturen** – Signieren, Verifizieren nach RFC 9421 (Ed25519, `ring`; Entscheidung E05-01), Replay-Schutz (`created`/`expires`, Nonce), `Content-Digest`. AK: Negativtests; Gegenprobe mit `httpsig-hyper` als Dev-Abhängigkeit.

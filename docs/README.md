@@ -7,6 +7,7 @@
 | [identity.md](identity.md) | Rauthy je Mandant, Konfiguration als Code, Token-Prüfung, Rollen-/Rechte-Matrix, SSO/IdP-Anbindung, MFA |
 | [frontend.md](frontend.md) | Frontend: Bausteine, Struktur, Laufzeit-Konfiguration, Anmeldung, Navigation und Rechte, Image |
 | [federation.md](federation.md) | ActivityPub-Design, Discovery, Nachrichtentypen |
+| [vocabulary.md](vocabulary.md) | Offene Spezifikation des FediFinance-Vokabulars `ns/v1` (JSON-LD-Context, `ff:Company`, `ff:Invoice`, `ff:InvoiceStatus`, JSON-Schemas in `ns/v1/`) |
 | [peppol.md](peppol.md) | Peppol als optionaler Transportweg neben ActivityPub (Kanalwahl, Betriebsmodelle, Format) |
 | [compliance.md](compliance.md) | GoBD, Aufbewahrung, E-Rechnung, DSGVO |
 | [pdfcraft.md](pdfcraft.md) | PDFCraft: Funktionsumfang, REST-Anbindung, Betrieb, Frontend-Strategie, Anforderungen |

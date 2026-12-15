@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fedifinance.org/ns/v1/schema/activity.schema.json",
+  "title": "Activity envelope",
+  "description": "How the objects of ns/v1 travel between instances: delivered to the inbox of exactly one instance, signed per RFC 9421. Create carries an Invoice or an InvoiceStatus, Update carries a Company. Handshake activities (Follow/Accept/Reject/Undo) are specified with E05-06.",
+  "type": "object",
+  "properties": {
+    "@context": { "$ref": "common.schema.json#/$defs/Context" },
+    "id": { "description": "Activity id; the recipient processes every id only once (idempotence).", "$ref": "common.schema.json#/$defs/Iri" },
+    "type": { "enum": ["Create", "Update"] },
+    "actor": { "description": "Actor URL of the sending instance; must match the key of the HTTP signature.", "$ref": "common.schema.json#/$defs/Iri" },
+    "to": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Iri" }, "minItems": 1, "maxItems": 1 },
+    "published": { "$ref": "common.schema.json#/$defs/DateTime" },
+    "object": { "type": "object" }
+  },
+  "required": ["@context", "id", "type", "actor", "to", "published", "object"],
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "Update" } } },
+      "then": { "properties": { "object": { "$ref": "company.schema.json" } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "Create" } } },
+      "then": { "properties": { "object": { "oneOf": [{ "$ref": "invoice.schema.json" }, { "$ref": "invoice-status.schema.json" }] } } }
+    }
+  ]
+}
