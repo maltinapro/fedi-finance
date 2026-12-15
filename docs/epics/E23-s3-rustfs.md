@@ -1,6 +1,6 @@
 # E23 – S3-Speicher: Umstieg von SeaweedFS auf RustFS
 
-**Phase:** 1 (vor E08-01 und E12) · **Abhängig von:** E00, E04-01 · **Status:** offen · GitHub: #177
+**Phase:** 1 (vor E08-01 und E12) · **Abhängig von:** E00, E04-01 · **Status:** fertig (Hardware-Nachweise in E12-04/E12-15) · GitHub: #177
 
 ## Ziel
 SeaweedFS wird vollständig durch [RustFS](https://github.com/rustfs/rustfs) ersetzt: im Dev-Stack, in den Tests, im
@@ -128,7 +128,7 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
 - `git grep -i seaweed` findet nur noch historische Einträge.
 
 ## Issues
-- [~] **E23-01 Spike: RustFS im Kubernetes-Betrieb prüfen** (#178) – k3d mit 3 Nodes: Helm-Chart vs. Operator (`Tenant`,
+- [x] **E23-01 Spike: RustFS im Kubernetes-Betrieb prüfen** (#178) – k3d mit 3 Nodes: Helm-Chart vs. Operator (`Tenant`,
   COSI), gemeinsamer Cluster vs. je Mandant (RAM, Scanner-Last, Offboarding), Object Lock und Umgehungsversuche mit Root
   über S3/Admin-API, Lifecycle tatsächlich ablaufen lassen, Ausfall/Heal/Laufwerk leeren, Rolling Upgrade, Laufwerkslayout,
   Erweiterung per Pool, Provisioner-Rechte, Metriken, PodSecurity/NetworkPolicy. AK: Go/No-Go mit Belegen, Entscheidungen
@@ -139,6 +139,9 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   (erst auf `main`/1.1.0, nicht in 1.0.7), 1-Tages-Lifecycle-Ablauf, Operator/COSI praktisch, Ausfalltest 2-Laufwerke-Layout.
   Seit 11.12.2026 sollen die Hardware-Punkte (echtes Kubernetes, NetworkPolicy, SSD ziehen, zweiter Pool aus einem freien Schacht) auf den
   drei Dell-Servern laufen ([Zielhardware](#zielhardware)); ein k3d-Lauf ist dann nur noch Vorprüfung.
+  *Abschluss (15.12.2026, E23-08):* Go/No-Go steht (siehe unten), der Issue wird geschlossen. Die offenen Reste sind nach **E12-04** (Hardware-Nachweise,
+  NetworkPolicy, stündliche Lifecycle-Regeln ab RustFS 1.1.0, Ablauf der 1-Tages-Regel, Operator/COSI bei Beta neu bewerten) und **E12-15** (Ausfalltest
+  mit gezogener SSD, Heal) übertragen; dort steht jeweils ein Hinweis auf E23-01.
 - [x] **E23-02 Entscheidung dokumentieren** (#179) – decisions.md (Tabelle, Nr. 12, Nr. 17, Änderungsprotokoll),
   architecture.md, compliance.md, market.md, docs/README.md, AGENTS.md, Hinweis in storage.md und E00-04. AK: keine
   widersprüchlichen Aussagen.
@@ -195,8 +198,19 @@ Verzeichnisse auf dem Host durch Cluster- oder Host-Admins; dagegen hilft nur da
   E12-10 (konkrete Offboarding-Schritte im Mandanten-RustFS), E12-11 (Erweiterung nur per Pool), E12-15 (RustFS-Heal, gestaffelt, Messung auf den Dell-Servern),
   E12-16 (Drittimage RustFS), E13-01 (RustFS-Referenz, ein Offsite-Ziel mit Bucket je Mandant, `check-archive.sh COMPLIANCE`), E13-11 (Quelle im Mandanten-Namespace,
   Archivmodus), E17-04 (Alarme je Mandanten-Cluster) und die Roadmap („Empfohlene Reihenfolge“) angepasst. `git grep -n -i seaweed docs/epics` findet nur noch E00-04 und E23.
-- [ ] **E23-08 SeaweedFS entfernen, Doku abschließen** (#185) – Restsuche, README, AGENTS.md, alle Docs, Gesamttest.
+- [x] **E23-08 SeaweedFS entfernen, Doku abschließen** (#185) – Restsuche, README, AGENTS.md, alle Docs, Gesamttest.
   AK: `git grep -i seaweed` nur Historie, `make check` grün.
+  *Umsetzung (15.12.2026):* `git grep -n -i -E "seaweed|weed shell|filer\.sync|volume-server|chrislusf|8333"` findet in Code, Konfiguration
+  (`deploy/`, `Makefile`, `.env.example`, `renovate.json`, `.github/`), `backend/` und `frontend/` nichts mehr (auch `openapi.json` und CI-Kommentare sind sauber).
+  Verbleibende Treffer sind Historie: das Änderungsprotokoll und die durchgestrichene bzw. als Rückfall genannte Erwähnung in decisions.md (Nr. 12, 17),
+  der Historiensatz im Kopf von storage.md, E00-04 und dieses Epic (inkl. Vergleich). Die Zusatzsuche
+  `namespace .?storage|storage\.svc|provisioner-namespace|mac.?mini|R640` findet den gemeinsamen Cluster nur als überholte Entscheidung (durchgestrichen bzw.
+  „ersetzt“) und als Option `rustfs.enabled=false`, Mac mini nur als Rückfall (Variante A in operations.md) und R640 nur in der Historie.
+  *Gesamttest (15.12.2026):* `make dev-reset && make dev` und ein zweites `make dev` (idempotent) fehlerfrei; `make dev-check-s3` und `make dev-check` grün;
+  `make migrate && make run`, Anmeldung über Rauthy, Logo per `PUT /api/v1/company/logo` hochgeladen und über `GET /api/v1/tenant/logo` byte-identisch geladen;
+  `cd frontend && CI= npm run e2e` 26/26 grün (beim ersten Kaltlauf scheiterte einmal die Anmeldung in `masterdata.e2e.ts`, die Wiederholung war grün);
+  `make check` grün; RustFS im Leerlauf rund 30 MiB. `cargo deny check` wurde nicht erneut lokal ausgeführt (keine Abhängigkeitsänderung, läuft in der CI).
+  Nachgezogen: AGENTS.md (Roadmap-Abschnitt „E23 done“), roadmap.md (E23 fertig), decisions.md (Änderungsprotokoll „E23 abgeschlossen“), E23-01 (Reste nach E12-04/E12-15).
 
 ## Ergebnisse E23-01
 Kennzeichnung: **gemessen** = Docker-3-Node-Cluster (Image `rustfs/rustfs:1.0.7`, `--read-only`, UID 10001, `--cap-drop ALL`,
