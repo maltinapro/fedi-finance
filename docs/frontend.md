@@ -205,6 +205,8 @@ make run                  # API auf localhost:8080
 cd frontend && npm run dev   # http://localhost:5173, /api wird an localhost:8080 weitergeleitet
 ```
 
+Für Tests mit einer zweiten Firma (Verknüpfungen) startet `npm run dev:partner` einen zweiten Dev-Server auf http://localhost:5174, der `/api` an die zweite API (`make run-partner`, `localhost:8090`) leitet; Einrichtung in [federation.md](federation.md#zweite-lokale-instanz-zum-ausprobieren-im-ui).
+
 Anmeldung mit den Benutzern aus `deploy/dev/rauthy/users.json` (E-Mail `<name>@dev.localhost`). Komponentenkatalog: `/dev/catalog` (nur im
 Dev-Server). Tests: `npm test` (Vitest, `jsdom` pro Datei über `// @vitest-environment jsdom`), Lint: `npm run lint`
 (oxlint + Prettier).
