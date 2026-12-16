@@ -78,6 +78,16 @@ impl FederationInbox {
         Ok(stored == 1)
     }
 
+    /// Forgets a stored activity, so that the sender's next delivery of it is processed again (used when processing
+    /// failed after the activity was stored).
+    pub async fn forget(&self, activity_id: &str) -> Result<(), InfraError> {
+        sqlx::query("DELETE FROM federation_inbox WHERE activity_id = $1")
+            .bind(activity_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// The received activities, oldest first.
     pub async fn list(&self, limit: i64) -> Result<Vec<StoredActivity>, InfraError> {
         Ok(sqlx::query_as(
