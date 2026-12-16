@@ -204,7 +204,7 @@ Umgesetzt in der Roadmap (24.11.2026) sind Nr. 1–5 und 7; Nr. 6 bleibt offene 
 3. **Viraler Rückfallweg:** E-Mail-Rechnungen mit Einladung „direkt empfangen mit FediFinance“; Kennzahl:
    Anteil föderierter Zustellungen → E05-11.
 4. **Konzern-/Intercompany-Szenario** als erstes Demo- und Pilotszenario (mehrere Instanzen, gegenseitige Rechnungen,
-   Zahlungsbestätigung) – zeigt den Kern-USP ohne fremde Partner → E05-13.
+   Zahlungsbestätigung) – zeigt den Kern-USP ohne fremde Partner → E05-13 (umgesetzt: `make dev-demo`, [federation.md](federation.md#demo-szenario-unternehmensgruppe-e05-13)).
 5. **Gehostetes Angebot** (Betreiber oder Partner) definieren, bevor Endkunden adressiert werden → E12-13.
 6. **Lizenz (#8)** im Licht des Hosting-Geschäftsmodells entscheiden; Haben nutzt AGPL-3.0.
 7. Vokabular früh als offene Spezifikation veröffentlichen (Domain, decisions.md Nr. 9), damit ERP-Hersteller und

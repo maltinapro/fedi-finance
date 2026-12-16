@@ -155,7 +155,7 @@ jobs:
 
   # Federation test environment (E05-12): three real instances in docker compose (deploy/federation) find and link
   # each other, sync master data and exchange invoices; the same steps work locally (`make dev-federation`,
-  # `make dev-check-federation`).
+  # `make dev-check-federation`, `make dev-demo`).
   federation-e2e:
     runs-on: ubuntu-latest
     steps:
@@ -173,6 +173,8 @@ jobs:
           node-version: 26
       - run: make dev-federation FEDERATION_NO_BUILD=1
       - run: make dev-check-federation
+      # E05-13: the demo scenario of the company group starts a fresh stack and checks its own steps
+      - run: make dev-demo FEDERATION_NO_BUILD=1
       - name: Logs of the instances
         if: failure()
         run: docker compose -f deploy/federation/compose.yaml --project-directory deploy/federation logs --no-color
@@ -211,7 +213,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker compose -f deploy/dev/compose.yaml --project-directory deploy/dev config --quiet
       - run: docker compose -f deploy/federation/compose.yaml --project-directory deploy/federation config --quiet
-      - run: node --check deploy/federation/e2e.test.mjs && node --check deploy/federation/idp.mjs
+      - run: node --check deploy/federation/e2e.test.mjs && node --check deploy/federation/demo.mjs && node --check deploy/federation/idp.mjs
       - run: for f in deploy/dev/*.sh deploy/rauthy/*.sh; do bash -n "$f"; done
       - run: for f in deploy/rustfs/*.sh; do sh -n "$f"; done
 
