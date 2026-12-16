@@ -758,6 +758,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/partners/federated': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Adds a business partner by the domain of its FediFinance instance: finds the instance, asks it to link up (unless
+     *     that happened already) and saves the partner with the source `federated` and the data it released. While the
+     *     instance has not accepted, only its public data is known; it is completed when the link is made.
+     */
+    post: operations['add_federated_partner']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/partners/import': {
     parameters: {
       query?: never
@@ -1063,6 +1084,18 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** @description Request to add a partner by the domain of its FediFinance instance. */
+    AddFederatedPartner: {
+      /** @description The partner buys from the company. */
+      customer?: boolean
+      /**
+       * @description Domain of the partner's FediFinance instance, e.g. `f2.com` (no scheme, no path).
+       * @example f2.com
+       */
+      domain: string
+      /** @description The partner sells to the company. */
+      supplier?: boolean
+    }
     /**
      * @description A postal address. For business partners every part is optional (only collect what is needed), for the company
      *     street, postal code and city are required.
@@ -1527,6 +1560,11 @@ export interface components {
       /** @description Invoices need the note on the small business exemption. */
       small_business_note: boolean
     }
+    /** @description The partner that was added and the state of the link to its instance. */
+    FederatedPartner: {
+      link: components['schemas']['PartnerLink']
+      partner: components['schemas']['Partner']
+    }
     /** @description A public signing key of this instance. */
     FederationKey: {
       /** Format: date-time */
@@ -1771,6 +1809,11 @@ export interface components {
       customer?: boolean
       e_invoice_profile?: components['schemas']['EInvoiceProfile'] | null
       email?: string | null
+      /**
+       * @description Domain of the partner's FediFinance instance (`federated` partners only). Set by the server.
+       * @example f2.com
+       */
+      federation_domain?: string | null
       /** @example Kunde GmbH */
       name: string
       notes?: string | null
@@ -1782,6 +1825,8 @@ export interface components {
        */
       payment_terms_days?: number | null
       phone?: string | null
+      /** @description Where the partner comes from. Set by the server: requests cannot change it. */
+      source?: components['schemas']['PartnerSource']
       /** @description The partner sells to the company. */
       supplier?: boolean
       /** @example DE123456789 */
@@ -1828,6 +1873,11 @@ export interface components {
        */
       total: number
     }
+    /**
+     * @description Where a partner comes from.
+     * @enum {string}
+     */
+    PartnerSource: 'local' | 'federated'
     /** @description Request of the PDFCraft import. */
     PdfcraftImport: {
       /** @description The content of `pdfcraft-backup-<date>.json` (`backupVersion` 1 or 2). */
@@ -4969,6 +5019,8 @@ export interface operations {
         search?: string
         /** @description Only `customer` or only `supplier` partners. */
         kind?: string
+        /** @description Only partners of this source; `federated` is the only value (partners saved before E04-04 carry no source). */
+        source?: string
         /** @description Include archived partners (default `false`). */
         include_archived?: boolean
       }
@@ -5096,6 +5148,93 @@ export interface operations {
       }
       /** @description The permission masterdata.read is missing */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  add_federated_partner: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddFederatedPartner']
+      }
+    }
+    responses: {
+      /** @description The partner was added */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FederatedPartner']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.write or federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner was added already, or the domain is blocked */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The domain is invalid or the domain of this instance, or the partner is neither customer nor supplier */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Too many lookups of partners */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The domain is not a reachable FediFinance instance, or it refused the request or released invalid data */
+      502: {
         headers: {
           [name: string]: unknown
         }

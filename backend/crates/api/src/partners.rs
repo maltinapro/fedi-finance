@@ -1,5 +1,6 @@
-//! Business partners (E04-03): customers and suppliers, created locally. Every change creates a new version
-//! (E04-05); partners are archived instead of deleted so that old documents keep their reference.
+//! Business partners (E04-03): customers and suppliers, created locally or added by the domain of their FediFinance
+//! instance (E04-04, [`crate::federation::partners`]). Every change creates a new version (E04-05); partners are
+//! archived instead of deleted so that old documents keep their reference.
 //! Reading needs `masterdata.read`, writing `masterdata.write`.
 
 use axum::{
@@ -33,6 +34,27 @@ pub enum EInvoiceProfile {
     Zugferd,
     /// Plain PDF without structured data.
     Pdf,
+}
+
+/// Where a partner comes from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PartnerSource {
+    /// Entered by a user, or imported from a file.
+    #[default]
+    Local,
+    /// Added by the domain of its FediFinance instance; the name, address, e-mail, phone number and VAT ID that it
+    /// releases are kept up to date while the instances are linked.
+    Federated,
+}
+
+impl PartnerSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            PartnerSource::Local => "local",
+            PartnerSource::Federated => "federated",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -74,6 +96,13 @@ pub struct PartnerData {
     /// Archived partners are hidden from lists and selections but stay referenceable.
     #[serde(default)]
     pub archived: bool,
+    /// Where the partner comes from. Set by the server: requests cannot change it.
+    #[serde(default)]
+    pub source: PartnerSource,
+    /// Domain of the partner's FediFinance instance (`federated` partners only). Set by the server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(example = "f2.com")]
+    pub federation_domain: Option<String>,
 }
 
 /// A version of a business partner.
@@ -130,6 +159,8 @@ pub struct ListParams {
     pub search: Option<String>,
     /// Only `customer` or only `supplier` partners.
     pub kind: Option<String>,
+    /// Only partners of this source; `federated` is the only value (partners saved before E04-04 carry no source).
+    pub source: Option<String>,
     /// Include archived partners (default `false`).
     pub include_archived: Option<bool>,
 }
@@ -197,6 +228,7 @@ pub(crate) fn snapshot(data: &PartnerData) -> Result<Snapshot, ApiError> {
         data.email.as_deref(),
         data.vat_id.as_deref(),
         data.address.city.as_deref(),
+        data.federation_domain.as_deref(),
     ]
     .into_iter()
     .chain(contacts.map(Some));
@@ -246,6 +278,19 @@ pub async fn list_partners(
             )]));
         }
     };
+    let property = match params.source.as_deref() {
+        None => None,
+        Some("federated") => Some((
+            "source".to_owned(),
+            PartnerSource::Federated.as_str().to_owned(),
+        )),
+        Some(_) => {
+            return Err(ApiError::validation(vec![crate::error::FieldError::new(
+                "source",
+                "must be `federated`",
+            )]));
+        }
+    };
     let filter = ListFilter {
         search: params
             .search
@@ -253,6 +298,7 @@ pub async fn list_partners(
             .map(|term| term.trim().to_lowercase())
             .filter(|term| !term.is_empty()),
         flag,
+        property,
         include_archived: params.include_archived.unwrap_or(false),
     };
     let (versions, total) = MasterData::new(state.db)
@@ -288,7 +334,9 @@ pub async fn create_partner(
     ApiJson(request): ApiJson<PartnerData>,
 ) -> Result<(StatusCode, Json<Partner>), ApiError> {
     identity.require(Permission::MasterDataWrite)?;
-    let data = validate(request)?;
+    let mut data = validate(request)?;
+    data.source = PartnerSource::Local;
+    data.federation_domain = None;
     let saved = MasterData::new(state.db)
         .save(
             EntityType::Partner,
@@ -371,12 +419,20 @@ pub async fn update_partner(
     let id = parse_id("partner", &id)?;
     let data = validate(request)?;
     let saved = MasterData::new(state.db)
-        .save(
+        .update(
             EntityType::Partner,
             id,
-            &snapshot(&data)?,
             &identity.actor(),
             false,
+            |current| {
+                let mut data = data;
+                if let Some(current) = current {
+                    let current: PartnerData = restore(current)?;
+                    data.source = current.source;
+                    data.federation_domain = current.federation_domain;
+                }
+                snapshot(&data)
+            },
         )
         .await?
         .ok_or_else(|| ApiError::not_found("the partner does not exist"))?;

@@ -115,6 +115,7 @@ impl Federation {
             )
             .await?;
         if let Some(profile) = &stored {
+            self.refresh_partner(domain, actor_url, &company).await;
             self.audit
                 .append(
                     NewAuditEntry::new(actor_url, "federation.partner_company_stored")

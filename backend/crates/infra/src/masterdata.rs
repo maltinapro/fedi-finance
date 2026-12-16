@@ -71,6 +71,8 @@ pub struct ListFilter {
     pub search: Option<String>,
     /// Only entities whose data has this boolean property set to `true` (e.g. `customer`).
     pub flag: Option<String>,
+    /// Only entities whose data has this text property (name, value), e.g. `("source", "federated")`.
+    pub property: Option<(String, String)>,
     pub include_archived: bool,
 }
 
@@ -282,18 +284,22 @@ impl MasterData {
             .search
             .as_deref()
             .map(|term| format!("%{}%", escape_like(term)));
+        let property = filter.property.as_ref();
         let items = sqlx::query_as(
             "SELECT entity_id, version, valid_from, valid_to, changed_by, title, archived, data \
              FROM masterdata_versions \
              WHERE entity_type = $1 AND valid_to IS NULL \
                AND ($2::text IS NULL OR search LIKE $2) \
                AND ($3::text IS NULL OR data->$3 = 'true'::jsonb) \
-               AND ($4 OR NOT archived) \
-             ORDER BY lower(title), entity_id LIMIT $5 OFFSET $6",
+               AND ($4::text IS NULL OR data->>$4 = $5) \
+               AND ($6 OR NOT archived) \
+             ORDER BY lower(title), entity_id LIMIT $7 OFFSET $8",
         )
         .bind(entity_type.as_str())
         .bind(&pattern)
         .bind(&filter.flag)
+        .bind(property.map(|(name, _)| name))
+        .bind(property.map(|(_, value)| value))
         .bind(filter.include_archived)
         .bind(limit)
         .bind(offset)
@@ -304,11 +310,14 @@ impl MasterData {
              WHERE entity_type = $1 AND valid_to IS NULL \
                AND ($2::text IS NULL OR search LIKE $2) \
                AND ($3::text IS NULL OR data->$3 = 'true'::jsonb) \
-               AND ($4 OR NOT archived)",
+               AND ($4::text IS NULL OR data->>$4 = $5) \
+               AND ($6 OR NOT archived)",
         )
         .bind(entity_type.as_str())
         .bind(&pattern)
         .bind(&filter.flag)
+        .bind(property.map(|(name, _)| name))
+        .bind(property.map(|(_, value)| value))
         .bind(filter.include_archived)
         .fetch_one(&self.pool)
         .await?;

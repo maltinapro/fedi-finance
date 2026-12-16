@@ -37,6 +37,10 @@ pub fn router(state: AppState) -> Router {
             get(crate::partners::list_partners).post(crate::partners::create_partner),
         )
         .route(
+            "/partners/federated",
+            axum::routing::post(crate::federation::partners::add_federated_partner),
+        )
+        .route(
             "/partners/{id}",
             get(crate::partners::get_partner).put(crate::partners::update_partner),
         )
