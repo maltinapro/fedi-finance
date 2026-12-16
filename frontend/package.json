@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:partner": "DEV_INSTANCE=partner vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",

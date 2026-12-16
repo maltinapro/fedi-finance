@@ -19,6 +19,10 @@ DEV_MAILPIT_SMTP_PORT ?= 1025
 DEV_S3_SECRET_KEY ?= fedifinance-dev
 # Key that encrypts the private federation signing key in the database (docs/federation.md); local-only dev value
 DEV_FEDERATION_KEY_ENCRYPTION_KEY ?= 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+# Second dev instance (`make dev-partner` / `make run-partner`, docs/federation.md): own database, buckets, key and port
+DEV_PARTNER_PORT ?= 8090
+DEV_PARTNER_DATABASE_URL ?= postgres://$(DEV_DB_USER):$(DEV_DB_PASSWORD)@127.0.0.1:5432/fedifinance_partner
+DEV_PARTNER_FEDERATION_KEY_ENCRYPTION_KEY ?= ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100
 # Federation test stack (deploy/federation, E05-12): three instances, separate from the dev stack
 FEDERATION_COMPOSE := docker compose -f deploy/federation/compose.yaml --project-directory deploy/federation
 DEV_DB_HOST := 127.0.0.1:5432
@@ -27,7 +31,7 @@ FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_CREDS)@$(DEV_DB_HOST)/fedifinanc
 export FEDIFINANCE_DATABASE_URL
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp dev-check-s3 dev-federation dev-federation-down dev-check-federation dev-demo migrate run openapi lint test build fmt helm-lint check
+.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp dev-check-s3 dev-federation dev-federation-down dev-check-federation dev-demo dev-partner run-partner migrate run openapi lint test build fmt helm-lint check
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -90,6 +94,22 @@ run: ## Run the API against the dev stack on http://localhost:8080
 		FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY=$(DEV_FEDERATION_KEY_ENCRYPTION_KEY) \
 		FEDIFINANCE_SMTP_HOST=127.0.0.1 FEDIFINANCE_SMTP_PORT=$(DEV_MAILPIT_SMTP_PORT) FEDIFINANCE_SMTP_TLS=none \
 		FEDIFINANCE_SMTP_FROM=invoices@dev.localhost \
+		cargo run -p fedifinance-api -- serve
+
+dev-partner: ## Prepare a second local instance for federation tests by hand: database, buckets, login redirect (needs `make dev`)
+	cd deploy/dev && PROVISION_KEY_SECRET=$(DEV_PROVISION_KEY_SECRET) bash ./init-partner.sh http://localhost:$(DEV_RAUTHY_PORT)
+
+run-partner: ## Run the second API on http://localhost:8090 (domain localhost:8090; needs `make dev-partner`; UI: `cd frontend && npm run dev:partner`)
+	cd backend && FEDIFINANCE_DATABASE_URL=$(DEV_PARTNER_DATABASE_URL) cargo run -p fedifinance-api -- migrate
+	cd backend && FEDIFINANCE_DATABASE_URL=$(DEV_PARTNER_DATABASE_URL) FEDIFINANCE_BIND_ADDR=127.0.0.1:$(DEV_PARTNER_PORT) \
+		FEDIFINANCE_LOG_FORMAT=text FEDIFINANCE_AUTH_ISSUER=$(DEV_AUTH_ISSUER) \
+		FEDIFINANCE_AUTH_ADMIN_API_KEY='fedifinance-backend$$$(DEV_BACKEND_API_KEY_SECRET)' \
+		FEDIFINANCE_S3_ENDPOINT=http://127.0.0.1:$(DEV_S3_PORT) FEDIFINANCE_S3_DATA_BUCKET=fedifinance-partner \
+		FEDIFINANCE_S3_DATA_ACCESS_KEY_ID=fedifinance-partner-data FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY=$(DEV_S3_SECRET_KEY) \
+		FEDIFINANCE_FEDERATION_DOMAIN=localhost:$(DEV_PARTNER_PORT) FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP=true \
+		FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY=$(DEV_PARTNER_FEDERATION_KEY_ENCRYPTION_KEY) \
+		FEDIFINANCE_SMTP_HOST=127.0.0.1 FEDIFINANCE_SMTP_PORT=$(DEV_MAILPIT_SMTP_PORT) FEDIFINANCE_SMTP_TLS=none \
+		FEDIFINANCE_SMTP_FROM=partner@dev.localhost \
 		cargo run -p fedifinance-api -- serve
 
 openapi: ## Regenerate backend/openapi.json and the TypeScript types of the frontend
