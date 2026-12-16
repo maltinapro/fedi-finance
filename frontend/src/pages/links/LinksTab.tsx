@@ -48,7 +48,11 @@ function RequestForm() {
   const [notice, setNotice] = useState<string | null>(null)
 
   const form = useSaveForm({
-    validate: () => (domain.trim() === '' ? { domain: t('form.requiredError') } : {}),
+    validate: () => {
+      const errors: Record<string, string> = {}
+      if (domain.trim() === '') errors.domain = t('form.requiredError')
+      return errors
+    },
     build: () => domain.trim().toLowerCase(),
     save: (value: string) => requestLink(api, value),
     onSaved: (link) => {
@@ -167,7 +171,7 @@ export function LinksTab({ onOpen }: { onOpen: (domain: string) => void }) {
         )
       ) : (
         <>
-          <div className="list-tools" role="group" aria-label={t('links.filter')}>
+          <fieldset className="list-tools" aria-label={t('links.filter')}>
             <FilterChip selected={filter === null} onClick={() => setFilter(null)}>
               {t('links.filter.all')} ({links.data.length})
             </FilterChip>
@@ -177,10 +181,11 @@ export function LinksTab({ onOpen }: { onOpen: (domain: string) => void }) {
                 selected={filter === state}
                 onClick={() => setFilter(filter === state ? null : state)}
               >
-                {t(`links.state.${state}`)} ({links.data.filter((link) => link.state === state).length})
+                {t(`links.state.${state}`)} (
+                {links.data.filter((link) => link.state === state).length})
               </FilterChip>
             ))}
-          </div>
+          </fieldset>
           {shown.length === 0 ? (
             <EmptyState
               title={t('links.empty')}

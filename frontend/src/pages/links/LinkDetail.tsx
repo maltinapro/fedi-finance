@@ -131,7 +131,9 @@ function Overview({ link }: { link: PartnerLink }) {
   return (
     <>
       <Card heading={link.domain}>
-        <p aria-live="polite">{t(`partners.federated.link.${link.state}`, { domain: link.domain })}</p>
+        <p aria-live="polite">
+          {t(`partners.federated.link.${link.state}`, { domain: link.domain })}
+        </p>
         {decision.failure && (
           <Banner tone="error" onDismiss={decision.clear} dismissLabel={t('banner.dismiss')}>
             {decision.failure}

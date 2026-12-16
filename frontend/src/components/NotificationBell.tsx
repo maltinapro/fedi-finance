@@ -66,6 +66,9 @@ export function NotificationBell() {
     if (item.entity_type === 'partner' && item.entity_id) {
       setOpen(false)
       void navigate(`/partners?partner=${encodeURIComponent(item.entity_id)}`)
+    } else if (item.entity_type === 'federation_link' && item.entity_id) {
+      setOpen(false)
+      void navigate(`/partners?tab=links&link=${encodeURIComponent(item.entity_id)}`)
     }
   }
 

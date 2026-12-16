@@ -482,8 +482,6 @@ const de = {
     'Es ist noch keine Partner-Instanz verknüpft. Frage unten eine Domain an oder füge im Tab „Föderiert“ einen Partner per Domain hinzu.',
   'links.emptyFiltered': 'Keine Verknüpfungen in diesem Zustand.',
   'links.disabled': 'Die Föderation ist auf dieser Instanz nicht aktiviert.',
-  'links.forbidden':
-    'Verknüpfungen verwaltet nur, wer die Föderation verwalten darf (Rolle Inhaber).',
   'links.accept': 'Annehmen',
   'links.reject': 'Ablehnen',
   'links.withdraw': 'Zurückziehen',
@@ -1052,7 +1050,6 @@ const en: Record<MessageKey, string> = {
     'No partner instance is linked yet. Request a domain below or add a partner by domain in the "Federated" tab.',
   'links.emptyFiltered': 'No links in this state.',
   'links.disabled': 'The federation is not enabled on this instance.',
-  'links.forbidden': 'Only those who may manage the federation (role owner) can manage links.',
   'links.accept': 'Accept',
   'links.reject': 'Reject',
   'links.withdraw': 'Withdraw',

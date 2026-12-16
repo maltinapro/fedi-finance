@@ -238,7 +238,7 @@ Jede Änderung durch den Partner erzeugt eine Benachrichtigung (E04-14) für die
 als `entity_id`: `federation.link_requested`, `federation.link_linked`, `federation.link_rejected`, `federation.link_ended`,
 `federation.link_withdrawn` (Texte in der UI mit der Domain, [frontend.md](frontend.md)). Jede Änderung (auch die der eigenen Benutzer) steht im
 Audit-Log als `federation.link_<zustand>` mit `federation_link` und Domain; bei Aktivitäten des Partners ist dessen Actor-URL der Akteur.
-Partner per Domain hinzufügen hat seit E04-04 eine Oberfläche ([unten](#partner-per-domain-hinzufügen-e04-04)); Anfragen annehmen oder ablehnen und Verknüpfungen beenden geht bisher nur über die API.
+Partner per Domain hinzufügen hat seit E04-04 eine Oberfläche ([unten](#partner-per-domain-hinzufügen-e04-04)); Anfragen annehmen oder ablehnen, Verknüpfungen beenden und Anfragen stellen geht seit E05-14 im Tab *Verknüpfungen* unter `/partners` ([Frontend](frontend.md#stammdaten-e04-12-e04-13)); die Berechtigung `federation.manage` wird im UI und im Backend geprüft.
 
 ### Tests
 
@@ -293,7 +293,7 @@ Jedes Speichern steht im Audit-Log als `federation.partner_company_stored` (`fed
 
 - Ein nicht zustellbares `Update` kommt in die [Zustellqueue](#zustellqueue-e05-09) und wird wiederholt; ein verspätetes `Update` schadet nicht (höhere `version` gewinnt).
   `POST …/sync` bleibt synchron.
-- Die Partner-Stammdaten werden seit E04-04 in den Geschäftspartner übernommen ([Partner per Domain hinzufügen](#partner-per-domain-hinzufügen-e04-04)); eine eigene Ansicht der gespeicherten Partner-Sicht gibt es nicht, die API (`…/company`) liefert sie.
+- Die Partner-Stammdaten werden seit E04-04 in den Geschäftspartner übernommen ([Partner per Domain hinzufügen](#partner-per-domain-hinzufügen-e04-04)); die gespeicherte Partner-Sicht zeigt seit E05-14 die Detailansicht einer Verknüpfung (`…/company`, Abgleich über `…/sync`).
 - Abruf und Zustellung gehen nur an verknüpfte Partner und sind durch den SSRF-Schutz von E05-10 gehärtet ([Sicherheit](#sicherheit-e05-10)).
 
 ### Tests

@@ -360,6 +360,22 @@ h1 {
   margin: 0;
 }
 
+.link-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.link-facts > div {
+  display: contents;
+}
+
+.link-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .vat-history h3 {
   margin: var(--space-4) 0 var(--space-2);
 }
@@ -838,6 +854,12 @@ a.ui-menu-item {
   align-items: flex-end;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
+}
+
+fieldset.list-tools {
+  min-width: 0;
+  padding: 0;
+  border: 0;
 }
 
 .list-tools .field {
