@@ -10,10 +10,12 @@
 
 pub mod admin;
 pub mod discovery;
+pub mod documents;
 pub mod inbox;
 pub mod keys;
 pub mod links;
 pub mod sync;
+pub mod transport;
 
 use std::time::Duration;
 
@@ -34,6 +36,7 @@ use fedifinance_federation::{
 use fedifinance_infra::{
     PgPool,
     audit::AuditLog,
+    federation_documents::FederationDocuments,
     federation_inbox::FederationInbox,
     federation_links::FederationLinks,
     federation_profiles::FederationProfiles,
@@ -70,6 +73,8 @@ pub struct Federation {
     pub links: FederationLinks,
     /// The company data received from linked partners (E05-07).
     pub profiles: FederationProfiles,
+    /// The invoices sent to and received from linked partners and their status reports (E05-08).
+    pub documents: FederationDocuments,
     masterdata: MasterData,
     notifications: Notifications,
     audit: AuditLog,
@@ -106,6 +111,7 @@ impl Federation {
             inbox: FederationInbox::new(db.clone()),
             links: FederationLinks::new(db.clone()),
             profiles: FederationProfiles::new(db.clone()),
+            documents: FederationDocuments::new(db.clone()),
             masterdata: MasterData::new(db.clone()),
             notifications: Notifications::new(db.clone()),
             audit: AuditLog::new(db),
@@ -149,6 +155,7 @@ pub fn routes() -> Router<AppState> {
         .route("/nodeinfo/2.1", get(nodeinfo_document))
         .route("/actor", get(actor_document))
         .merge(inbox::routes())
+        .merge(documents::public_routes())
 }
 
 pub(crate) fn enabled(state: &AppState) -> Result<&Federation, ApiError> {

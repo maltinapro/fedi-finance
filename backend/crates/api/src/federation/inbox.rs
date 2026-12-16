@@ -13,7 +13,8 @@
 //!    on the origin of the sender.
 //!
 //! A valid signature authenticates the sender, it does not authorise it: only `Follow`/`Accept`/`Reject`/`Undo`
-//! (E05-06) and the `Update` of a linked partner (E05-07) are processed. The accepted activity is stored as received. The target URI of the
+//! (E05-06), the `Update` of a linked partner (E05-07) and the `Create` of an invoice or a status report of a linked
+//! partner (E05-08, [`super::documents`]) are processed. The accepted activity is stored as received. The target URI of the
 //! signature is built from the configured origin of this instance, never from a header of the request.
 
 use axum::{
@@ -34,7 +35,10 @@ use fedifinance_infra::federation_inbox::NewActivity;
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{DiscoveryError, Federation, KeyError, document, enabled, links, sync};
+use super::{
+    DiscoveryError, Federation, KeyError, document, documents, enabled, links, sync,
+    transport::ActivityPubTransport,
+};
 use crate::{
     AppState,
     auth::http::Method,
@@ -92,7 +96,7 @@ pub(super) struct Sender {
             body = Problem, content_type = "application/problem+json"),
         (status = 401, description = "The signature is missing, malformed, expired, replayed, from an unknown key, or does not match the request",
             body = Problem, content_type = "application/problem+json"),
-        (status = 403, description = "The activity names another actor than the signer",
+        (status = 403, description = "The activity names another actor than the signer, or an `Update`, or a `Create` of an invoice or status report, comes from an instance that is not linked",
             body = Problem, content_type = "application/problem+json"),
         (status = 404, description = "The federation is not enabled",
             body = Problem, content_type = "application/problem+json"),
@@ -155,23 +159,46 @@ pub async fn receive(
     } else {
         None
     };
+    // A document is only taken from a linked partner and is checked before it is stored; an invoice needs the file storage.
+    let incoming = if activity.kind == "Create" {
+        if documents::carries_document(&body) && !federation.is_linked(&sender.domain).await? {
+            return Err(ApiError::forbidden(
+                "an invoice or a status report is only accepted from a linked partner",
+            ));
+        }
+        let incoming = documents::parse_create(federation, &sender, &body)?;
+        if matches!(incoming, documents::Incoming::Invoice(..)) && state.data_store.is_none() {
+            return Err(ApiError::unavailable(
+                "the file storage is not configured (FEDIFINANCE_S3_ENDPOINT)",
+            ));
+        }
+        Some(incoming)
+    } else {
+        None
+    };
     let stored = federation
         .inbox
         .store(&NewActivity {
             activity_id: activity.id.clone(),
             actor: sender.actor_url.clone(),
-            key_id: sender.key_id,
+            key_id: sender.key_id.clone(),
             body: body.to_vec(),
         })
         .await?;
-    let processed = match (stored, handshake, update) {
-        (true, Some(incoming), _) => federation
+    let processed = match (stored, handshake, update, incoming) {
+        (true, Some(incoming), _, _) => federation
             .receive_handshake(&sender.domain, &sender.actor_url, incoming)
             .await
             .map_err(ApiError::from),
-        (true, None, Some(company)) => {
+        (true, None, Some(company), _) => {
             federation
                 .receive_company(&sender.domain, &sender.actor_url, company)
+                .await
+        }
+        (true, None, None, Some(incoming)) => {
+            let transport = ActivityPubTransport::new(federation);
+            federation
+                .receive_document(state.data_store.as_deref(), &transport, &sender, incoming)
                 .await
         }
         _ => Ok(()),

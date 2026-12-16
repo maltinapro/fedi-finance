@@ -101,6 +101,7 @@ pub fn router(state: AppState) -> Router {
             "/federation/links/{domain}/sync",
             axum::routing::post(crate::federation::sync::sync_partner),
         )
+        .merge(crate::federation::documents::routes())
         .merge(crate::import::routes())
         .merge(crate::branding::routes())
         .route("/openapi.json", get(openapi_json));

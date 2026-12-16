@@ -121,7 +121,7 @@ Diese Punkte klärt E18-01 bzw. die Steuerberatung.
 ## Phasen
 
 Nicht Teil des MVP. [E18](epics/E18-peppol-anbindung.md) folgt in Phase 2 nach E05, E07, E08 und E12; die
-Transport-Abstraktion wird früh in E05-08 vorbereitet, damit ActivityPub nicht fest verdrahtet wird.
+Transport-Abstraktion ist mit E05-08 umgesetzt (`DocumentTransport`), damit ActivityPub nicht fest verdrahtet wird.
 
 ## Offene Punkte
 
