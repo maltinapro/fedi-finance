@@ -105,7 +105,7 @@
         "tags": [
           "federation"
         ],
-        "summary": "The actor of the company (`ff:Company`, vocabulary `ns/v1`): name, legal form and the data the company released\nto everybody (`visibility` of the company; private by default).",
+        "summary": "The actor of the company (`ff:Company`, vocabulary `ns/v1`): name, legal form and the data the company released\nto everybody (`visibility` of the company; private by default). A request that is signed by a linked partner\n(like `POST /inbox`, RFC 9421, see `docs/federation.md`) gets the data released to partners as well (E05-07).",
         "operationId": "actor_document",
         "responses": {
           "200": {
@@ -116,6 +116,26 @@
           },
           "304": {
             "description": "The document did not change (`If-None-Match`)"
+          },
+          "401": {
+            "description": "The request is signed, but the signature is malformed, expired, replayed, from an unknown key, or does not match the request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request is signed by an instance that is not a linked partner",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "404": {
             "description": "The company is not configured yet, or the federation is not enabled",
@@ -1510,6 +1530,73 @@
         ]
       }
     },
+    "/api/v1/federation/links/{domain}/company": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "The company data of a linked partner, as it released it to this instance (the partner view).",
+        "operationId": "partner_company",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "description": "Domain of the partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The company data of the partner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerCompany"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No company data was received from this partner (it is not linked, or nothing arrived yet), or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/federation/links/{domain}/reject": {
       "post": {
         "tags": [
@@ -1668,6 +1755,93 @@
           },
           "502": {
             "description": "The partner is not reachable or refused the activity; nothing was changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/links/{domain}/sync": {
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Synchronises with a linked partner by hand: fetches its current company data (replacing the stored data) and\ndelivers the company of this instance to it. Repairs what a lost `Update` left behind.",
+        "operationId": "sync_partner",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "description": "Domain of the partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The company data of the partner after the fetch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerCompany"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The company of this instance is not configured, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The partner is not linked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The partner is not reachable, refused the request or sent invalid data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4340,6 +4514,113 @@
         ],
         "description": "A version of a business partner."
       },
+      "PartnerCompany": {
+        "type": "object",
+        "description": "The company data a partner released to this instance, as received with the last `Update` or fetch.",
+        "required": [
+          "domain",
+          "version",
+          "received_at",
+          "name",
+          "legal_form",
+          "managing_directors",
+          "bank_accounts"
+        ],
+        "properties": {
+          "address": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Address"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bank_accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankAccount"
+            }
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain of the partner instance.",
+            "example": "f2.com"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legal_form": {
+            "type": "string"
+          },
+          "managing_directors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this instance stored the data."
+          },
+          "register_court": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "register_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the partner's version became valid (RFC 3339), as stated by the partner."
+          },
+          "vat_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Version number of the partner's master data."
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PartnerCsvImport": {
         "type": "object",
         "description": "Request of the CSV partner import.",
@@ -5152,7 +5433,7 @@
     },
     {
       "name": "federation",
-      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation and the links to partner instances (the partner handshake) (requires the permission federation.manage)"
+      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation and the links to partner instances (the partner handshake) and the company data of linked partners (requires the permission federation.manage or masterdata.read)"
     }
   ]
 }

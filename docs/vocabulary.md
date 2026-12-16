@@ -174,7 +174,7 @@ Objekte reisen in einer Activity, die an die Inbox genau einer Instanz gesendet 
 | --- | --- | --- | --- |
 | `Create` | `Invoice` | Rechnung zustellen | E05-08 |
 | `Create` | `InvoiceStatus` | Status zurückmelden | E05-08 |
-| `Update` | `Company` | geänderte Stammdaten an verknüpfte Partner (nur deren Sicht) | E05-07 |
+| `Update` | `Company` | geänderte Stammdaten an verknüpfte Partner (nur deren Sicht, vollständiger Schnappschuss; die höhere `version` gewinnt, [federation.md](federation.md#stammdaten-synchronisation-e05-07)) | E05-07 |
 | `Follow` | Actor-URL des Partners | Verknüpfung anfragen | E05-06 |
 | `Accept`, `Reject` | `Follow` des Partners (`id` oder eingebettet) | Anfrage annehmen oder ablehnen (auch nachträglich: beenden) | E05-06 |
 | `Undo` | eigener `Follow` (`id` oder eingebettet) | Anfrage zurückziehen, Verknüpfung beenden | E05-06 |

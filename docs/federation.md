@@ -31,11 +31,14 @@ Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Doma
 | `GET /nodeinfo/2.1` | NodeInfo 2.1: Software `fedifinance`, Protokoll `activitypub`, `metadata.fedifinance.vocabularyVersion` (Version des Vokabulars, [vocabulary.md](vocabulary.md)); daran erkennt eine Instanz vor dem Actor, ob am Ziel FediFinance läuft |
 | `GET /actor` | `ff:Company` (`application/activity+json`) mit `preferredUsername` = Domain, `inbox` (`/inbox`) und `outbox` (`/outbox`, [Signaturen, Inbox & Outbox](#signaturen-inbox--outbox-e05-05)) den Stammdaten, `publicKey` (aktiver Schlüssel) und `retiredKeys` (abgelöste Schlüssel in der Übergangsfrist, [Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) |
 | `GET /api/v1/federation/keys`, `POST /api/v1/federation/keys/rotate` | Schlüssel auflisten und rotieren (Berechtigung `federation.manage`, Rolle `owner`; nicht öffentlich) |
+| `GET /api/v1/federation/links/{domain}/company`, `POST /api/v1/federation/links/{domain}/sync` | Von einem Partner empfangene Stammdaten lesen bzw. Abruf und Zustellung von Hand anstoßen ([Stammdaten-Synchronisation](#stammdaten-synchronisation-e05-07)) |
 | `GET`/`POST /api/v1/federation/links`, `POST /api/v1/federation/links/{domain}/accept\|reject\|remove` | Partner-Verknüpfungen ([Partner-Handshake](#partner-handshake-e05-06); Berechtigung `federation.manage`; nicht öffentlich) |
 
-- **Datenschutz:** Der Actor wird ausschließlich aus `CompanyData::shared_with(Audience::Public)` gebaut (E04-06), also Name und
-  Rechtsform immer, alles andere nur, wenn das Unternehmen es für „öffentlich“ freigegeben hat (Standard: privat). Partner-Felder
-  erscheinen erst nach dem Handshake (E05-06/E05-07). Steuerprofil und Darstellung werden nie veröffentlicht. `version` ist die
+- **Datenschutz:** Der Actor wird ohne Signatur ausschließlich aus `CompanyData::shared_with(Audience::Public)` gebaut (E04-06), also Name und
+  Rechtsform immer, alles andere nur, wenn das Unternehmen es für „öffentlich“ freigegeben hat (Standard: privat). Eine **signierte**
+  Anfrage eines verknüpften Partners (Zustand `linked`, [Stammdaten-Synchronisation](#stammdaten-synchronisation-e05-07)) erhält die
+  Partner-Sicht `shared_with(Audience::Partner)`, nie mehr; signierte Anfragen anderer Instanzen werden mit `403`, ungültige Signaturen mit `401`
+  beantwortet. Die Partner-Sicht trägt `Cache-Control: private, no-store`, alle Antworten `Vary: Signature-Input`. Steuerprofil und Darstellung werden nie veröffentlicht. `version` ist die
   Stammdatenversion (E04-05), `updated` der Beginn ihrer Gültigkeit. Ohne Unternehmen antwortet `/actor` mit `404`.
 - **Caching der eigenen Dokumente:** `Cache-Control: public, max-age=<FEDIFINANCE_FEDERATION_CACHE_SECS>` (Standard 3600 s), dazu
   `ETag` (SHA-256 des Dokuments) und `304` bei `If-None-Match`.
@@ -114,7 +117,7 @@ Jede Anfrage zwischen Instanzen ist nach **RFC 9421** mit Ed25519 signiert. Code
 ### Ablauf beim Empfang (`POST /inbox`)
 
 1. Body höchstens 1 MiB (`413`), `Content-Type` `application/activity+json` oder `application/ld+json` (auch mit `profile=…`), sonst `415`.
-2. Genau ein `Signature-Input`, `Signature` und `Content-Digest` (sonst `401`); Parameter, Fristen und Aufbau prüfen.
+2. Genau ein `Signature-Input`, `Signature` und `Content-Digest` (sonst `401`; bei `GET`-Anfragen ohne Body ist `Content-Digest` optional); Parameter, Fristen und Aufbau prüfen.
 3. `keyid` → Domain und Actor-URL (`fedifinance_federation::keys::owner_of`, nur die kanonische Form `<actor>#key-<n>`); die eigene Domain
    wird abgelehnt.
 4. Schlüssel beim Absender finden: Discovery (mit Cache) und `publicKey`/`retiredKeys` des Actors; die `id` des Actors muss der Actor-URL
@@ -125,7 +128,8 @@ Jede Anfrage zwischen Instanzen ist nach **RFC 9421** mit Ed25519 signiert. Code
    `expires + 60 s`, danach gelöscht); ein zweites Mal ergibt `401`. Unauthentifizierte Anfragen können die Tabelle also nicht füllen.
 7. Die Aktivität muss JSON mit `id`, `type` und `actor` sein; `actor` muss der Actor des Signierenden sein (sonst `403`), die `id` muss auf der
    Origin des Absenders liegen (sonst `400`). Gespeichert wird der unveränderte Body in `federation_inbox` (idempotent über die `id`),
-   Antwort `202`.
+   Antwort `202`. Verarbeitet werden danach nur die Handshake-Aktivitäten ([Partner-Handshake](#partner-handshake-e05-06)) und `Update`
+   eines verknüpften Partners ([Stammdaten-Synchronisation](#stammdaten-synchronisation-e05-07)).
 
 Fehler sind RFC-9457-Probleme; Signaturfehler liefern `401` mit `WWW-Authenticate: Signature realm="federation"` und einer allgemeinen Meldung.
 Ist der Absender nicht erreichbar, antwortet die Instanz `502`, ohne Einzelheiten zu nennen (Details nur im Log), damit der Endpunkt kein
@@ -148,7 +152,7 @@ Orakel für Port-Scans ist.
   bis zu vier ausgehende Abrufe aus, bei unbekanntem Schlüssel doppelt); Adressprüfung und Rate-Limits kommen mit E05-10.
 - Ein kompromittierter Schlüssel bleibt bei Partnern gültig, solange sie den Actor cachen (bis 24 Stunden); `grace_seconds: 0` der Rotation
   ([Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) verkürzt das auf den Cache.
-- Die Verarbeitung der gespeicherten Aktivitäten (Rechnungen, Statusmeldungen) folgt mit E05-07 bis E05-09.
+- Die Verarbeitung der gespeicherten Aktivitäten für Rechnungen und Statusmeldungen folgt mit E05-08/E05-09 (Stammdaten: E05-07).
 
 ### Tests
 
@@ -244,6 +248,61 @@ Die Oberfläche zum Verwalten der Verknüpfungen (Anfragen annehmen, Partner per
 - `crates/api/tests/federation_partners.rs`: zwei echte Instanzen über Loopback-HTTP: Anfrage → Annahme → Entfernen von beiden Seiten, Ablehnung und
   Rückzug, gekreuzte Anfragen, Fremder ohne Wirkung, fehlerhafte Aktivitäten (`400`), nicht zustellbare Änderung wird zurückgenommen, Rechte, Eingaben,
   Benachrichtigungen und Audit-Log.
+
+## Stammdaten-Synchronisation (E05-07)
+
+Verknüpfte Partner ([Partner-Handshake](#partner-handshake-e05-06)) halten die Stammdaten des anderen aktuell: Beim Verknüpfen werden sie
+abgerufen, jede Änderung geht per `Update` hinaus. Umgesetzt in `crates/api/src/federation/sync.rs`, gespeichert in `federation_partner_profiles`
+(Migration `0008`, `fedifinance_infra::federation_profiles`).
+
+### Was gesendet wird
+
+An Partner geht ausschließlich `CompanyData::shared_with(Audience::Partner)` (E04-06): Name und Rechtsform immer, alles andere nur, wenn es für
+„Partner“ oder „öffentlich“ freigegeben ist (Standard: privat). Steuerprofil, Darstellung und private Felder verlassen die Instanz nie. Der Inhalt
+ist immer ein **vollständiger Schnappschuss** des `ff:Company`-Objekts (wie der Actor, ohne Schlüssel), kein Diff.
+
+### Ablauf
+
+- **Initialer Abruf:** Wird eine Verknüpfung `linked` (Annahme, gekreuzte Anfrage, Handshake-Antwort), ruft jede Seite den Actor des Partners mit einem
+  **signierten** `GET /actor` ab (gleiche RFC-9421-Signatur wie bei Zustellungen). Der Actor liefert signierten Anfragen eines verknüpften Partners
+  die Partner-Sicht, allen anderen die öffentliche ([Discovery](#discovery-e05-03)). Schlägt der Abruf fehl, bleibt die Verknüpfung bestehen und
+  der Fehler wird protokolliert; `POST /api/v1/federation/links/{domain}/sync` wiederholt ihn.
+- **Updates:** Speichert ein Benutzer das Unternehmen (`PUT /api/v1/company`) oder importiert es, stellt die Instanz allen verknüpften Partnern eine
+  signierte `Update`-Aktivität mit dem Schnappschuss zu (im Hintergrund, die Antwort des API-Aufrufs wartet nicht darauf; Beispiel:
+  [`update-company.json`](ns/v1/examples/update-company.json)). Beim Empfang prüft `POST /inbox` nach der Signaturprüfung: Absender verknüpft
+  (sonst `403`), `object` ist der `ff:Company` des Absenders (sonst `400`), die Daten bestehen die Prüfung des Actors samt Grenzen
+  (Texte höchstens 1000 Zeichen, Listen höchstens 100 Einträge, sonst `400`).
+- **Lesen:** `GET /api/v1/federation/links/{domain}/company` (`masterdata.read`) liefert die gespeicherten Daten des Partners mit Version, Quelle
+  (`update` oder `fetch`) und Zeitpunkt; ohne Daten `404`.
+- **Von Hand:** `POST /api/v1/federation/links/{domain}/sync` (`federation.manage`) ruft die Daten des Partners ab und stellt die eigenen zu.
+
+### Konfliktregeln
+
+Der Eigentümer der Daten ist ihr einziger Schreiber, empfangene Stammdaten werden nie bearbeitet oder gemischt. Daher genügen einfache Regeln:
+
+1. Ein `Update` ersetzt die gespeicherten Daten nur, wenn seine `version` (Stammdatenversion des Absenders, E04-05) **größer** ist. Doppelt oder in
+   falscher Reihenfolge zugestellte Updates ändern nichts (idempotent).
+2. Ein Schnappschuss ersetzt vollständig; Felder, die der Partner nicht mehr freigibt, verschwinden auch hier.
+3. Ein **Abruf** gilt in jedem Fall (Zustand des Partners jetzt) und repariert verlorene Updates oder einen zurückgesetzten Versionszähler.
+   Ein Update mit niedrigerer Version wird bewusst ignoriert; hat der Partner seine Datenbank zurückgesetzt, hilft `…/sync` auf der empfangenden Seite.
+4. Daten eines Partners bleiben nur, solange die Verknüpfung `linked` ist; beim Beenden, Ablehnen oder Zurückziehen werden sie gelöscht
+   (Datensparsamkeit; die Datenbank erzwingt es zusätzlich beim Speichern).
+
+Jedes Speichern steht im Audit-Log als `federation.partner_company_stored` (`federation_partner_profile`, Domain, Version, Quelle).
+
+### Grenzen (bewusst, mit Folge-Issues)
+
+- Es gibt noch keine Zustellqueue mit Wiederholung (E05-09): Ein nicht zustellbares `Update` wird protokolliert und nicht wiederholt; die nächste
+  Änderung oder `…/sync` gleicht aus.
+- Die Oberfläche (Partner-Stammdaten anzeigen, in Geschäftspartner übernehmen) kommt mit E04-04; bis dahin ist die API der Weg.
+- Abruf und Zustellung sind erst mit dem SSRF-Schutz von E05-10 für beliebige Ziele gehärtet; sie gehen nur an verknüpfte Partner.
+
+### Tests
+
+- `crates/federation/src/actor.rs`: Prüfung eingebetteter Stammdaten, Grenzen, Beispiel `update-company.json`.
+- `crates/infra/tests/federation_profiles.rs`: Versionsregel, erzwungenes Speichern, Speichern nur bei `linked`, Löschen.
+- `crates/api/tests/federation_sync.rs`: zwei echte Instanzen über Loopback-HTTP: Abruf in beide Richtungen beim Verknüpfen, Partner-Sicht nur für
+  verknüpfte Partner, Änderung kommt an, Konfliktregeln (alte/doppelte/fremde Updates), Löschen beim Beenden, Reparatur per `…/sync`.
 
 ## Eigenes Vokabular (JSON-LD)
 

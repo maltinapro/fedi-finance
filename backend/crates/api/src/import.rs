@@ -1215,7 +1215,7 @@ pub async fn import_pdfcraft(
                     ));
                 }
             }
-            master
+            let saved = master
                 .update(EntityType::Company, COMPANY_ID, &actor, true, |current| {
                     // Overwriting keeps the current images unless the backup brings new ones.
                     company::keep_images(&mut data, current)?;
@@ -1228,6 +1228,11 @@ pub async fn import_pdfcraft(
                     company::snapshot(&data)
                 })
                 .await?;
+            if saved.is_some_and(|saved| saved.changed)
+                && let Some(federation) = &state.federation
+            {
+                federation.announce_company_change();
+            }
         }
         create_partners(&master, &actor, &new_partners).await?;
         for data in &new_articles {
