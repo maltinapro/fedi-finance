@@ -193,6 +193,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/federation/deliveries': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The deliveries that did not succeed at the first attempt (the ones that are tried again, the ones that
+     *     succeeded later and the dead letters), the newest first, and how many there are per state.
+     */
+    get: operations['list_deliveries']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/deliveries/{id}/retry': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Gives a dead delivery another round: it is queued again with all its retries, due now. */
+    post: operations['retry_delivery']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/federation/documents': {
     parameters: {
       query?: never
@@ -205,7 +242,8 @@ export interface paths {
     put?: never
     /**
      * Sends an invoice to a linked partner. The partner receives it as a draft and reports back with status reports.
-     *     The invoice is stored even if the delivery fails (`502`); its state is then `failed`.
+     *     If the partner cannot be reached, the invoice is stored all the same (`202`, state `pending`) and delivered later;
+     *     the queue tries again, and the state is `failed` only once it has given up (`federation.deliveries`).
      */
     post: operations['create_document']
     delete?: never
@@ -1060,6 +1098,81 @@ export interface components {
        *     ]
        */
       roles: string[]
+    }
+    /** @description The number of deliveries per state, over all pages. */
+    DeliveryCounts: {
+      /**
+       * Format: int64
+       * @description Given up. This is the number to watch.
+       */
+      dead: number
+      /** Format: int64 */
+      delivered: number
+      /** Format: int64 */
+      queued: number
+      /** Format: int64 */
+      running: number
+    }
+    /** @description A delivery to a partner that did not succeed at the first attempt. */
+    DeliveryItem: {
+      /**
+       * Format: int32
+       * @description Retries made so far (including the running one).
+       */
+      attempts: number
+      /** Format: date-time */
+      created_at: string
+      /**
+       * Format: uuid
+       * @description The document an invoice or status report belongs to.
+       */
+      document_id?: string | null
+      /**
+       * Format: date-time
+       * @description When the delivery succeeded or was given up.
+       */
+      finished_at?: string | null
+      /** Format: uuid */
+      id: string
+      /** @description Why the last attempt failed. */
+      last_error?: string | null
+      /**
+       * Format: int32
+       * @description Retries after which the delivery is given up.
+       */
+      max_attempts: number
+      /**
+       * Format: date-time
+       * @description When the next retry is due; only for `queued`.
+       */
+      next_attempt_at?: string | null
+      /** @description Domain of the partner. */
+      partner_domain: string
+      /**
+       * @description `invoice`, `invoice_status`, `company_update` or `handshake`.
+       * @example invoice
+       */
+      purpose: string
+      /**
+       * @description `queued` (waits for its next attempt), `running`, `delivered` (a retry succeeded) or `dead` (given up;
+       *     `POST …/retry` tries again).
+       * @example queued
+       */
+      state: string
+    }
+    DeliveryPage: {
+      /** @description Deliveries per state, whatever state was requested. */
+      counts: components['schemas']['DeliveryCounts']
+      items: components['schemas']['DeliveryItem'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Deliveries in the requested state, over all pages.
+       */
+      total: number
     }
     DocumentDetail: components['schemas']['DocumentItem'] & {
       /** @description Why an outgoing delivery failed. */
@@ -2625,6 +2738,128 @@ export interface operations {
       }
     }
   }
+  list_deliveries: {
+    parameters: {
+      query?: {
+        /** @description Only deliveries in this state: `queued`, `running`, `delivered` or `dead`. */
+        state?: string
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of deliveries */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DeliveryPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  retry_delivery: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the delivery */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The delivery, queued again */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DeliveryItem']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such delivery, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The delivery is not dead */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   list_documents: {
     parameters: {
       query?: {
@@ -2710,6 +2945,15 @@ export interface operations {
           'application/json': components['schemas']['DocumentDetail']
         }
       }
+      /** @description The partner could not be reached; the invoice is stored (state `pending`) and delivered later */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DocumentDetail']
+        }
+      }
       /** @description The access token is missing, invalid or expired */
       401: {
         headers: {
@@ -2757,15 +3001,6 @@ export interface operations {
       }
       /** @description The invoice or an attachment is invalid */
       422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/problem+json': components['schemas']['Problem']
-        }
-      }
-      /** @description The partner is not reachable or refused the invoice */
-      502: {
         headers: {
           [name: string]: unknown
         }

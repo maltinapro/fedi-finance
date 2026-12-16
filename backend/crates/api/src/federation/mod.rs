@@ -6,9 +6,10 @@
 //! that is released to everybody ([`Audience::Public`]), see `docs/federation.md`. The signing keys of the instance
 //! (E05-04) are managed in [`keys`] and published in the actor document; [`admin`] has the endpoints to list and rotate
 //! them. [`inbox`] receives signed activities of other instances (`POST /inbox`, E05-05), serves the outbox and
-//! delivers signed requests to other instances.
+//! delivers signed requests to other instances; [`deliveries`] retries what could not be delivered (E05-09).
 
 pub mod admin;
+pub mod deliveries;
 pub mod discovery;
 pub mod documents;
 pub mod inbox;
@@ -40,6 +41,7 @@ use fedifinance_infra::{
     federation_inbox::FederationInbox,
     federation_links::FederationLinks,
     federation_profiles::FederationProfiles,
+    jobs::JobQueue,
     masterdata::{COMPANY_ID, EntityType, MasterData},
     notifications::Notifications,
 };
@@ -55,6 +57,7 @@ use crate::{
     masterdata::restore,
 };
 
+pub use deliveries::DeliveryPolicy;
 pub use discovery::{Discovery, DiscoveryError, RemoteInstance};
 pub use inbox::DeliveryError;
 pub use keys::{KeyError, Keys};
@@ -75,6 +78,9 @@ pub struct Federation {
     pub profiles: FederationProfiles,
     /// The invoices sent to and received from linked partners and their status reports (E05-08).
     pub documents: FederationDocuments,
+    /// The queue of the deliveries that did not succeed at the first attempt (E05-09).
+    pub jobs: JobQueue,
+    delivery: DeliveryPolicy,
     masterdata: MasterData,
     notifications: Notifications,
     audit: AuditLog,
@@ -112,6 +118,8 @@ impl Federation {
             links: FederationLinks::new(db.clone()),
             profiles: FederationProfiles::new(db.clone()),
             documents: FederationDocuments::new(db.clone()),
+            jobs: JobQueue::new(db.clone()),
+            delivery: DeliveryPolicy::default(),
             masterdata: MasterData::new(db.clone()),
             notifications: Notifications::new(db.clone()),
             audit: AuditLog::new(db),

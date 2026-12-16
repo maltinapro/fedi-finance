@@ -138,8 +138,8 @@ Orakel für Port-Scans ist.
 ### Zustellung und Outbox
 
 - `Federation::deliver(inbox_url, activity)` signiert (aktiver Schlüssel, frisches Nonce, 5 Minuten Gültigkeit) und sendet an die Inbox
-  einer **anderen** Instanz (`DeliveryError`: `InvalidTarget`, `Key`, `Signature`, `Unreachable`, `Rejected(status)`). Warteschlange, Wiederholung
-  und Zustellstatus folgen mit E05-09; Rechnungen und Statusmeldungen laufen seit E05-08 über [`DocumentTransport`](#belegzustellung-e05-08).
+  einer **anderen** Instanz (`DeliveryError`: `InvalidTarget`, `Key`, `Signature`, `Unreachable`, `Rejected(status)`). `deliver` sendet genau einmal; Wiederholung,
+  Warteschlange und Zustellstatus liefert die [Zustellqueue](#zustellqueue-e05-09). Rechnungen und Statusmeldungen laufen seit E05-08 über [`DocumentTransport`](#belegzustellung-e05-08).
 - `GET /outbox` ist eine leere `OrderedCollection`: Dokumente gehen nur an ihre Adressaten (deren Inbox), nichts ist öffentlich. Der Endpunkt
   existiert, weil der Actor ihn bekannt gibt.
 
@@ -152,7 +152,7 @@ Orakel für Port-Scans ist.
   bis zu vier ausgehende Abrufe aus, bei unbekanntem Schlüssel doppelt); Adressprüfung und Rate-Limits kommen mit E05-10.
 - Ein kompromittierter Schlüssel bleibt bei Partnern gültig, solange sie den Actor cachen (bis 24 Stunden); `grace_seconds: 0` der Rotation
   ([Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) verkürzt das auf den Cache.
-- Rechnungen und Statusmeldungen (`Create`) verarbeitet seit E05-08 die Belegzustellung ([Abschnitt](#belegzustellung-e05-08)); Zustellqueue und Wiederholung folgen mit E05-09.
+- Rechnungen und Statusmeldungen (`Create`) verarbeitet seit E05-08 die Belegzustellung ([Abschnitt](#belegzustellung-e05-08)); Wiederholung bei Ausfall: [Zustellqueue](#zustellqueue-e05-09).
 
 ### Tests
 
@@ -230,8 +230,8 @@ Fehler: `404` ohne Föderation oder (bei Annahme/Ablehnung/Entfernen) ohne Verkn
 (z. B. doppelte Anfrage, Annahme ohne Anfrage des Partners) oder die Verknüpfung gleichzeitig geändert wurde, `422` bei ungültiger oder eigener
 Domain, `502` wenn der Partner keine erreichbare FediFinance-Instanz ist oder die Aktivität nicht annimmt. **Eine Änderung wird erst
 wirksam, wenn die Aktivität zugestellt ist**: schlägt die Zustellung fehl, wird die Änderung zurückgenommen. Die Antwort auf eine Anfrage des
-Partners (`Accept` nach gekreuzter Anfrage) wird dagegen nur protokolliert, wenn sie scheitert: die Verknüpfung besteht dann bei uns, der Partner
-kann erneut anfragen. Zustellqueue mit Wiederholung: E05-09.
+Partners (`Accept` nach gekreuzter Anfrage) kommt dagegen in die [Zustellqueue](#zustellqueue-e05-09), wenn der Partner nicht erreichbar ist: die Verknüpfung
+besteht dann bei uns, die Antwort wird wiederholt.
 
 ### Benachrichtigung und Protokoll
 
@@ -292,8 +292,8 @@ Jedes Speichern steht im Audit-Log als `federation.partner_company_stored` (`fed
 
 ### Grenzen (bewusst, mit Folge-Issues)
 
-- Es gibt noch keine Zustellqueue mit Wiederholung (E05-09): Ein nicht zustellbares `Update` wird protokolliert und nicht wiederholt; die nächste
-  Änderung oder `…/sync` gleicht aus.
+- Ein nicht zustellbares `Update` kommt in die [Zustellqueue](#zustellqueue-e05-09) und wird wiederholt; ein verspätetes `Update` schadet nicht (höhere `version` gewinnt).
+  `POST …/sync` bleibt synchron.
 - Die Oberfläche (Partner-Stammdaten anzeigen, in Geschäftspartner übernehmen) kommt mit E04-04; bis dahin ist die API der Weg.
 - Abruf und Zustellung sind erst mit dem SSRF-Schutz von E05-10 für beliebige Ziele gehärtet; sie gehen nur an verknüpfte Partner.
 
@@ -325,7 +325,8 @@ E-Mail/Download, E05-11) werden als weitere Implementierungen ergänzt; Tests er
    Base64, 1 bis 10 Stück je höchstens 10 MiB, mindestens ein PDF). Der Partner muss `linked` sein (sonst `409`). Die Instanz berechnet
    SHA-256 und Größe jedes Anhangs, prüft die Rechnung wie der Empfänger sie prüfen wird (`422` bei Fehlern), legt die Anhänge im Bucket `data` ab
    (`documents/outgoing/<id>/<n>`), speichert die Rechnung (`federation_documents`, Zustand `pending`) und stellt sie zu. Danach steht sie auf
-   `delivered`; scheitert die Zustellung, bleibt sie mit `failed` und dem Fehler erhalten (`502`); eine Wiederholung gibt es erst mit E05-09.
+   `delivered` (`201`); ist der Partner nicht erreichbar, bleibt sie `pending` mit dem Fehler (`delivery_error`, Antwort `202`), und die [Zustellqueue](#zustellqueue-e05-09)
+   wiederholt die Zustellung; gibt sie auf, steht die Rechnung auf `failed`.
 2. **Empfangen** (`POST /inbox`, `Create` mit `Invoice`): nur von verknüpften Partnern (sonst `403`), Objekt und Absender werden vor dem Speichern
    geprüft (`400`). Der Empfänger ruft jeden Anhang mit **signierter** Anfrage von der Origin des Absenders ab und vergleicht Größe und SHA-256.
    Stimmt alles, entsteht ein **Entwurf** (`incoming`, Zustand `draft`, Anhänge unter `documents/incoming/<id>/<n>`); nichts wird gebucht oder bezahlt, bevor ein
@@ -357,8 +358,8 @@ unter `documents/` ([storage.md](storage.md)). Belege bleiben, wenn die Verknüp
 
 ### Grenzen (bewusst, mit Folge-Issues)
 
-- Keine Zustellqueue: eine nicht zustellbare Rechnung oder Statusmeldung wird nicht wiederholt (E05-09). Eine nicht zugestellte automatische `received`-Meldung
-  bleibt in der Datenbank mit `delivered = false`.
+- Eine nicht zustellbare Rechnung oder automatische `received`-Meldung wiederholt die [Zustellqueue](#zustellqueue-e05-09); bis dahin bleibt die Meldung mit
+  `delivered = false` gespeichert. Eine von Hand gesendete Statusmeldung (`POST …/{id}/status`) wird nicht gequeued: sie scheitert mit `502` und hinterlässt nichts.
 - Der Entwurf ist ein Beleg in der Föderation; die Übernahme in die Buchhaltung (Eingangsrechnung, Prüfung, Buchung) kommt mit E07/E08, die Übernahme der
   Rechnung aus dem Rechnungseditor mit E07. Bis dahin liefert die API Rechnungsfelder frei und prüft sie nach `docs/vocabulary.md`.
 - Das Ablegen im GoBD-Archiv (Bucket `archive`, Aufbewahrung) übernimmt E10; `documents/` ist noch nicht Teil des Offsite-Backups (E12).
@@ -370,6 +371,46 @@ unter `documents/` ([storage.md](storage.md)). Belege bleiben, wenn die Verknüp
 - `crates/infra/tests/federation_documents.rs`: Speichern, Idempotenz, Statusregeln.
 - `crates/api/tests/federation_documents.rs`: zwei bzw. drei echte Instanzen über Loopback-HTTP mit RustFS: Rechnung kommt als Entwurf an, Statusfluss
   bis `paid`, Auslieferung nur an den Adressaten, falsche Prüfsumme, nicht verknüpfter Partner, ungültige Anfragen, ausgefallene Inbox.
+
+## Zustellqueue (E05-09)
+
+Was diese Instanz an einen Partner sendet, geht bei dessen Ausfall nicht verloren. Rechnungen, Statusmeldungen, `Update`s der Stammdaten und die Antworten
+(`Accept`/`Reject`) auf Verknüpfungsanfragen laufen über `Federation::deliver_reliably` (`api/src/federation/deliveries.rs`): ein Versuch sofort (kein
+Zusatzaufwand bei erreichbarem Partner), bei Fehlschlag **Job der Art `federation.deliver`** in der Postgres-Job-Queue (`jobs`, E01) mit dem Auftrag als Payload
+(`purpose`: `invoice`, `invoice_status`, `company_update`, `handshake`). Der Worker (`server.rs`, `Federation::register_delivery`) wiederholt.
+
+- **Retry und Backoff:** Standard 14 Wiederholungen, erste nach 30 s, dann verdoppelt bis höchstens 6 h (zusammen rund 27 Stunden; `DeliveryPolicy`). Der
+  Backoff steht je Job (Spalten `backoff_base_secs`/`backoff_max_secs`, Migration `0010`), weil die Queue sonst eine globale Richtlinie hat. Jeder Versuch
+  signiert neu (frisches Nonce und `created`).
+- **Idempotenz:** Ein Auftrag wird einmal eingereiht (Idempotenzschlüssel `federation.deliver:invoice:<Beleg>`, `…:status:<Meldung>`, `…:activity:<id>`). Die
+  Aktivität behält ihre `id` über alle Versuche; der Empfänger speichert eine Aktivität einmal (`federation_inbox`), eine Rechnung einmal je Objekt-`id` und
+  eine Statusmeldung einmal je `id`. Kommt die Zustellung doppelt an (Antwort verloren, Worker nach Annahme gestorben), ändert sich dort nichts. Ein einmal
+  `delivered` gesetzter Beleg wird nie zurückgesetzt.
+- **Dead-Letter:** Nach der letzten Wiederholung bleibt der Job `failed` (in der API `dead`). Eine Rechnung steht dann auf `failed` (mit Fehler), die Rolle
+  `owner` erhält eine Benachrichtigung (`federation.delivery_failed`, `federation_delivery`), das Audit-Log `federation.delivery_failed`. `POST
+  /api/v1/federation/deliveries/{id}/retry` gibt einem toten Auftrag eine neue Runde (`409`, wenn er nicht tot ist; die Rechnung steht wieder auf
+  `pending`; Audit `federation.delivery_retried`). Stirbt ein Worker mitten im letzten Versuch, markiert die Queue den Job nach dem Sichtbarkeits-Timeout
+  als `failed`, ohne den Handler zu rufen: Beleg und Benachrichtigung ziehen dann nicht nach, der Auftrag ist aber im Monitoring sichtbar und der Retry setzt
+  den Beleg zurück.
+- **Monitoring:** `GET /api/v1/federation/deliveries` (`federation.manage`; `state` = `queued`, `running`, `delivered`, `dead`; `page`, `per_page`) listet die
+  Aufträge, die nicht gleich geklappt haben (neueste zuerst: Zweck, Partner, Beleg, Versuche, nächster Versuch, letzter Fehler), und zählt sie je Zustand
+  (`counts.dead` ist die Zahl, die man beobachtet). Jeder fehlgeschlagene Versuch steht im Log (`federation: delivery failed`).
+- **Nicht gequeued:** der Handshake, den ein Benutzer auslöst (Anfrage, Entscheidung, Beenden), und von Hand gemeldete Statusmeldungen: sie antworten sofort
+  (`502`) und bleiben wirkungslos, damit der Benutzer den Stand kennt. `POST …/sync` ruft den Partner ebenfalls direkt.
+- **Antwort beim Senden:** `POST /api/v1/federation/documents` antwortet `201` bei Zustellung, `202` (Zustand `pending`), wenn die Zustellung später folgt.
+
+### Tests
+
+`api/tests/federation_documents.rs` (Ausfalltest `an_invoice_survives_the_outage_of_the_partner`: Partner aus, Rechnung gesendet, Wiederholungen scheitern,
+Partner wieder an, Retry, genau ein Entwurf beim Partner; `a_delivery_that_is_given_up_is_a_dead_letter`: Dead-Letter, Benachrichtigung, Monitoring, Retry-Fehlerfälle;
+`a_repeated_delivery_changes_nothing_at_the_partner`) und `infra/tests/jobs.rs` (Backoff je Job, `list`/`counts`/`requeue`). Die Tests nutzen eine Richtlinie
+ohne Wartezeit und lassen den Worker mit `run_once` laufen.
+
+### Grenzen (bewusst, mit Folge-Issues)
+
+- Kein Rate-Limit je Partner und kein Schutz vor internen Zielen (SSRF): E05-10. Bei vielen Aufträgen für einen toten Partner läuft jeder Auftrag einzeln
+  in sein Timeout; ein Circuit-Breaker je Partner ist nicht umgesetzt.
+- Eine Warnung bei vielen toten Aufträgen (Alerting) kommt mit dem Monitoring in E12/E17; bis dahin zeigt `counts.dead` den Stand.
 
 ## Eigenes Vokabular (JSON-LD)
 

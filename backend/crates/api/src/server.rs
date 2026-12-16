@@ -49,9 +49,24 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         let _ = stop.send(true);
     });
 
+    let http = HttpClient::new();
+    let federation = match &config.federation {
+        Some(federation) => {
+            let federation =
+                crate::federation::Federation::new(federation, http.clone(), pool.clone())?;
+            // Creates the signing key at the first start and fails early if it cannot be opened (wrong encryption key).
+            federation.keys.active().await?;
+            Some(Arc::new(federation))
+        }
+        None => None,
+    };
+
     let worker = config.jobs.worker_enabled.then(|| {
         let worker = Worker::new(JobQueue::new(pool.clone()), config.jobs.poll_interval);
-        let worker = register_builtin(worker, pool.clone());
+        let mut worker = register_builtin(worker, pool.clone());
+        if let Some(federation) = &federation {
+            worker = federation.register_delivery(worker);
+        }
         let mut stopped = stopped.clone();
         tokio::spawn(worker.run(async move {
             let _ = stopped.wait_for(|stop| *stop).await;
@@ -59,7 +74,6 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let listener = TcpListener::bind(config.http.bind_addr).await?;
-    let http = HttpClient::new();
     let mut state = AppState::new(pool.clone())
         .with_auth(Arc::new(Verifier::new(auth)))
         .with_outbound(Arc::new(Outbound::new(
@@ -82,12 +96,8 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             "FEDIFINANCE_S3_ENDPOINT is not set: logo and signature uploads are disabled"
         );
     }
-    if let Some(federation) = &config.federation {
-        let federation =
-            crate::federation::Federation::new(federation, http.clone(), pool.clone())?;
-        // Creates the signing key at the first start and fails early if it cannot be opened (wrong encryption key).
-        federation.keys.active().await?;
-        state = state.with_federation(Arc::new(federation));
+    if let Some(federation) = federation {
+        state = state.with_federation(federation);
     } else {
         tracing::info!(
             "FEDIFINANCE_FEDERATION_DOMAIN is not set: the federation endpoints are disabled"

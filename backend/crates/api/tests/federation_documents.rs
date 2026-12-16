@@ -29,12 +29,13 @@ use fedifinance_api::{
         http::HttpClient,
         jwks::{BoxFuture, KeySource},
     },
-    federation::{DeliveryError, Federation},
+    federation::{DeliveryError, DeliveryPolicy, Federation},
     storage::DataStore,
 };
 use fedifinance_common::config::{AuthConfig, FederationConfig, HttpConfig, Secret, StorageConfig};
 use fedifinance_federation::Domain;
 use fedifinance_infra::{
+    jobs::{JobQueue, RetryPolicy, Worker},
     masterdata::{COMPANY_ID, EntityType, MasterData, Snapshot},
     testing::{TestDb, TestS3},
 };
@@ -50,6 +51,8 @@ use tower::ServiceExt;
 const ISSUER: &str = "https://id.example.com/auth/v1";
 /// A test value for the key that encrypts the private signing keys (not a secret).
 const KEK: &str = "0f0e0d0c0b0a09080706050403020100fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0";
+/// Retries of a delivery in these tests (without delay) before it is given up.
+const RETRIES: i32 = 3;
 const OWNER_ID: &str = "00000000-0000-4000-8000-00000000000a";
 
 fn b64(bytes: &[u8]) -> String {
@@ -228,7 +231,14 @@ impl Instance {
                 HttpClient::new(),
                 db.pool.clone(),
             )
-            .unwrap(),
+            .unwrap()
+            .with_delivery_policy(DeliveryPolicy {
+                retry: RetryPolicy {
+                    base: Duration::ZERO,
+                    max: Duration::ZERO,
+                },
+                max_attempts: RETRIES,
+            }),
         );
         let router = app(
             AppState::new(db.pool.clone())
@@ -264,6 +274,33 @@ impl Instance {
 
     fn actor_url(&self) -> String {
         format!("http://{}/actor", self.domain)
+    }
+
+    /// Runs what is due in the delivery queue, as the worker of the server does; returns the number of attempts.
+    async fn run_deliveries(&self) -> usize {
+        let worker = Worker::new(
+            JobQueue::new(self._db.pool.clone()),
+            Duration::from_millis(10),
+        );
+        let worker = self.federation.register_delivery(worker);
+        let mut attempts = 0;
+        while worker.run_once().await.unwrap() {
+            attempts += 1;
+        }
+        attempts
+    }
+
+    /// The monitoring page of the delivery queue.
+    async fn deliveries(&self, query: &str) -> Value {
+        let (status, page) = self
+            .api(
+                "GET",
+                &format!("/api/v1/federation/deliveries{query}"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        page
     }
 
     async fn call(
@@ -726,8 +763,10 @@ async fn documents_need_a_link_and_a_valid_request() {
     );
 }
 
+/// The failure test of E05-09: the partner is down when the invoice is sent, the invoice is kept and arrives once the
+/// partner is back, exactly once.
 #[tokio::test]
-async fn a_failed_delivery_is_kept_and_reported() {
+async fn an_invoice_survives_the_outage_of_the_partner() {
     let tokens = Tokens::new();
     let s3 = S3::start().await;
     let f1 = Instance::start("F1 GmbH", &tokens, &s3).await;
@@ -735,11 +774,162 @@ async fn a_failed_delivery_is_kept_and_reported() {
     f1.link(&f2).await;
     f2.inbox_down.store(true, Ordering::SeqCst);
 
-    let (status, problem) = f1.send(&f2, "RE-1").await;
-    assert_eq!(status, StatusCode::BAD_GATEWAY, "{problem}");
-    let kept = f1.documents("outgoing").await;
-    assert_eq!(kept.len(), 1);
-    assert_eq!(kept[0]["state"], "failed");
-    let kept = f1.document(kept[0]["id"].as_str().unwrap()).await;
-    assert!(kept["delivery_error"].is_string());
+    let (status, sent) = f1.send(&f2, "RE-1").await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{sent}");
+    assert_eq!(sent["state"], "pending");
+    assert!(sent["delivery_error"].is_string());
+    assert!(f2.documents("incoming").await.is_empty());
+    let page = f1.deliveries("").await;
+    assert_eq!(page["counts"]["queued"], 1, "{page}");
+    assert_eq!(page["items"][0]["purpose"], "invoice");
+    assert_eq!(page["items"][0]["partner_domain"], f2.domain);
+    assert_eq!(page["items"][0]["state"], "queued");
+
+    // The partner is still down: the retry fails and the delivery stays in the queue.
+    assert_eq!(f1.run_deliveries().await, 3);
+    f2.inbox_down.store(false, Ordering::SeqCst);
+    let page = f1.deliveries("").await;
+    assert_eq!(page["counts"]["dead"], 1, "{page}");
+    let id = page["items"][0]["id"].as_str().unwrap().to_owned();
+    let (status, retried) = f1
+        .api(
+            "POST",
+            &format!("/api/v1/federation/deliveries/{id}/retry"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{retried}");
+    assert_eq!(retried["state"], "queued");
+    assert_eq!(
+        f1.document(sent["id"].as_str().unwrap()).await["state"],
+        "pending"
+    );
+
+    // The partner is back: the next attempt delivers the invoice.
+    assert_eq!(f1.run_deliveries().await, 1);
+    let document = f1.document(sent["id"].as_str().unwrap()).await;
+    assert_eq!(document["state"], "delivered", "{document}");
+    let incoming = f2.documents("incoming").await;
+    assert_eq!(incoming.len(), 1);
+    assert_eq!(incoming[0]["state"], "draft");
+    let page = f1.deliveries("").await;
+    assert_eq!(page["counts"]["delivered"], 1, "{page}");
+    assert_eq!(page["counts"]["dead"], 0);
+    assert_eq!(f1.run_deliveries().await, 0);
+}
+
+/// A partner that stays down: after the retries the delivery is a dead letter, the invoice `failed`, and the owner
+/// notified; it is no longer tried until someone asks for it.
+#[tokio::test]
+async fn a_delivery_that_is_given_up_is_a_dead_letter() {
+    let tokens = Tokens::new();
+    let s3 = S3::start().await;
+    let f1 = Instance::start("F1 GmbH", &tokens, &s3).await;
+    let f2 = Instance::start("F2 GmbH", &tokens, &s3).await;
+    f1.link(&f2).await;
+    f2.inbox_down.store(true, Ordering::SeqCst);
+
+    let (status, sent) = f1.send(&f2, "RE-1").await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{sent}");
+    assert_eq!(f1.run_deliveries().await, RETRIES as usize);
+    assert_eq!(f1.run_deliveries().await, 0);
+
+    let document = f1.document(sent["id"].as_str().unwrap()).await;
+    assert_eq!(document["state"], "failed", "{document}");
+    assert!(document["delivery_error"].is_string());
+    let dead = f1.deliveries("?state=dead").await;
+    assert_eq!(dead["total"], 1, "{dead}");
+    assert_eq!(dead["counts"]["dead"], 1);
+    assert_eq!(dead["items"][0]["attempts"], RETRIES);
+    assert!(dead["items"][0]["last_error"].is_string());
+    assert_eq!(f1.deliveries("?state=queued").await["total"], 0);
+    let (status, notifications) = f1.api("GET", "/api/v1/notifications", None).await;
+    assert_eq!(status, StatusCode::OK, "{notifications}");
+    assert!(
+        notifications["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "federation.delivery_failed")
+    );
+
+    // A retry of a delivery that is not dead is refused, and the monitoring needs the permission.
+    let id = dead["items"][0]["id"].as_str().unwrap().to_owned();
+    f2.inbox_down.store(false, Ordering::SeqCst);
+    let (status, _) = f1
+        .api(
+            "POST",
+            &format!("/api/v1/federation/deliveries/{id}/retry"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = f1
+        .api(
+            "POST",
+            &format!("/api/v1/federation/deliveries/{id}/retry"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = f1
+        .api(
+            "POST",
+            "/api/v1/federation/deliveries/00000000-0000-4000-8000-000000000001/retry",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = f1
+        .call("GET", "/api/v1/federation/deliveries", None, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(f1.run_deliveries().await, 1);
+    assert_eq!(
+        f1.document(sent["id"].as_str().unwrap()).await["state"],
+        "delivered"
+    );
+}
+
+/// An invoice that arrived but whose answer was lost is delivered again by the queue without a second draft.
+#[tokio::test]
+async fn a_repeated_delivery_changes_nothing_at_the_partner() {
+    let tokens = Tokens::new();
+    let s3 = S3::start().await;
+    let f1 = Instance::start("F1 GmbH", &tokens, &s3).await;
+    let f2 = Instance::start("F2 GmbH", &tokens, &s3).await;
+    f1.link(&f2).await;
+
+    let (status, sent) = f1.send(&f2, "RE-1").await;
+    assert_eq!(status, StatusCode::CREATED, "{sent}");
+    assert_eq!(f2.documents("incoming").await.len(), 1);
+    assert_eq!(f1.deliveries("").await["counts"]["queued"], 0);
+
+    // The same invoice once more, in activities of their own (as after a lost answer and a retry of the queue): the
+    // partner keeps one draft.
+    let object = f1
+        .federation
+        .documents
+        .get(sent["id"].as_str().unwrap().parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+        .invoice;
+    for n in 1..=2 {
+        let activity = json!({
+            "@context": "https://www.w3.org/ns/activitystreams",
+            "id": format!("http://{}/activities/again-{n}", f1.domain),
+            "type": "Create",
+            "actor": f1.actor_url(),
+            "object": object,
+        });
+        f1.federation
+            .deliver(
+                &format!("http://{}/inbox", f2.domain),
+                activity.to_string().as_bytes(),
+            )
+            .await
+            .unwrap();
+    }
+    assert_eq!(f2.documents("incoming").await.len(), 1);
 }
