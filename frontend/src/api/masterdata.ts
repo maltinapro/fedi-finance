@@ -9,6 +9,9 @@ type Schemas = components['schemas']
 export type Partner = Schemas['Partner']
 export type PartnerData = Schemas['PartnerData']
 export type PartnerPage = Schemas['PartnerPage']
+export type PartnerSource = Schemas['PartnerSource']
+export type FederatedPartner = Schemas['FederatedPartner']
+export type AddFederatedPartner = Schemas['AddFederatedPartner']
 export type Article = Schemas['Article']
 export type ArticleData = Schemas['ArticleData']
 export type ArticlePage = Schemas['ArticlePage']
@@ -37,6 +40,8 @@ export interface ListQuery {
 
 export interface PartnerQuery extends ListQuery {
   kind?: 'customer' | 'supplier'
+  /** Only partners that were added by their domain (`federated`). */
+  source?: 'federated'
 }
 
 const nonEmpty = (query: ListQuery) => ({ ...query, search: query.search?.trim() || undefined })
@@ -51,6 +56,11 @@ export async function savePartner(client: ApiClient, id: string | null, body: Pa
   return id === null
     ? unwrap(await client.POST('/api/v1/partners', { body }))
     : unwrap(await client.PUT('/api/v1/partners/{id}', { params: { path: { id } }, body }))
+}
+
+/** E04-04: adds a partner by the domain of its FediFinance instance (discovery, link request, import of its data). */
+export async function addFederatedPartner(client: ApiClient, body: AddFederatedPartner) {
+  return unwrap(await client.POST('/api/v1/partners/federated', { body }))
 }
 
 export async function getPartner(client: ApiClient, id: string, signal?: AbortSignal) {

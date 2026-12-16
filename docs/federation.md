@@ -238,7 +238,7 @@ Jede Änderung durch den Partner erzeugt eine Benachrichtigung (E04-14) für die
 als `entity_id`: `federation.link_requested`, `federation.link_linked`, `federation.link_rejected`, `federation.link_ended`,
 `federation.link_withdrawn` (Texte in der UI mit der Domain, [frontend.md](frontend.md)). Jede Änderung (auch die der eigenen Benutzer) steht im
 Audit-Log als `federation.link_<zustand>` mit `federation_link` und Domain; bei Aktivitäten des Partners ist dessen Actor-URL der Akteur.
-Die Oberfläche zum Verwalten der Verknüpfungen (Anfragen annehmen, Partner per Domain hinzufügen) kommt mit E04-04; bis dahin ist die API der Weg.
+Partner per Domain hinzufügen hat seit E04-04 eine Oberfläche ([unten](#partner-per-domain-hinzufügen-e04-04)); Anfragen annehmen oder ablehnen und Verknüpfungen beenden geht bisher nur über die API.
 
 ### Tests
 
@@ -293,7 +293,7 @@ Jedes Speichern steht im Audit-Log als `federation.partner_company_stored` (`fed
 
 - Ein nicht zustellbares `Update` kommt in die [Zustellqueue](#zustellqueue-e05-09) und wird wiederholt; ein verspätetes `Update` schadet nicht (höhere `version` gewinnt).
   `POST …/sync` bleibt synchron.
-- Die Oberfläche (Partner-Stammdaten anzeigen, in Geschäftspartner übernehmen) kommt mit E04-04; bis dahin ist die API der Weg.
+- Die Partner-Stammdaten werden seit E04-04 in den Geschäftspartner übernommen ([Partner per Domain hinzufügen](#partner-per-domain-hinzufügen-e04-04)); eine eigene Ansicht der gespeicherten Partner-Sicht gibt es nicht, die API (`…/company`) liefert sie.
 - Abruf und Zustellung gehen nur an verknüpfte Partner und sind durch den SSRF-Schutz von E05-10 gehärtet ([Sicherheit](#sicherheit-e05-10)).
 
 ### Tests
@@ -534,6 +534,18 @@ SMTP ist optional: `FEDIFINANCE_SMTP_HOST` schaltet den Weg frei (ohne Angabe an
 
 `api/tests/federation_fallback.rs` (Versand, Download, Header, abgelaufene/ersetzte Links, Hinweis an/aus, Kennzahl, Validierung, Berechtigungen,
 fehlgeschlagener Versand) mit einem aufzeichnenden Mailer; Unit-Tests in `fallback.rs`, `mail.rs` und `common/src/config.rs`.
+
+## Partner per Domain hinzufügen (E04-04)
+
+`POST /api/v1/partners/federated` mit `{"domain": "f1.com", "customer": true, "supplier": false}` (mindestens eine Rolle; Rechte `masterdata.write` **und** `federation.manage`, weil der Partner um eine Verknüpfung gebeten wird; `404` ohne `FEDIFINANCE_FEDERATION_DOMAIN`). Der Ablauf (`api/src/federation/partners.rs`):
+
+1. Die Domain wird geprüft (nicht die eigene, kein bereits hinzugefügter Partner → `409`) und per [Discovery](#discovery-e05-03) aufgelöst; ein nicht erreichbarer oder fremder Host gibt `502`, es wird nichts gespeichert. Die Daten des öffentlichen Actors müssen als Partner gültig sein (sonst `502`).
+2. Die Verknüpfung wird angefragt ([Handshake](#partner-handshake-e05-06)); eine bereits eingegangene Anfrage des Partners wird dabei angenommen, eine bestehende oder offene Verknüpfung bleibt unverändert. Ist sie schon `linked`, nutzt der Partner die gespeicherte Partner-Sicht, sonst die öffentliche.
+3. Der Partner wird mit `source = federated` und `federation_domain` als Stammdatum gespeichert (Versionierung wie bei allen Partnern); die Antwort (`201`) enthält `partner` und `link` (Zustand der Verknüpfung).
+
+Bei jedem Speichern der Partner-Sicht (Abruf beim Verknüpfen, `Update`, `POST …/sync`, [Stammdaten-Synchronisation](#stammdaten-synchronisation-e05-07)) wird der Partner aktualisiert: der Name immer, Anschrift, E-Mail, Telefon und USt-IdNr. nur, wenn der Partner sie freigibt; alles, was nur diese Instanz kennt (Nummer, Notizen, Zahlungsbedingungen, Ansprechpartner …), bleibt. Die Änderung steht mit der Actor-URL des Partners als Autor in der Historie; schlägt sie fehl, wird nur geloggt. `source` und `federation_domain` setzt ausschließlich der Server: `POST`/`PUT /api/v1/partners` ignorieren sie bzw. übernehmen den gespeicherten Wert. `GET /api/v1/partners?source=federated` listet nur diese Partner (ältere Versionen ohne `source` gelten als lokal).
+
+UI: Tab *Föderiert* auf `/partners` mit der Karte *Partner per Domain hinzufügen* (Domain, Kunde/Lieferant; zeigt danach den Zustand der Verknüpfung), Spalte *Quelle* in allen Partnerlisten und ein Hinweis im Partnerformular. Tests: `api/tests/federation_partner_add.rs` (zwei echte Instanzen), `infra/tests/masterdata.rs` (Eigenschaftsfilter), `FederatedPartnerForm.test.tsx`.
 
 ## Föderations-Testumgebung (E05-12)
 

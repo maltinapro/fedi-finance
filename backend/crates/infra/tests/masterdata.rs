@@ -373,6 +373,34 @@ async fn lists_are_searchable_filterable_and_paged() {
         (vec!["Supplier Inc".to_owned()], 1)
     );
 
+    let by_property = |name: &str, value: &str| ListFilter {
+        property: Some((name.to_owned(), value.to_owned())),
+        ..ListFilter::default()
+    };
+    let mut federated = snapshot("Federated AG", 0);
+    federated.data["source"] = json!("federated");
+    store
+        .save(EntityType::Partner, Uuid::new_v4(), &federated, ACTOR, true)
+        .await
+        .unwrap();
+    let (items, total) = store
+        .list(
+            EntityType::Partner,
+            &by_property("source", "federated"),
+            10,
+            0,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (titles(&items), total),
+        (vec!["Federated AG".to_owned()], 1)
+    );
+    let (_, total) = store
+        .list(EntityType::Partner, &by_property("source", "other"), 10, 0)
+        .await
+        .unwrap();
+    assert_eq!(total, 0);
     let (items, total) = store
         .list(EntityType::Partner, &ListFilter::default(), 2, 2)
         .await
@@ -380,8 +408,8 @@ async fn lists_are_searchable_filterable_and_paged() {
     assert_eq!(
         (titles(&items), total),
         (
-            vec!["Müller & Söhne".to_owned(), "Supplier Inc".to_owned()],
-            4
+            vec!["Federated AG".to_owned(), "Müller & Söhne".to_owned()],
+            5
         )
     );
     let (_, total) = store

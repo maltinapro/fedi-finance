@@ -37,7 +37,7 @@ use crate::{
     error::{ApiError, FieldError, Problem},
     extract::ApiJson,
     masterdata::{Address, restore},
-    partners::{self, PartnerData},
+    partners::{self, PartnerData, PartnerSource},
 };
 
 /// Size limit of the CSV import (the global body limit is too small for a long customer list).
@@ -529,6 +529,8 @@ fn partner_from_values(values: &HashMap<&str, &str>) -> Result<PartnerData, Vec<
         contacts: Vec::new(),
         notes: text("notes"),
         archived: false,
+        source: PartnerSource::Local,
+        federation_domain: None,
     })
 }
 
@@ -878,6 +880,8 @@ fn partner_from_contact(contact: &BackupContact) -> PartnerData {
         contacts: Vec::new(),
         notes: None,
         archived: false,
+        source: PartnerSource::Local,
+        federation_domain: None,
     }
 }
 

@@ -133,7 +133,7 @@ impl From<LinkError> for ApiError {
     }
 }
 
-fn to_link(stored: &StoredLink) -> Result<Link, LinkError> {
+pub(super) fn to_link(stored: &StoredLink) -> Result<Link, LinkError> {
     let state = LinkState::parse(&stored.state).ok_or_else(|| {
         LinkError::Corrupt(format!(
             "unknown state `{}` of `{}`",

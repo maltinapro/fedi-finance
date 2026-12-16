@@ -18,6 +18,7 @@ pub mod guard;
 pub mod inbox;
 pub mod keys;
 pub mod links;
+pub mod partners;
 pub mod sync;
 pub mod transport;
 

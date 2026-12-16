@@ -17,6 +17,7 @@ const LABELS: Record<string, MessageKey> = {
   buyer_reference: 'field.buyerReference',
   e_invoice_profile: 'field.eInvoiceProfile',
   payment_terms_days: 'field.paymentTermsDays',
+  domain: 'field.domain',
   customer: 'field.customer',
   supplier: 'field.supplier',
   contacts: 'field.contacts',

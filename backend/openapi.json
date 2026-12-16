@@ -3690,6 +3690,15 @@
             }
           },
           {
+            "name": "source",
+            "in": "query",
+            "description": "Only partners of this source; `federated` is the only value (partners saved before E04-04 carry no source).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "include_archived",
             "in": "query",
             "description": "Include archived partners (default `false`).",
@@ -3842,6 +3851,112 @@
           },
           "403": {
             "description": "The permission masterdata.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/partners/federated": {
+      "post": {
+        "tags": [
+          "partners"
+        ],
+        "summary": "Adds a business partner by the domain of its FediFinance instance: finds the instance, asks it to link up (unless\nthat happened already) and saves the partner with the source `federated` and the data it released. While the\ninstance has not accepted, only its public data is known; it is completed when the link is made.",
+        "operationId": "add_federated_partner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddFederatedPartner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The partner was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederatedPartner"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission masterdata.write or federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The partner was added already, or the domain is blocked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The domain is invalid or the domain of this instance, or the partner is neither customer nor supplier",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many lookups of partners",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The domain is not a reachable FediFinance instance, or it refused the request or released invalid data",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5185,6 +5300,28 @@
   },
   "components": {
     "schemas": {
+      "AddFederatedPartner": {
+        "type": "object",
+        "description": "Request to add a partner by the domain of its FediFinance instance.",
+        "required": [
+          "domain"
+        ],
+        "properties": {
+          "customer": {
+            "type": "boolean",
+            "description": "The partner buys from the company."
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain of the partner's FediFinance instance, e.g. `f2.com` (no scheme, no path).",
+            "example": "f2.com"
+          },
+          "supplier": {
+            "type": "boolean",
+            "description": "The partner sells to the company."
+          }
+        }
+      },
       "Address": {
         "type": "object",
         "description": "A postal address. For business partners every part is optional (only collect what is needed), for the company\nstreet, postal code and city are required.",
@@ -6345,6 +6482,22 @@
           }
         }
       },
+      "FederatedPartner": {
+        "type": "object",
+        "description": "The partner that was added and the state of the link to its instance.",
+        "required": [
+          "partner",
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/PartnerLink"
+          },
+          "partner": {
+            "$ref": "#/components/schemas/Partner"
+          }
+        }
+      },
       "FederationKey": {
         "type": "object",
         "description": "A public signing key of this instance.",
@@ -6963,6 +7116,14 @@
               "null"
             ]
           },
+          "federation_domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Domain of the partner's FediFinance instance (`federated` partners only). Set by the server.",
+            "example": "f2.com"
+          },
           "name": {
             "type": "string",
             "example": "Kunde GmbH"
@@ -6994,6 +7155,10 @@
               "string",
               "null"
             ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/PartnerSource",
+            "description": "Where the partner comes from. Set by the server: requests cannot change it."
           },
           "supplier": {
             "type": "boolean",
@@ -7101,6 +7266,14 @@
             "minimum": 0
           }
         }
+      },
+      "PartnerSource": {
+        "type": "string",
+        "description": "Where a partner comes from.",
+        "enum": [
+          "local",
+          "federated"
+        ]
       },
       "PdfcraftImport": {
         "type": "object",

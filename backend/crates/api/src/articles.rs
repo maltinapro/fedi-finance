@@ -191,6 +191,7 @@ pub async fn list_articles(
             .map(|term| term.trim().to_lowercase())
             .filter(|term| !term.is_empty()),
         flag: None,
+        property: None,
         include_archived: params.include_archived.unwrap_or(false),
     };
     let (versions, total) = MasterData::new(state.db)

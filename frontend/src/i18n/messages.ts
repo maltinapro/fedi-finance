@@ -148,6 +148,7 @@ const de = {
   'partners.tab.customers': 'Kunden',
   'partners.tab.suppliers': 'Lieferanten',
   'partners.tab.articles': 'Artikel',
+  'partners.tab.federated': 'Föderiert',
   'partners.search': 'Partner suchen',
   'partners.new': 'Partner anlegen',
   'partners.caption.customers': 'Kunden',
@@ -433,6 +434,32 @@ const de = {
   'import.outcome.skipped_forbidden': 'Übersprungen (keine Berechtigung)',
   'import.done': 'Import abgeschlossen.',
   'partners.importCsv': 'CSV importieren',
+  'partners.col.source': 'Quelle',
+  'partners.source.federated': 'Föderiert',
+  'partners.source.local': 'Lokal',
+  'partners.caption.federated': 'Per Domain hinzugefügte Partner',
+  'partners.federated.new': 'Partner per Domain hinzufügen',
+  'partners.federated.addTitle': 'Partner per Domain hinzufügen',
+  'partners.federated.text':
+    'Gib die Domain der FediFinance-Instanz deines Geschäftspartners ein. Wir suchen die Instanz, fragen die Verknüpfung an und übernehmen die Stammdaten, die der Partner freigibt. Weitere Daten kommen, sobald er die Anfrage annimmt.',
+  'partners.federated.domain': 'Domain des Partners',
+  'partners.federated.domainHint': 'z. B. f1.com (ohne https:// und ohne Pfad)',
+  'partners.federated.add': 'Partner hinzufügen',
+  'partners.federated.adding': 'Partner wird gesucht …',
+  'partners.federated.forbidden':
+    'Zum Hinzufügen per Domain brauchst du zusätzlich die Berechtigung, Föderation zu verwalten, weil der Partner um eine Verknüpfung gebeten wird.',
+  'partners.federated.addedTitle': '{name} wurde hinzugefügt',
+  'partners.federated.link.requested':
+    'Die Anfrage an {domain} ist gesendet. Sobald der Partner sie annimmt, werden seine freigegebenen Stammdaten übernommen.',
+  'partners.federated.link.linked':
+    'Die Verknüpfung mit {domain} besteht bereits; die freigegebenen Stammdaten sind übernommen.',
+  'partners.federated.link.received':
+    '{domain} hat bereits angefragt; die Anfrage wartet auf deine Entscheidung.',
+  'partners.federated.link.rejected': '{domain} hat die Verknüpfung abgelehnt.',
+  'partners.federated.link.removed': 'Die Verknüpfung mit {domain} wurde beendet.',
+  'partners.federated.notice':
+    'Dieser Partner wurde über {domain} hinzugefügt. Name und freigegebene Daten übernimmt FediFinance vom Partner und überschreibt sie bei Änderungen; deine eigenen Angaben (z. B. Nummer, Notizen) bleiben erhalten.',
+  'field.domain': 'Domain',
   'partners.exportCsv': 'CSV exportieren',
   'partners.exporting': 'Wird exportiert …',
   'partners.csv.title': 'Partner aus CSV importieren',
@@ -635,6 +662,7 @@ const en: Record<MessageKey, string> = {
   'partners.tab.customers': 'Customers',
   'partners.tab.suppliers': 'Suppliers',
   'partners.tab.articles': 'Articles',
+  'partners.tab.federated': 'Federated',
   'partners.search': 'Search partners',
   'partners.new': 'Add partner',
   'partners.caption.customers': 'Customers',
@@ -913,6 +941,32 @@ const en: Record<MessageKey, string> = {
   'import.outcome.skipped_forbidden': 'Skipped (not permitted)',
   'import.done': 'Import completed.',
   'partners.importCsv': 'Import CSV',
+  'partners.col.source': 'Source',
+  'partners.source.federated': 'Federated',
+  'partners.source.local': 'Local',
+  'partners.caption.federated': 'Partners added by domain',
+  'partners.federated.new': 'Add partner by domain',
+  'partners.federated.addTitle': 'Add partner by domain',
+  'partners.federated.text':
+    "Enter the domain of your business partner's FediFinance instance. We look the instance up, ask it to link up and take over the master data the partner releases. More data follows as soon as it accepts the request.",
+  'partners.federated.domain': 'Partner domain',
+  'partners.federated.domainHint': 'e.g. f1.com (without https:// and without a path)',
+  'partners.federated.add': 'Add partner',
+  'partners.federated.adding': 'Looking up partner …',
+  'partners.federated.forbidden':
+    'To add a partner by domain you also need the permission to manage the federation, because the partner is asked to link up.',
+  'partners.federated.addedTitle': '{name} was added',
+  'partners.federated.link.requested':
+    'The request to {domain} was sent. As soon as the partner accepts it, its released master data is taken over.',
+  'partners.federated.link.linked':
+    'The link with {domain} already exists; the released master data was taken over.',
+  'partners.federated.link.received':
+    '{domain} has already asked to link up; the request waits for your decision.',
+  'partners.federated.link.rejected': '{domain} rejected the link.',
+  'partners.federated.link.removed': 'The link with {domain} was ended.',
+  'partners.federated.notice':
+    'This partner was added via {domain}. FediFinance takes the name and the released data from the partner and overwrites them on changes; your own details (e.g. number, notes) are kept.',
+  'field.domain': 'Domain',
   'partners.exportCsv': 'Export CSV',
   'partners.exporting': 'Exporting …',
   'partners.csv.title': 'Import partners from CSV',

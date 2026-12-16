@@ -32,7 +32,7 @@ gemeinsamen Paket mit.
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
 | `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
-| `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `CompanyImagesCard` (Logo & Unterschrift), `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
+| `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `FederatedPartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `CompanyImagesCard` (Logo & Unterschrift), `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
 
@@ -81,8 +81,8 @@ beiden Sprachen in `src/i18n/messages.ts`.
 
 ## Stammdaten (E04-12, E04-13)
 
-**`/partners`** zeigt die Tabs *Kunden*, *Lieferanten* und *Artikel* (`src/ui/Tabs.tsx`, WAI-ARIA-Tabs; der Tab steht im
-Query-Parameter `?tab=customers|suppliers|articles`). Jeder Tab ist eine `MasterdataTab`-Liste:
+**`/partners`** zeigt die Tabs *Kunden*, *Lieferanten*, *Föderiert* und *Artikel* (`src/ui/Tabs.tsx`, WAI-ARIA-Tabs; der Tab steht im
+Query-Parameter `?tab=customers|suppliers|federated|articles`). Jeder Tab ist eine `MasterdataTab`-Liste:
 
 - Suche, Seitenwahl und „Archivierte anzeigen" laufen serverseitig (`search`, `page`, `per_page` = 25, `kind`,
   `include_archived`); die Suche wird 300 ms entprellt.
@@ -110,6 +110,7 @@ Query-Parameter `?tab=customers|suppliers|articles`). Jeder Tab ist eine `Master
   (gültig/ungültig/nicht bestätigt) zeigt Format, Prüfziffer und VIES-Status; bei gespeichertem Partner listet die Karte
   die früheren Prüfungen (`GET /api/v1/vat-checks?partner_id=`, auch für reine Leser). Eine ungültige Prüfung erzeugt
   serverseitig eine Benachrichtigung (die Abfrage der Glocke wird neu geladen).
+- **Partner per Domain hinzufügen (E04-04):** Der Tab *Föderiert* listet die Partner mit `source=federated` (Spalte *Quelle* gibt es in allen Partnerlisten); *Partner per Domain hinzufügen* öffnet `FederatedPartnerForm` (Domain, Kunde/Lieferant) und sendet `POST /api/v1/partners/federated`. Danach steht dort der Zustand der Verknüpfung (angefragt/verknüpft …). Ohne `federation.manage` erklärt die Karte, was fehlt; Serverfehler (eigene Domain, nicht erreichbar, doppelt) erscheinen am Feld bzw. als Meldung. Im Partnerformular weist ein Hinweis darauf hin, dass Name und freigegebene Daten vom Partner kommen.
 - **Einzelner Partner:** `/partners?partner=<id>` öffnet den Partner (`GET /api/v1/partners/{id}`) statt der Tabs, z. B.
   aus einer Benachrichtigung; Speichern/Abbrechen kehrt zu den Tabs zurück.
 
