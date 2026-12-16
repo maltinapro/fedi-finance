@@ -13,13 +13,14 @@ pub mod discovery;
 pub mod inbox;
 pub mod keys;
 pub mod links;
+pub mod sync;
 
 use std::time::Duration;
 
 use axum::{
     Router,
     extract::State,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -35,6 +36,7 @@ use fedifinance_infra::{
     audit::AuditLog,
     federation_inbox::FederationInbox,
     federation_links::FederationLinks,
+    federation_profiles::FederationProfiles,
     masterdata::{COMPANY_ID, EntityType, MasterData},
     notifications::Notifications,
 };
@@ -66,6 +68,9 @@ pub struct Federation {
     pub inbox: FederationInbox,
     /// The links to partner instances (E05-06).
     pub links: FederationLinks,
+    /// The company data received from linked partners (E05-07).
+    pub profiles: FederationProfiles,
+    masterdata: MasterData,
     notifications: Notifications,
     audit: AuditLog,
     http: crate::auth::http::HttpClient,
@@ -100,6 +105,8 @@ impl Federation {
             )?,
             inbox: FederationInbox::new(db.clone()),
             links: FederationLinks::new(db.clone()),
+            profiles: FederationProfiles::new(db.clone()),
+            masterdata: MasterData::new(db.clone()),
             notifications: Notifications::new(db.clone()),
             audit: AuditLog::new(db),
             http,
@@ -114,6 +121,19 @@ impl Federation {
     /// The URL of the actor of this instance.
     pub fn actor_url(&self) -> String {
         format!("{}/actor", self.origin())
+    }
+
+    /// The actor of this instance as it is shown to `audience`: the public view for everybody, the partner view for
+    /// linked partners (E05-07). `404` while the company is not configured.
+    pub(crate) async fn own_actor(&self, audience: Audience) -> Result<Actor, ApiError> {
+        let version = self
+            .masterdata
+            .get(EntityType::Company, COMPANY_ID, None)
+            .await?
+            .ok_or_else(|| ApiError::not_found("the company is not configured"))?;
+        let data: CompanyData = restore(&version)?;
+        let keys = self.keys.published().await.map_err(ApiError::internal)?;
+        build_actor(self, &data, &version, keys, audience)
     }
 
     fn cache_control(&self) -> HeaderValue {
@@ -272,7 +292,8 @@ pub async fn nodeinfo_document(
 }
 
 /// The actor of the company (`ff:Company`, vocabulary `ns/v1`): name, legal form and the data the company released
-/// to everybody (`visibility` of the company; private by default).
+/// to everybody (`visibility` of the company; private by default). A request that is signed by a linked partner
+/// (like `POST /inbox`, RFC 9421, see `docs/federation.md`) gets the data released to partners as well (E05-07).
 #[utoipa::path(
     get,
     path = "/actor",
@@ -280,6 +301,10 @@ pub async fn nodeinfo_document(
     responses(
         (status = 200, description = "The actor document", content_type = "application/activity+json"),
         (status = 304, description = "The document did not change (`If-None-Match`)"),
+        (status = 401, description = "The request is signed, but the signature is malformed, expired, replayed, from an unknown key, or does not match the request",
+            body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "The request is signed by an instance that is not a linked partner",
+            body = Problem, content_type = "application/problem+json"),
         (status = 404, description = "The company is not configured yet, or the federation is not enabled",
             body = Problem, content_type = "application/problem+json"),
     )
@@ -287,31 +312,59 @@ pub async fn nodeinfo_document(
 pub async fn actor_document(
     State(state): State<AppState>,
     headers: HeaderMap,
+    uri: Uri,
 ) -> Result<Response, ApiError> {
     let federation = enabled(&state)?;
-    let version = MasterData::new(state.db.clone())
-        .get(EntityType::Company, COMPANY_ID, None)
-        .await?
-        .ok_or_else(|| ApiError::not_found("the company is not configured"))?;
-    let data: CompanyData = restore(&version)?;
-    let keys = federation
-        .keys
-        .published()
+    let partner = if headers.contains_key("signature-input") {
+        let sender = inbox::authenticate(
+            federation,
+            &headers,
+            "GET",
+            &uri,
+            &[],
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+        )
         .await
-        .map_err(ApiError::internal)?;
-    let actor = build_actor(federation, &data, &version, keys)?;
-    document(federation, &headers, actor::MEDIA_TYPE, &actor)
+        .inspect_err(|error| tracing::warn!(?error, "actor: signed request rejected"))?;
+        if !federation.is_linked(&sender.domain).await? {
+            return Err(ApiError::forbidden(
+                "the data for partners is only given to linked partners",
+            ));
+        }
+        true
+    } else {
+        false
+    };
+    let audience = if partner {
+        Audience::Partner
+    } else {
+        Audience::Public
+    };
+    let actor = federation.own_actor(audience).await?;
+    let mut response = document(federation, &headers, actor::MEDIA_TYPE, &actor)?;
+    // The same URL answers differently to a signed request; the data for a partner must not be cached by others.
+    response
+        .headers_mut()
+        .insert(header::VARY, HeaderValue::from_static("Signature-Input"));
+    if partner {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
+        );
+    }
+    Ok(response)
 }
 
-/// Maps the public view of the company to the actor. Only [`CompanyData::shared_with`] is used, so a field that
-/// is not released cannot leak into the document.
+/// Maps the view of the company that is released to `audience` to the actor. Only [`CompanyData::shared_with`] is
+/// used, so a field that is not released cannot leak into the document.
 fn build_actor(
     federation: &Federation,
     data: &CompanyData,
     version: &fedifinance_infra::masterdata::Version,
     keys: keys::PublishedKeys,
+    audience: Audience,
 ) -> Result<Actor, ApiError> {
-    let shared = data.shared_with(Audience::Public);
+    let shared = data.shared_with(audience);
     let origin = federation.origin();
     let version_number = u32::try_from(version.version).map_err(ApiError::internal)?;
     let mut actor = Actor::new(

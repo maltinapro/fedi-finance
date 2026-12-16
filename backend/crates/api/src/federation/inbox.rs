@@ -12,8 +12,8 @@
 //! 5. the activity has to be an object with `id`, `type` and an `actor` that is the signer, and its `id` has to lie
 //!    on the origin of the sender.
 //!
-//! A valid signature authenticates the sender, it does not authorise it: which activities of which partners are
-//! processed is decided later (E05-06). The accepted activity is stored as received. The target URI of the
+//! A valid signature authenticates the sender, it does not authorise it: only `Follow`/`Accept`/`Reject`/`Undo`
+//! (E05-06) and the `Update` of a linked partner (E05-07) are processed. The accepted activity is stored as received. The target URI of the
 //! signature is built from the configured origin of this instance, never from a header of the request.
 
 use axum::{
@@ -34,7 +34,7 @@ use fedifinance_infra::federation_inbox::NewActivity;
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{DiscoveryError, Federation, KeyError, document, enabled, links};
+use super::{DiscoveryError, Federation, KeyError, document, enabled, links, sync};
 use crate::{
     AppState,
     auth::http::Method,
@@ -68,10 +68,10 @@ struct Envelope {
 
 /// Who sent a request, according to a valid signature.
 #[derive(Debug)]
-struct Sender {
-    domain: Domain,
-    actor_url: String,
-    key_id: String,
+pub(super) struct Sender {
+    pub domain: Domain,
+    pub actor_url: String,
+    pub key_id: String,
 }
 
 /// The inbox of the instance: receives activities of other instances. The request must be signed by the sending
@@ -144,6 +144,17 @@ pub async fn receive(
     }
     // A malformed handshake activity is refused before it is stored.
     let handshake = links::parse(&activity.kind, &body, &federation.actor_url())?;
+    // Company data is only taken from linked partners, and a malformed `Update` is refused before it is stored.
+    let update = if activity.kind == "Update" {
+        if !federation.is_linked(&sender.domain).await? {
+            return Err(ApiError::forbidden(
+                "an Update is only accepted from a linked partner",
+            ));
+        }
+        Some(sync::parse_update(&body, &sender.actor_url)?)
+    } else {
+        None
+    };
     let stored = federation
         .inbox
         .store(&NewActivity {
@@ -153,16 +164,24 @@ pub async fn receive(
             body: body.to_vec(),
         })
         .await?;
-    if let (true, Some(incoming)) = (stored, handshake)
-        && let Err(error) = federation
+    let processed = match (stored, handshake, update) {
+        (true, Some(incoming), _) => federation
             .receive_handshake(&sender.domain, &sender.actor_url, incoming)
             .await
-    {
+            .map_err(ApiError::from),
+        (true, None, Some(company)) => {
+            federation
+                .receive_company(&sender.domain, &sender.actor_url, company)
+                .await
+        }
+        _ => Ok(()),
+    };
+    if let Err(error) = processed {
         // Forget the activity, so that the sender's next delivery is processed again.
         if let Err(forget) = federation.inbox.forget(&activity.id).await {
             tracing::error!(%forget, activity = %activity.id, "inbox: the activity could not be forgotten");
         }
-        return Err(error.into());
+        return Err(error);
     }
     tracing::info!(activity = %activity.id, kind = %activity.kind, duplicate = !stored, "inbox: activity accepted");
     Ok(StatusCode::ACCEPTED)
@@ -184,7 +203,7 @@ fn check_content_type(headers: &HeaderMap) -> Result<(), ApiError> {
 }
 
 /// Checks that `headers` carry a valid signature of an instance for this request and remembers its nonce.
-async fn authenticate(
+pub(super) async fn authenticate(
     federation: &Federation,
     headers: &HeaderMap,
     method: &str,
@@ -194,7 +213,7 @@ async fn authenticate(
 ) -> Result<Sender, ApiError> {
     let input = single(headers, "signature-input")?;
     let signature_header = single(headers, "signature")?;
-    let digest = single(headers, "content-digest")?;
+    let digest = optional(headers, "content-digest")?;
     let parsed = ParsedSignature::parse(input, signature_header, now).map_err(rejected)?;
 
     let (domain, actor_url) =
@@ -228,7 +247,7 @@ async fn authenticate(
             &ReceivedRequest {
                 method,
                 target_uri: &target_uri,
-                content_digest: Some(digest),
+                content_digest: digest,
                 body,
             },
         )
@@ -253,6 +272,15 @@ async fn authenticate(
 
 fn rejected(reason: impl std::fmt::Display) -> ApiError {
     ApiError::invalid_signature(reason.to_string())
+}
+
+/// The value of a header that is there at most once.
+fn optional<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, ApiError> {
+    if headers.contains_key(name) {
+        single(headers, name).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 /// The value of a header that must be there exactly once.
@@ -365,10 +393,50 @@ impl Federation {
     /// Delivers `activity` (a JSON document) to the inbox of another instance, signed with the active key of this
     /// instance. `inbox_url` is the `inbox` of the actor of the recipient as found by discovery.
     pub async fn deliver(&self, inbox_url: &str, activity: &[u8]) -> Result<(), DeliveryError> {
+        let headers = vec![("content-type".to_owned(), actor::MEDIA_TYPE.to_owned())];
+        let response = self
+            .signed_exchange(
+                "POST",
+                inbox_url,
+                Some(activity),
+                headers,
+                MAX_DELIVERY_ANSWER,
+            )
+            .await?;
+        if response.is_success() {
+            Ok(())
+        } else {
+            Err(DeliveryError::Rejected(response.status))
+        }
+    }
+
+    /// Fetches a document of another instance with a request that is signed with the active key of this instance,
+    /// so that the instance can tell who asks (the actor of a partner answers with the data released to partners,
+    /// E05-07). Only a `200` answer is returned.
+    pub async fn get_signed(&self, url: &str, limit: u64) -> Result<Vec<u8>, DeliveryError> {
+        let headers = vec![("accept".to_owned(), actor::MEDIA_TYPE.to_owned())];
+        let response = self
+            .signed_exchange("GET", url, None, headers, limit)
+            .await?;
+        if response.status == 200 {
+            Ok(response.body)
+        } else {
+            Err(DeliveryError::Rejected(response.status))
+        }
+    }
+
+    async fn signed_exchange(
+        &self,
+        method: &'static str,
+        url: &str,
+        body: Option<&[u8]>,
+        mut headers: Vec<(String, String)>,
+        limit: u64,
+    ) -> Result<crate::auth::http::HttpResponse, DeliveryError> {
         let scheme = format!("{}://", self.scheme.as_str());
-        if !inbox_url.starts_with(&scheme) || is_on_origin(inbox_url, &self.origin()) {
+        if !url.starts_with(&scheme) || is_on_origin(url, &self.origin()) {
             return Err(DeliveryError::InvalidTarget(format!(
-                "`{inbox_url}` is not an {scheme} URL of another instance"
+                "`{url}` is not an {scheme} URL of another instance"
             )));
         }
         let key = self.keys.active().await?;
@@ -377,36 +445,31 @@ impl Federation {
             &key.key,
             &SigningParams {
                 key_id: &key.key_id,
-                method: "POST",
-                target_uri: inbox_url,
-                body: Some(activity),
+                method,
+                target_uri: url,
+                body,
                 created: OffsetDateTime::now_utc().unix_timestamp(),
                 nonce: &nonce,
             },
         )?;
-        let mut headers = vec![
-            ("content-type".to_owned(), actor::MEDIA_TYPE.to_owned()),
-            ("signature-input".to_owned(), signed.signature_input),
-            ("signature".to_owned(), signed.signature),
-        ];
+        headers.push(("signature-input".to_owned(), signed.signature_input));
+        headers.push(("signature".to_owned(), signed.signature));
         if let Some(digest) = signed.content_digest {
             headers.push(("content-digest".to_owned(), digest));
         }
-        let response = self
-            .http
+        self.http
             .exchange(
-                Method::Post,
-                inbox_url.to_owned(),
+                if method == "GET" {
+                    Method::Get
+                } else {
+                    Method::Post
+                },
+                url.to_owned(),
                 headers,
-                activity.to_vec(),
-                MAX_DELIVERY_ANSWER,
+                body.map(<[u8]>::to_vec).unwrap_or_default(),
+                limit,
             )
             .await
-            .map_err(DeliveryError::Unreachable)?;
-        if response.is_success() {
-            Ok(())
-        } else {
-            Err(DeliveryError::Rejected(response.status))
-        }
+            .map_err(DeliveryError::Unreachable)
     }
 }

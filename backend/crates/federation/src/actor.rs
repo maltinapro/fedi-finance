@@ -19,7 +19,8 @@ pub const VOCABULARY_VERSION: &str = "1.0.0";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Actor {
-    #[serde(rename = "@context")]
+    /// Absent in an object embedded in an activity ([`Actor::company_data`]).
+    #[serde(rename = "@context", default, skip_serializing_if = "Vec::is_empty")]
     pub context: Vec<String>,
     /// Actor URL.
     pub id: String,
@@ -128,25 +129,13 @@ impl Actor {
     /// and never loaded), the actor URL, the type, the required properties, and that the inbox and outbox belong
     /// to the same instance, so a server cannot point its partners to somebody else's endpoints.
     pub fn validate(&self, url: &str, origin: &str) -> Result<(), Error> {
-        let invalid = |reason: &str| Err(Error::InvalidDocument(format!("actor: {reason}")));
         if self.context != [ACTIVITYSTREAMS_CONTEXT, FEDIFINANCE_CONTEXT] {
             return invalid("`@context` must be the ActivityStreams and the FediFinance context");
         }
         if self.id != url {
             return invalid("`id` must be the URL the actor was fetched from");
         }
-        if !["Organization", "Company"]
-            .iter()
-            .all(|kind| self.kinds.iter().any(|k| k == kind))
-        {
-            return invalid("`type` must contain `Organization` and `Company`");
-        }
-        if self.name.trim().is_empty() || self.legal_form.trim().is_empty() {
-            return invalid("`name` and `legalForm` are required");
-        }
-        if self.version == 0 {
-            return invalid("`version` must be at least 1");
-        }
+        self.validate_properties()?;
         for (property, value) in [("inbox", &self.inbox), ("outbox", &self.outbox)] {
             if value.as_deref().is_some_and(|v| !is_on_origin(v, origin)) {
                 return invalid(&format!("`{property}` must be on {origin}"));
@@ -173,6 +162,103 @@ impl Actor {
         ids.sort_unstable();
         if ids.windows(2).any(|pair| pair[0] == pair[1]) {
             return invalid("key ids must be unique");
+        }
+        Ok(())
+    }
+}
+
+fn invalid<T>(reason: &str) -> Result<T, Error> {
+    Err(Error::InvalidDocument(format!("actor: {reason}")))
+}
+
+/// Longest text of a property of a received company, and most entries of a list.
+const MAX_TEXT: usize = 1000;
+const MAX_ENTRIES: usize = 100;
+
+impl Actor {
+    /// The master data of the company without what only a standalone actor document carries: context, keys,
+    /// endpoints and user name. This is the `object` of an `Update` and what a partner keeps of the company.
+    pub fn company_data(mut self) -> Self {
+        self.context = Vec::new();
+        self.preferred_username = None;
+        self.inbox = None;
+        self.outbox = None;
+        self.public_key = None;
+        self.retired_keys = Vec::new();
+        self
+    }
+
+    /// Checks a company received in an `Update` of the instance with the actor URL `actor_url`: it must be about
+    /// that instance and nobody else, carry the fixed context or none, and stay within the size limits.
+    pub fn validate_embedded(&self, actor_url: &str) -> Result<(), Error> {
+        if !self.context.is_empty()
+            && self.context != [ACTIVITYSTREAMS_CONTEXT, FEDIFINANCE_CONTEXT]
+        {
+            return invalid(
+                "`@context` must be the ActivityStreams and the FediFinance context, or absent",
+            );
+        }
+        if self.id != actor_url {
+            return invalid("`id` must be the actor of the sending instance");
+        }
+        self.validate_properties()?;
+        let texts = [
+            Some(self.name.as_str()),
+            Some(self.legal_form.as_str()),
+            self.email.as_deref(),
+            self.phone.as_deref(),
+            self.url.as_deref(),
+            self.vat_id.as_deref(),
+            self.tax_number.as_deref(),
+            self.register_court.as_deref(),
+            self.register_number.as_deref(),
+            self.updated.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.managing_directors.iter().map(String::as_str))
+        .chain(self.address.iter().flat_map(|address| {
+            [
+                address.street.as_deref(),
+                address.postal_code.as_deref(),
+                address.city.as_deref(),
+                Some(address.country.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+        }))
+        .chain(self.bank_accounts.iter().flat_map(|account| {
+            [
+                account.account_holder.as_deref(),
+                account.bank_name.as_deref(),
+                Some(account.iban.as_str()),
+                account.bic.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+        }));
+        if texts.into_iter().any(|text| text.len() > MAX_TEXT) {
+            return invalid("a property is longer than 1000 bytes");
+        }
+        if self.managing_directors.len() > MAX_ENTRIES || self.bank_accounts.len() > MAX_ENTRIES {
+            return invalid("a list has more than 100 entries");
+        }
+        Ok(())
+    }
+
+    /// Type, name, legal form and version.
+    fn validate_properties(&self) -> Result<(), Error> {
+        if !["Organization", "Company"]
+            .iter()
+            .all(|kind| self.kinds.iter().any(|k| k == kind))
+        {
+            return invalid("`type` must contain `Organization` and `Company`");
+        }
+        if self.name.trim().is_empty() || self.legal_form.trim().is_empty() {
+            return invalid("`name` and `legalForm` are required");
+        }
+        if self.version == 0 {
+            return invalid("`version` must be at least 1");
         }
         Ok(())
     }
@@ -374,6 +460,76 @@ mod tests {
         for (name, actor) in cases {
             assert!(
                 matches!(actor.validate(URL, ORIGIN), Err(Error::InvalidDocument(_))),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn company_data_drops_what_only_a_standalone_actor_has() {
+        let mut full = actor();
+        full.preferred_username = Some("acme.example".to_owned());
+        full.public_key = Some(key(1, None, URL));
+        full.retired_keys = vec![key(0, Some("2026-12-01T00:00:00Z"), URL)];
+        let json = serde_json::to_value(full.clone().company_data()).unwrap();
+        for absent in [
+            "@context",
+            "inbox",
+            "outbox",
+            "preferredUsername",
+            "publicKey",
+            "retiredKeys",
+        ] {
+            assert!(json.get(absent).is_none(), "{absent}");
+        }
+        assert_eq!(json["name"], "Acme GmbH");
+        let received: Actor = serde_json::from_value(json).unwrap();
+        assert_eq!(received.validate_embedded(URL), Ok(()));
+    }
+
+    #[test]
+    fn the_documented_update_object_is_a_valid_embedded_company() {
+        let example = include_str!("../../../../docs/ns/v1/examples/update-company.json");
+        let activity: serde_json::Value = serde_json::from_str(example).unwrap();
+        let company: Actor = serde_json::from_value(activity["object"].clone()).unwrap();
+        assert_eq!(company.validate_embedded(URL), Ok(()));
+    }
+
+    #[test]
+    fn an_embedded_company_must_be_about_the_sender_and_within_limits() {
+        let embedded = || actor().company_data();
+        assert_eq!(embedded().validate_embedded(URL), Ok(()));
+        let mut standalone = actor();
+        standalone.context = vec![
+            ACTIVITYSTREAMS_CONTEXT.to_owned(),
+            FEDIFINANCE_CONTEXT.to_owned(),
+        ];
+        assert_eq!(standalone.validate_embedded(URL), Ok(()));
+        let mut foreign_context = embedded();
+        foreign_context.context = vec!["https://evil.example/ctx".to_owned()];
+        let mut other = embedded();
+        other.id = "https://evil.example/actor".to_owned();
+        let mut no_name = embedded();
+        no_name.name = " ".to_owned();
+        let mut no_version = embedded();
+        no_version.version = 0;
+        let mut long = embedded();
+        long.name = "x".repeat(1001);
+        let mut many = embedded();
+        many.managing_directors = vec!["A".to_owned(); 101];
+        for (name, company) in [
+            ("context", foreign_context),
+            ("id", other),
+            ("name", no_name),
+            ("version", no_version),
+            ("long text", long),
+            ("many entries", many),
+        ] {
+            assert!(
+                matches!(
+                    company.validate_embedded(URL),
+                    Err(Error::InvalidDocument(_))
+                ),
                 "{name}"
             );
         }

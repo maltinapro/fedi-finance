@@ -93,6 +93,14 @@ pub fn router(state: AppState) -> Router {
             "/federation/links/{domain}/remove",
             axum::routing::post(crate::federation::links::remove_link),
         )
+        .route(
+            "/federation/links/{domain}/company",
+            get(crate::federation::sync::partner_company),
+        )
+        .route(
+            "/federation/links/{domain}/sync",
+            axum::routing::post(crate::federation::sync::sync_partner),
+        )
         .merge(crate::import::routes())
         .merge(crate::branding::routes())
         .route("/openapi.json", get(openapi_json));

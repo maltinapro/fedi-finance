@@ -50,7 +50,8 @@ export interface paths {
     }
     /**
      * The actor of the company (`ff:Company`, vocabulary `ns/v1`): name, legal form and the data the company released
-     *     to everybody (`visibility` of the company; private by default).
+     *     to everybody (`visibility` of the company; private by default). A request that is signed by a linked partner
+     *     (like `POST /inbox`, RFC 9421, see `docs/federation.md`) gets the data released to partners as well (E05-07).
      */
     get: operations['actor_document']
     put?: never
@@ -270,6 +271,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/federation/links/{domain}/company': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The company data of a linked partner, as it released it to this instance (the partner view). */
+    get: operations['partner_company']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/federation/links/{domain}/reject': {
     parameters: {
       query?: never
@@ -301,6 +319,26 @@ export interface paths {
      *     request of this instance.
      */
     post: operations['remove_link']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/links/{domain}/sync': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Synchronises with a linked partner by hand: fetches its current company data (replacing the stored data) and
+     *     delivers the company of this instance to it. Repairs what a lost `Update` left behind.
+     */
+    post: operations['sync_partner']
     delete?: never
     options?: never
     head?: never
@@ -1103,6 +1141,38 @@ export interface components {
         /** Format: uuid */
         id: string
       }
+    /** @description The company data a partner released to this instance, as received with the last `Update` or fetch. */
+    PartnerCompany: {
+      address?: components['schemas']['Address'] | null
+      bank_accounts: components['schemas']['BankAccount'][]
+      /**
+       * @description Domain of the partner instance.
+       * @example f2.com
+       */
+      domain: string
+      email?: string | null
+      legal_form: string
+      managing_directors: string[]
+      name: string
+      phone?: string | null
+      /**
+       * Format: date-time
+       * @description When this instance stored the data.
+       */
+      received_at: string
+      register_court?: string | null
+      register_number?: string | null
+      tax_number?: string | null
+      /** @description When the partner's version became valid (RFC 3339), as stated by the partner. */
+      updated?: string | null
+      vat_id?: string | null
+      /**
+       * Format: int64
+       * @description Version number of the partner's master data.
+       */
+      version: number
+      website?: string | null
+    }
     /** @description Request of the CSV partner import. */
     PartnerCsvImport: {
       /**
@@ -1552,6 +1622,24 @@ export interface operations {
           [name: string]: unknown
         }
         content?: never
+      }
+      /** @description The request is signed, but the signature is malformed, expired, replayed, from an unknown key, or does not match the request */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The request is signed by an instance that is not a linked partner */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
       }
       /** @description The company is not configured yet, or the federation is not enabled */
       404: {
@@ -2622,6 +2710,56 @@ export interface operations {
       }
     }
   }
+  partner_company: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Domain of the partner */
+        domain: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The company data of the partner */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerCompany']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission masterdata.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description No company data was received from this partner (it is not linked, or nothing arrived yet), or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   reject_link: {
     parameters: {
       query?: never
@@ -2748,6 +2886,74 @@ export interface operations {
         }
       }
       /** @description The partner is not reachable or refused the activity; nothing was changed */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  sync_partner: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Domain of the partner */
+        domain: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The company data of the partner after the fetch */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerCompany']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company of this instance is not configured, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not linked */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not reachable, refused the request or sent invalid data */
       502: {
         headers: {
           [name: string]: unknown

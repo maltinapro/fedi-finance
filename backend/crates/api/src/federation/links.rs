@@ -137,7 +137,7 @@ fn values_of(link: &Link, actor_url: &str) -> LinkValues {
 
 impl Federation {
     /// A fresh id for an activity of this instance. Activities are delivered, not published: the id is only a name.
-    fn new_activity_id(&self) -> String {
+    pub(super) fn new_activity_id(&self) -> String {
         format!("{}/activities/{}", self.origin(), Uuid::new_v4())
     }
 
@@ -192,7 +192,25 @@ impl Federation {
             }
         }
         self.record(by, "local", domain, &saved).await?;
+        self.after_change(domain, current.as_ref(), &saved).await?;
         Ok(saved)
+    }
+
+    /// What follows a change of a link: the data of a partner is only kept while the link is `linked`, and a new link
+    /// starts with the initial fetch of the partner's company (E05-07).
+    async fn after_change(
+        &self,
+        domain: &Domain,
+        previous: Option<&StoredLink>,
+        saved: &StoredLink,
+    ) -> Result<(), InfraError> {
+        let linked = LinkState::Linked.as_str();
+        if saved.state != linked {
+            self.profiles.delete(domain.as_str()).await?;
+        } else if previous.is_none_or(|previous| previous.state != linked) {
+            self.fetch_company_logged(domain).await;
+        }
+        Ok(())
     }
 
     /// Takes back a change that could not be delivered, if the link is still as it was stored.
@@ -207,6 +225,11 @@ impl Federation {
         };
         if let Err(error) = reverted {
             tracing::error!(%error, domain = %saved.domain, "federation link: the change could not be taken back");
+        }
+        if previous.is_none_or(|previous| previous.state != LinkState::Linked.as_str())
+            && let Err(error) = self.profiles.delete(&saved.domain).await
+        {
+            tracing::error!(%error, domain = %saved.domain, "federation link: the company data could not be removed");
         }
     }
 
@@ -248,6 +271,9 @@ impl Federation {
             }
             if let Some(message) = outcome.send {
                 self.answer(domain, actor_url, &message).await;
+            }
+            if changed {
+                self.after_change(domain, current.as_ref(), &saved).await?;
             }
             return Ok(());
         }
@@ -487,7 +513,7 @@ pub struct RequestLink {
     pub domain: String,
 }
 
-fn parse_domain(input: &str) -> Result<Domain, ApiError> {
+pub(super) fn parse_domain(input: &str) -> Result<Domain, ApiError> {
     Domain::parse(input).map_err(|error| match error {
         fedifinance_federation::Error::InvalidDomain(message) => {
             ApiError::validation(vec![FieldError::new("domain", message)])

@@ -602,7 +602,7 @@ pub async fn put_company(
 ) -> Result<Json<Company>, ApiError> {
     identity.require(Permission::SettingsManage)?;
     let mut data = validate(request)?;
-    let saved = MasterData::new(state.db)
+    let saved = MasterData::new(state.db.clone())
         .update(
             EntityType::Company,
             COMPANY_ID,
@@ -617,6 +617,11 @@ pub async fn put_company(
         )
         .await?
         .ok_or_else(|| ApiError::internal("the company was not created"))?;
+    if saved.changed
+        && let Some(federation) = &state.federation
+    {
+        federation.announce_company_change();
+    }
     Ok(Json(Company::try_from(&saved.version)?))
 }
 

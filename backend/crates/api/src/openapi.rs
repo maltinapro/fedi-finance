@@ -65,7 +65,9 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::links::request_link,
         crate::federation::links::accept_link,
         crate::federation::links::reject_link,
-        crate::federation::links::remove_link
+        crate::federation::links::remove_link,
+        crate::federation::sync::partner_company,
+        crate::federation::sync::sync_partner
     ),
     components(schemas(
         error::Problem,
@@ -108,7 +110,8 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::links::PartnerLink,
         crate::federation::links::PartnerLinks,
         crate::federation::links::PartnerLinkState,
-        crate::federation::links::RequestLink
+        crate::federation::links::RequestLink,
+        crate::federation::sync::PartnerCompany
     )),
     modifiers(&BearerAuth),
     tags(
@@ -122,7 +125,7 @@ use crate::{articles, company, error, partners, routes, users};
         (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
         (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
         (name = "notifications", description = "Notifications of the signed-in user"),
-        (name = "federation", description = "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation and the links to partner instances (the partner handshake) (requires the permission federation.manage)")
+        (name = "federation", description = "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation and the links to partner instances (the partner handshake) and the company data of linked partners (requires the permission federation.manage or masterdata.read)")
     )
 )]
 pub struct ApiDoc;
