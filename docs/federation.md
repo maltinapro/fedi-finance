@@ -600,7 +600,7 @@ Mit `make dev` + `make run` läuft nur **eine** Instanz (Domain `localhost:8080`
 Ablauf (jeweils in einem eigenen Terminal):
 
 1. `make dev` (einmalig, wie immer) und danach einmalig `make dev-partner` (`deploy/dev/init-partner.sh`, idempotent): legt Datenbank und Buckets der zweiten Instanz an und erlaubt `http://localhost:5174` als Redirect-URI des Rauthy-Clients `fedifinance-app`.
-2. `make run` und `make run-partner` (das zweite migriert die eigene Datenbank selbst), dazu `npm run dev` und `npm run dev:partner`.
+2. `make migrate` (nach jedem Update nötig; sonst scheitert `make run` mit „relation … does not exist“), dann `make run` und `make run-partner` (das zweite migriert die eigene Datenbank selbst), dazu `npm run dev` und `npm run dev:partner`.
 3. **Beide Firmen einrichten**, sonst antwortet ihr `/actor` mit 404 („the company is not configured“) und die Anfrage scheitert mit „Zustellung fehlgeschlagen“: in jedem UI als `owner@dev.localhost` (Passwort `dev-password-1234`) unter *Mehr → Unternehmen* mindestens Name, Straße, PLZ, Ort und Land (`DE`) eintragen und speichern (oder den Einrichtungsassistenten `/setup` durchlaufen). Am besten zwei Browserprofile oder ein Inkognitofenster verwenden, damit die Anmeldungen sich nicht überschreiben.
 4. In Instanz 1 (`:5173`) unter *Partner → Verknüpfungen* im Formular „Anfrage an eine Domain“ **`localhost:8090`** eingeben (nur Domain, ohne `http://`) und senden. Alternativ in *Föderiert* „Partner per Domain hinzufügen“.
 5. In Instanz 2 (`:5174`) erscheint unter *Verknüpfungen* die offene Anfrage (Tab-Beschriftung „(1 offen)“, Glockenmenü): annehmen. Beide Seiten stehen dann auf *Verknüpft* und gleichen die Stammdaten ab. Umgekehrt geht es genauso mit der Domain `localhost:8080`.
