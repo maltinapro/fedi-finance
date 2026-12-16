@@ -1,0 +1,139 @@
+# Federation test environment (E05-12): three real FediFinance instances (f1, f2, f3) that find and link each other
+# and exchange master data and invoices over ActivityPub inside one Docker network. Start with
+# `make dev-federation`, run the E2E test with `make dev-check-federation` (CI does the same), see docs/federation.md.
+# Credentials are for this local test stack only.
+name: fedifinance-federation
+
+x-api: &api
+  # `make dev-federation` builds the image from backend/; CI builds it once and starts the stack with --no-build
+  image: ${FEDERATION_API_IMAGE:-fedifinance-api:federation-test}
+  build:
+    context: ../../backend
+  restart: "no"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    s3-init:
+      condition: service_completed_successfully
+    idp:
+      condition: service_healthy
+
+x-api-env: &api-env
+  FEDIFINANCE_LOG_FORMAT: text
+  FEDIFINANCE_DATABASE_MIGRATE_ON_START: "true"
+  FEDIFINANCE_JOBS_POLL_INTERVAL_SECS: "1"
+  # The tokens come from the stand-in IdP; the issuer is only a name that has to match its `iss` claim
+  FEDIFINANCE_AUTH_ISSUER: http://localhost:8090/auth/v1
+  FEDIFINANCE_AUTH_JWKS_URL: http://idp:8090/jwks
+  FEDIFINANCE_S3_ENDPOINT: http://s3:9000
+  # Instances reach each other as http://<name>:8080 (plain http, internal names: only for tests)
+  FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP: "true"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: fedifinance
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fedifinance-federation}
+      POSTGRES_DB: postgres
+    volumes:
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Over TCP: during the initialisation the temporary server listens on the socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U fedifinance -d f3"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Stand-in for each tenant's Rauthy: JWKS and access tokens for the test (idp.mjs)
+  idp:
+    image: node:24-alpine
+    command: ["node", "/app/idp.mjs"]
+    environment:
+      ISSUER: http://localhost:8090/auth/v1
+    volumes:
+      - ./idp.mjs:/app/idp.mjs:ro
+    ports:
+      - "127.0.0.1:${FEDERATION_IDP_PORT:-18090}:8090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One RustFS with one data bucket per instance (the real topology has one RustFS cluster per tenant, docs/storage.md)
+  s3:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: fedifinance-admin
+      RUSTFS_SECRET_KEY: ${S3_ADMIN_SECRET_KEY:-fedifinance-federation-admin}
+    volumes:
+      - ../rustfs:/etc/fedifinance/rustfs:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Buckets and users of the three instances, with the provisioning of the tenant chart (deploy/rustfs)
+  s3-init:
+    image: rustfs/rustfs:1.0.7
+    restart: "no"
+    depends_on:
+      s3:
+        condition: service_healthy
+    environment:
+      S3_ADMIN_ENDPOINT: http://s3:9000
+      S3_ADMIN_ACCESS_KEY: fedifinance-admin
+      S3_ADMIN_SECRET_KEY: ${S3_ADMIN_SECRET_KEY:-fedifinance-federation-admin}
+    volumes:
+      - ../rustfs:/etc/fedifinance/rustfs:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for tenant in f1 f2 f3; do
+          DATA_BUCKET=fedi-$$tenant ARCHIVE_BUCKET=fedi-$$tenant-archive \
+          DATA_ACCESS_KEY=$$tenant-data DATA_SECRET_KEY=$$tenant-data-secret-key \
+          ARCHIVE_ACCESS_KEY=$$tenant-archive ARCHIVE_SECRET_KEY=$$tenant-archive-secret-key \
+            sh /etc/fedifinance/rustfs/provision-tenant.sh
+        done
+
+  # The instances: the domain is the name inside the Docker network, port 8080 (the published port is for the test only)
+  f1:
+    <<: *api
+    environment:
+      <<: *api-env
+      FEDIFINANCE_DATABASE_URL: postgres://fedifinance:${POSTGRES_PASSWORD:-fedifinance-federation}@postgres:5432/f1
+      FEDIFINANCE_S3_DATA_BUCKET: fedi-f1
+      FEDIFINANCE_S3_DATA_ACCESS_KEY_ID: f1-data
+      FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY: f1-data-secret-key
+      FEDIFINANCE_FEDERATION_DOMAIN: f1:8080
+      FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+    ports:
+      - "127.0.0.1:${FEDERATION_F1_PORT:-18081}:8080"
+
+  f2:
+    <<: *api
+    environment:
+      <<: *api-env
+      FEDIFINANCE_DATABASE_URL: postgres://fedifinance:${POSTGRES_PASSWORD:-fedifinance-federation}@postgres:5432/f2
+      FEDIFINANCE_S3_DATA_BUCKET: fedi-f2
+      FEDIFINANCE_S3_DATA_ACCESS_KEY_ID: f2-data
+      FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY: f2-data-secret-key
+      FEDIFINANCE_FEDERATION_DOMAIN: f2:8080
+      FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY: "2222222222222222222222222222222222222222222222222222222222222222"
+    ports:
+      - "127.0.0.1:${FEDERATION_F2_PORT:-18082}:8080"
+
+  f3:
+    <<: *api
+    environment:
+      <<: *api-env
+      FEDIFINANCE_DATABASE_URL: postgres://fedifinance:${POSTGRES_PASSWORD:-fedifinance-federation}@postgres:5432/f3
+      FEDIFINANCE_S3_DATA_BUCKET: fedi-f3
+      FEDIFINANCE_S3_DATA_ACCESS_KEY_ID: f3-data
+      FEDIFINANCE_S3_DATA_SECRET_ACCESS_KEY: f3-data-secret-key
+      FEDIFINANCE_FEDERATION_DOMAIN: f3:8080
+      FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY: "3333333333333333333333333333333333333333333333333333333333333333"
+    ports:
+      - "127.0.0.1:${FEDERATION_F3_PORT:-18083}:8080"

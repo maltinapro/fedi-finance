@@ -19,13 +19,15 @@ DEV_MAILPIT_SMTP_PORT ?= 1025
 DEV_S3_SECRET_KEY ?= fedifinance-dev
 # Key that encrypts the private federation signing key in the database (docs/federation.md); local-only dev value
 DEV_FEDERATION_KEY_ENCRYPTION_KEY ?= 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+# Federation test stack (deploy/federation, E05-12): three instances, separate from the dev stack
+FEDERATION_COMPOSE := docker compose -f deploy/federation/compose.yaml --project-directory deploy/federation
 DEV_DB_HOST := 127.0.0.1:5432
 DEV_DB_CREDS := $(DEV_DB_USER):$(DEV_DB_PASSWORD)
 FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_CREDS)@$(DEV_DB_HOST)/fedifinance
 export FEDIFINANCE_DATABASE_URL
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp dev-check-s3 migrate run openapi lint test build fmt helm-lint check
+.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp dev-check-s3 dev-federation dev-federation-down dev-check-federation migrate run openapi lint test build fmt helm-lint check
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -61,6 +63,15 @@ dev-check-idp: ## SSO test: login through the partner IdP, group -> role (needs 
 
 dev-check-s3: ## Check the protection of the dev archive bucket (Object Lock, GOVERNANCE; needs `make dev`)
 	cd deploy/dev && ./check-s3.sh
+
+dev-federation: ## Start the federation test stack: three instances f1, f2, f3 (builds the backend image; set FEDERATION_NO_BUILD=1 to use an existing one)
+	$(FEDERATION_COMPOSE) up -d --wait $(if $(FEDERATION_NO_BUILD),--no-build,--build)
+
+dev-check-federation: ## E2E test of the federation: link, sync, invoices, outage (needs `make dev-federation`)
+	node --test deploy/federation/e2e.test.mjs
+
+dev-federation-down: ## Stop the federation test stack and delete its data
+	$(FEDERATION_COMPOSE) down -v
 
 migrate: ## Apply the database migrations (needs `make dev`)
 	cd backend && cargo run -q -p fedifinance-api -- migrate
