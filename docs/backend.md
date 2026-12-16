@@ -10,7 +10,7 @@ Die Wahl ist in [decisions.md](decisions.md) bestätigt.
 | --- | --- | --- |
 | `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen, Prüfregeln der Stammdaten wie IBAN, BIC, USt-IdNr. und Dezimalbeträge) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
 | `fedifinance-common` | Typisierte Konfiguration (12-Factor) | federation (`Domain`) |
-| `fedifinance-federation` | Dokumente der Föderation ohne Webframework: Domain, WebFinger, NodeInfo, Actor `ff:Company` samt Prüfung ([federation.md](federation.md#discovery-e05-03)), Signaturen nach RFC 9421 ([federation.md](federation.md#signaturen-inbox--outbox-e05-05)) | serde, thiserror, ring |
+| `fedifinance-federation` | Dokumente der Föderation ohne Webframework: Domain, WebFinger, NodeInfo, Actor `ff:Company` samt Prüfung ([federation.md](federation.md#discovery-e05-03)), Signaturen nach RFC 9421 ([federation.md](federation.md#signaturen-inbox--outbox-e05-05), Sicherheitsregeln: öffentliche Adressen, Blocklist-Kandidaten, Rate-Limiter, [federation.md](federation.md#sicherheit-e05-10)) | serde, thiserror, ring |
 | `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, versionierte Stammdaten, Test-Support (Testcontainers) | domain, common, SQLx |
 | `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Authentifizierung (JWT/JWKS), Discovery-, Inbox- und Outbox-Endpunkte sowie Zustell-Client der Föderation, Telemetrie, Binary `fedifinance-api` | common, domain, federation, infra |
 

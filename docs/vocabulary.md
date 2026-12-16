@@ -50,7 +50,7 @@ Die URL ist für Entwickler und Werkzeuge gedacht.
   nur Eigenschaften dieser Spezifikation.
 - **Adressierung:** Belege gehen an genau **eine** Instanz (`to` hat genau einen Eintrag), nie an die öffentliche Adressmenge.
 - **Eingabegrenzen** (Länge, Anzahl der Positionen usw.) stehen in den Schemas; Grenzen auf Transportebene (Body-Größe,
-  Rate-Limits) folgen in E05-10.
+  Header, Anhänge, Rate-Limits) stehen in [federation.md](federation.md#sicherheit-e05-10).
 
 ## 3. Objekte
 

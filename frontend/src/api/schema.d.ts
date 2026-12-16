@@ -193,6 +193,44 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/federation/blocks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the blocked domains. */
+    get: operations['list_blocks']
+    put?: never
+    /**
+     * Blocks a domain: requests of the domain are refused, and nothing is sent to it. A link to the partner stays as it
+     *     is, but nothing is exchanged while the block lasts.
+     */
+    post: operations['block_domain']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/blocks/{domain}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Lifts the block of a domain. */
+    delete: operations['unblock_domain']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/federation/deliveries': {
     parameters: {
       query?: never
@@ -999,6 +1037,39 @@ export interface components {
        * @example DE89370400440532013000
        */
       iban: string
+    }
+    BlockDomain: {
+      /**
+       * @description The domain to block (`evil.example`, optionally with a port); its subdomains are blocked too.
+       * @example evil.example
+       */
+      domain: string
+      /**
+       * @description Why the domain is blocked (at most 500 characters).
+       * @example spam
+       */
+      reason?: string
+    }
+    /** @description A blocked domain. */
+    BlockedDomain: {
+      /** Format: date-time */
+      created_at: string
+      /** @description Who blocked it. */
+      created_by: string
+      /**
+       * @description The blocked domain, lower case. It covers its subdomains too.
+       * @example evil.example
+       */
+      domain: string
+      /**
+       * @description Why the domain is blocked.
+       * @example spam
+       */
+      reason: string
+    }
+    /** @description The blocked domains, by name. */
+    BlockedDomains: {
+      items: components['schemas']['BlockedDomain'][]
     }
     /**
      * @description Kind of bookkeeping the legal form requires or allows.
@@ -2728,6 +2799,170 @@ export interface operations {
         }
       }
       /** @description The company is not configured yet */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_blocks: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The blocked domains */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BlockedDomains']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  block_domain: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['BlockDomain']
+      }
+    }
+    responses: {
+      /** @description The domain is blocked */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['BlockedDomain']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The domain is blocked already */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The domain is invalid or the domain of this instance */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  unblock_domain: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The blocked domain */
+        domain: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The block is lifted */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The domain is not blocked, or the federation is not enabled */
       404: {
         headers: {
           [name: string]: unknown

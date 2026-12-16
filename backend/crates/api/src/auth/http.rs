@@ -5,6 +5,12 @@
 
 use std::time::Duration;
 
+use fedifinance_federation::security::public_addresses;
+use ureq::unversioned::{
+    resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver},
+    transport::{DefaultConnector, NextTimeout},
+};
+
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_RESPONSE_BYTES: u64 = 1024 * 1024;
 
@@ -68,8 +74,20 @@ pub struct HttpClient {
 impl HttpClient {
     // The ring provider is the one the project builds with (no aws-lc, see deny.toml); it merely lacks post-quantum
     // key exchange, which does not matter for the calls made here.
-    #[allow(deprecated)]
     pub fn new() -> Self {
+        Self::build(false)
+    }
+
+    /// A client that only connects to addresses on the public internet (SSRF protection, E05-10): a name that
+    /// resolves to a loopback, private or link-local address is refused, and the connection is made to the addresses
+    /// that were checked, so a name cannot be switched to an internal address afterwards (DNS rebinding). Used for
+    /// everything the federation fetches from or sends to the domains of partners.
+    pub fn public_only() -> Self {
+        Self::build(true)
+    }
+
+    #[allow(deprecated)]
+    fn build(public_only: bool) -> Self {
         let native = rustls_native_certs::load_native_certs();
         for error in &native.errors {
             tracing::warn!(%error, "could not load a system root certificate");
@@ -86,13 +104,21 @@ impl HttpClient {
                 rustls::crypto::ring::default_provider(),
             ))
             .build();
-        let agent = ureq::Agent::config_builder()
+        let config = ureq::Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
             .max_redirects(0)
             .http_status_as_error(false)
             .tls_config(tls)
-            .build()
-            .new_agent();
+            .build();
+        let agent = if public_only {
+            ureq::Agent::with_parts(
+                config,
+                DefaultConnector::default(),
+                PublicResolver::default(),
+            )
+        } else {
+            ureq::Agent::new_with_config(config)
+        };
         Self { agent }
     }
 
@@ -186,6 +212,33 @@ impl HttpClient {
     }
 }
 
+/// The system resolver, but only addresses on the public internet are passed on.
+#[derive(Debug, Default)]
+struct PublicResolver(DefaultResolver);
+
+impl Resolver for PublicResolver {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let resolved = self.0.resolve(uri, config, timeout)?;
+        let mut public = self.empty();
+        for address in public_addresses(resolved.iter().copied()) {
+            public.push(address);
+        }
+        if public.is_empty() {
+            tracing::warn!(host = ?uri.host(), "refused to connect to a non-public address");
+            return Err(ureq::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "the host resolves to no public address",
+            )));
+        }
+        Ok(public)
+    }
+}
+
 impl Default for HttpClient {
     fn default() -> Self {
         Self::new()
@@ -209,6 +262,41 @@ pub fn percent_encode(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_public_only_client_never_connects_to_internal_addresses() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        for url in [
+            format!("http://127.0.0.1:{port}/"),
+            format!("http://localhost:{port}/"),
+            format!("http://[::1]:{port}/"),
+            format!("http://[::ffff:127.0.0.1]:{port}/"),
+            "http://169.254.169.254/latest/meta-data/".to_owned(),
+            "http://10.0.0.1/".to_owned(),
+        ] {
+            let result = HttpClient::public_only()
+                .send(Method::Get, url.clone(), None, Body::default())
+                .await;
+            assert!(result.is_err(), "{url}");
+        }
+        assert!(
+            listener.accept().is_err(),
+            "the client must not even open a connection"
+        );
+        // The plain client still reaches loopback (the development stack depends on it).
+        let plain = HttpClient::new()
+            .send(
+                Method::Get,
+                format!("http://127.0.0.1:{port}/"),
+                None,
+                Body::default(),
+            )
+            .await;
+        assert!(plain.is_err());
+        assert!(listener.accept().is_ok());
+    }
 
     #[test]
     fn percent_encode_keeps_unreserved_and_escapes_the_rest() {

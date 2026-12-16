@@ -26,6 +26,27 @@ pub struct Domain(String);
 
 const MAX_DOMAIN_LEN: usize = 253;
 
+/// Top-level names that never are on the public internet (RFC 2606, 6761, 6762, 7686, 8375 and common private
+/// network names).
+const RESERVED_SUFFIXES: &[&str] = &[
+    "localhost",
+    "local",
+    "localdomain",
+    "internal",
+    "intranet",
+    "private",
+    "corp",
+    "lan",
+    "home",
+    "test",
+    "example",
+    "invalid",
+    "onion",
+    "arpa",
+];
+/// Reserved second-level names (RFC 2606 `example.com`, `example.net`, `example.org`).
+const RESERVED_NAMES: &[&str] = &["example.com", "example.net", "example.org"];
+
 impl Domain {
     pub fn parse(input: &str) -> Result<Self, Error> {
         let domain = input.trim().to_ascii_lowercase();
@@ -75,6 +96,36 @@ impl Domain {
         self.host().parse::<std::net::Ipv4Addr>().is_ok()
     }
 
+    /// Whether this can be the name of a server on the public internet: not an IP address (those skip the DNS and
+    /// every name-based check), a name with at least two labels, and not one of the names that are reserved for
+    /// private networks and tests (`localhost`, `*.local`, `*.internal`, `*.home.arpa`, `*.test`, …). Instances run
+    /// with this check unless insecure HTTP is allowed for development; the addresses the name resolves to are
+    /// checked separately when connecting (`security::is_public_ip`).
+    pub fn check_public(&self) -> Result<(), Error> {
+        let host = self.host();
+        let refuse = |reason: &str| {
+            Err(Error::InvalidDomain(format!(
+                "`{}`: {reason}",
+                self.as_str()
+            )))
+        };
+        if self.is_ip_literal() {
+            return refuse("must be a name, not an IP address");
+        }
+        if !host.contains('.') {
+            return refuse("must be a public domain name with at least two labels");
+        }
+        let last = host.rsplit('.').next().unwrap_or(host);
+        let reserved = RESERVED_SUFFIXES.contains(&last)
+            || RESERVED_NAMES
+                .iter()
+                .any(|name| host == *name || host.ends_with(&format!(".{name}")));
+        if reserved {
+            return refuse("is a name reserved for private networks or tests");
+        }
+        Ok(())
+    }
+
     /// `scheme://domain`, the prefix of all URLs of the instance.
     pub fn origin(&self, scheme: Scheme) -> String {
         format!("{}://{}", scheme.as_str(), self.0)
@@ -109,6 +160,43 @@ mod tests {
         assert_eq!(domain.origin(Scheme::Http), "http://localhost:8080");
         assert!(Domain::parse("127.0.0.1:1").unwrap().is_ip_literal());
         assert!(!Domain::parse("f1.com").unwrap().is_ip_literal());
+    }
+
+    #[test]
+    fn only_names_of_the_public_internet_are_public() {
+        for public in [
+            "f1.com",
+            "shop.f1.com:8443",
+            "xn--mnchen-3ya.de",
+            "a.b.c.d.example.co",
+        ] {
+            assert!(
+                Domain::parse(public).unwrap().check_public().is_ok(),
+                "{public}"
+            );
+        }
+        for private in [
+            "localhost",
+            "localhost:8080",
+            "intranet",
+            "127.0.0.1",
+            "10.1.2.3:8080",
+            "169.254.169.254",
+            "db.local",
+            "api.internal",
+            "printer.lan",
+            "router.home.arpa",
+            "x.localhost",
+            "f1.test",
+            "example.com",
+            "a.example.org",
+            "hidden.onion",
+        ] {
+            assert!(
+                Domain::parse(private).unwrap().check_public().is_err(),
+                "{private}"
+            );
+        }
     }
 
     #[test]

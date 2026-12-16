@@ -9,6 +9,7 @@ pub mod domain;
 pub mod handshake;
 pub mod keys;
 pub mod nodeinfo;
+pub mod security;
 pub mod signature;
 pub mod webfinger;
 

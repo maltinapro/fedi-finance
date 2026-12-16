@@ -78,6 +78,15 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(crate::federation::admin::rotate_key),
         )
         .route(
+            "/federation/blocks",
+            get(crate::federation::blocks::list_blocks)
+                .post(crate::federation::blocks::block_domain),
+        )
+        .route(
+            "/federation/blocks/{domain}",
+            axum::routing::delete(crate::federation::blocks::unblock_domain),
+        )
+        .route(
             "/federation/links",
             get(crate::federation::links::list_links).post(crate::federation::links::request_link),
         )

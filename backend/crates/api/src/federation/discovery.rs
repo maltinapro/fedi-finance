@@ -7,7 +7,7 @@
 
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -20,6 +20,7 @@ use fedifinance_federation::{
 };
 use serde::de::DeserializeOwned;
 
+use super::guard::{Guard, GuardError};
 use crate::auth::http::{HttpClient, Method, percent_encode};
 
 /// Discovery documents are small; a larger answer is not one.
@@ -35,6 +36,22 @@ pub enum DiscoveryError {
     /// The instance could not be reached, or it answered with an error status.
     #[error("{0}")]
     Unreachable(String),
+    /// The domain is on the blocklist (E05-10).
+    #[error("the domain `{0}` is blocked")]
+    Blocked(String),
+    /// Too many lookups; retry after the given number of seconds (E05-10).
+    #[error("too many lookups, retry in {0} seconds")]
+    RateLimited(u64),
+}
+
+impl From<GuardError> for DiscoveryError {
+    fn from(error: GuardError) -> Self {
+        match error {
+            GuardError::Blocked { domain } => Self::Blocked(domain),
+            GuardError::RateLimited(seconds) => Self::RateLimited(seconds),
+            GuardError::Unavailable(reason) => Self::Unreachable(reason),
+        }
+    }
 }
 
 /// What discovery found out about the instance behind a domain.
@@ -61,6 +78,8 @@ pub struct Discovery {
     /// Longest time an instance is cached; shorter if the instance asks for it (`Cache-Control`).
     max_age: Duration,
     cache: Mutex<HashMap<Domain, Cached>>,
+    /// Blocklist and rate limits; without it everybody may be looked up (unit tests).
+    guard: Option<Arc<Guard>>,
 }
 
 impl Discovery {
@@ -76,15 +95,24 @@ impl Discovery {
             allow_ip_literals,
             max_age,
             cache: Mutex::default(),
+            guard: None,
         }
+    }
+
+    /// Refuses blocked domains and limits the lookups (E05-10).
+    pub fn with_guard(mut self, guard: Arc<Guard>) -> Self {
+        self.guard = Some(guard);
+        self
     }
 
     /// The instance behind `domain`, from the cache if it is still valid.
     pub async fn resolve(&self, domain: &str) -> Result<RemoteInstance, DiscoveryError> {
         let domain = self.parse(domain)?;
+        self.check_blocked(&domain).await?;
         if let Some(instance) = self.cached(&domain) {
             return Ok(instance);
         }
+        self.limit(&domain)?;
         self.load(domain).await
     }
 
@@ -92,18 +120,33 @@ impl Discovery {
     /// partner reported a change).
     pub async fn refresh(&self, domain: &str) -> Result<RemoteInstance, DiscoveryError> {
         let domain = self.parse(domain)?;
+        self.check_blocked(&domain).await?;
+        self.limit(&domain)?;
         self.load(domain).await
     }
 
+    /// The domain, if it can be the name of a server on the public internet. Insecure mode (local tests and the
+    /// dev stack) also accepts `localhost` and IP addresses.
     fn parse(&self, domain: &str) -> Result<Domain, DiscoveryError> {
         let domain = Domain::parse(domain)?;
-        if domain.is_ip_literal() && !self.allow_ip_literals {
-            return Err(Error::InvalidDomain(format!(
-                "`{domain}`: must be a name, not an IP address"
-            ))
-            .into());
+        if !self.allow_ip_literals {
+            domain.check_public()?;
         }
         Ok(domain)
+    }
+
+    async fn check_blocked(&self, domain: &Domain) -> Result<(), DiscoveryError> {
+        match &self.guard {
+            Some(guard) => Ok(guard.check_blocked(domain).await?),
+            None => Ok(()),
+        }
+    }
+
+    fn limit(&self, domain: &Domain) -> Result<(), DiscoveryError> {
+        match &self.guard {
+            Some(guard) => Ok(guard.limit_discovery(domain)?),
+            None => Ok(()),
+        }
     }
 
     fn cached(&self, domain: &Domain) -> Option<RemoteInstance> {
@@ -289,7 +332,11 @@ mod tests {
         let strict = Discovery::new(HttpClient::new(), Scheme::Https, false, HOUR);
         assert!(strict.parse("127.0.0.1:8080").is_err());
         assert!(strict.parse("f1.com").is_ok());
+        for private in ["localhost:8080", "db.internal", "intranet", "10.0.0.1"] {
+            assert!(strict.parse(private).is_err(), "{private}");
+        }
         let local = Discovery::new(HttpClient::new(), Scheme::Http, true, HOUR);
         assert!(local.parse("127.0.0.1:8080").is_ok());
+        assert!(local.parse("localhost:8080").is_ok());
     }
 }

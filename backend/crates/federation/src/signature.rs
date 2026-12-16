@@ -40,6 +40,8 @@ const ED25519_SIGNATURE_LEN: usize = 64;
 const MIN_NONCE_LEN: usize = 16;
 const MAX_NONCE_LEN: usize = 64;
 const MAX_KEY_ID_LEN: usize = 512;
+/// Longest `Signature-Input` or `Signature` header that is looked at; a real one has well below 1 KiB.
+pub const MAX_HEADER_LEN: usize = 2048;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SignatureError {
@@ -183,6 +185,11 @@ impl ParsedSignature {
     /// Parses the headers `Signature-Input` and `Signature` and checks the profile and the validity at `now`
     /// (Unix time). Cheap, so it is done before any key is fetched.
     pub fn parse(signature_input: &str, signature: &str, now: i64) -> Result<Self, SignatureError> {
+        if signature_input.len() > MAX_HEADER_LEN || signature.len() > MAX_HEADER_LEN {
+            return Err(malformed(format!(
+                "the signature headers must be at most {MAX_HEADER_LEN} bytes"
+            )));
+        }
         let params = SignatureParams::parse(signature_input)?;
         let covers_digest = match params
             .covered
@@ -958,6 +965,17 @@ mod tests {
                 "{broken}: {result:?}"
             );
         }
+        // Oversized headers are refused before they are parsed.
+        let huge = format!("{input};x=\"{}\"", "a".repeat(MAX_HEADER_LEN));
+        assert!(matches!(
+            ParsedSignature::parse(&huge, &signed.headers.signature, NOW),
+            Err(SignatureError::Malformed(_))
+        ));
+        let huge_signature = format!("sig=:{}:", "A".repeat(MAX_HEADER_LEN));
+        assert!(matches!(
+            ParsedSignature::parse(input, &huge_signature, NOW),
+            Err(SignatureError::Malformed(_))
+        ));
         // Whitespace around the header value is not part of it.
         let padded = format!(" {input}\n");
         assert!(ParsedSignature::parse(&padded, &signed.headers.signature, NOW).is_ok());
