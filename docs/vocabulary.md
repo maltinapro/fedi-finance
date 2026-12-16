@@ -167,17 +167,22 @@ Eigenschaften und kein Schema. Sie kommen mit ihren Epics (E06-08, E06-13, E07-0
 
 Objekte reisen in einer Activity, die an die Inbox genau einer Instanz gesendet und nach RFC 9421 signiert wird
 ([federation.md](federation.md)). Schema: [`activity.schema.json`](ns/v1/schema/activity.schema.json), Beispiele:
-[`create-invoice.json`](ns/v1/examples/create-invoice.json), [`update-company.json`](ns/v1/examples/update-company.json).
+[`create-invoice.json`](ns/v1/examples/create-invoice.json), [`update-company.json`](ns/v1/examples/update-company.json),
+[`follow.json`](ns/v1/examples/follow.json), [`accept-follow.json`](ns/v1/examples/accept-follow.json), [`undo-follow.json`](ns/v1/examples/undo-follow.json).
 
 | Activity | `object` | Zweck | Ticket |
 | --- | --- | --- | --- |
 | `Create` | `Invoice` | Rechnung zustellen | E05-08 |
 | `Create` | `InvoiceStatus` | Status zurückmelden | E05-08 |
 | `Update` | `Company` | geänderte Stammdaten an verknüpfte Partner (nur deren Sicht) | E05-07 |
-| `Follow`, `Accept`, `Reject`, `Undo` | Actor | Partner-Handshake | E05-06 |
+| `Follow` | Actor-URL des Partners | Verknüpfung anfragen | E05-06 |
+| `Accept`, `Reject` | `Follow` des Partners (`id` oder eingebettet) | Anfrage annehmen oder ablehnen (auch nachträglich: beenden) | E05-06 |
+| `Undo` | eigener `Follow` (`id` oder eingebettet) | Anfrage zurückziehen, Verknüpfung beenden | E05-06 |
 
 Die `id` einer Activity ist ihr Idempotenzschlüssel; `actor` muss zum Schlüssel der HTTP-Signatur passen. Das eingebettete
-Objekt wird nur akzeptiert, wenn sein Aussteller (`attributedTo` bzw. `id` der Company) der `actor` ist.
+Objekt wird nur akzeptiert, wenn sein Aussteller (`attributedTo` bzw. `id` der Company) der `actor` ist. Die Zustände des Handshakes und was eine
+empfangene Activity bewirkt, stehen in [federation.md](federation.md#partner-handshake-e05-06); `Follow`, `Accept`, `Reject` und `Undo` tragen kein
+Fachobjekt, nur den Verweis auf den `Follow`.
 
 ## 5. Beziehung zu anderen Standards
 
@@ -215,5 +220,6 @@ Schemas: Draft 2020-12, `format` (`uri`, `date`, `date-time`) wird geprüft.
 
 ## Änderungsprotokoll
 
+- **1.0.0 (16.12.2026, E05-06):** Partner-Handshake festgelegt: `Follow`, `Accept`, `Reject`, `Undo` im Activity-Schema, Beispiele `follow.json`, `accept-follow.json`, `undo-follow.json` (noch Entwurf, daher keine neue Version).
 - **1.0.0 (15.12.2026, E05-04):** Schlüsselform festgelegt: `publicKey` als `Multikey`, neu `retiredKeys` und `revoked` (noch Entwurf, daher keine neue Version).
 - **1.0.0 (15.12.2026, E05-02):** Erstfassung: Context, `Company`, `Invoice`, `InvoiceStatus`, Activity-Umschlag, Schemas, Beispiele.

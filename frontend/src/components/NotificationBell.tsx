@@ -15,9 +15,12 @@ import { MESSAGES, type MessageKey } from '../i18n/messages.ts'
 import { ShellIcon } from './icons.tsx'
 
 /** Text of a notification by kind; unknown kinds fall back to the (English) title from the server. */
-function textOf(item: Notification, t: (key: MessageKey) => string): string {
+function textOf(
+  item: Notification,
+  t: (key: MessageKey, params?: Record<string, string | number>) => string,
+): string {
   const key = `notification.kind.${item.kind}` as MessageKey
-  return key in MESSAGES.de ? t(key) : item.title
+  return key in MESSAGES.de ? t(key, { domain: item.entity_id ?? '' }) : item.title
 }
 
 /** Header bell with the unread count (E04-14); polls via `useNotifications`. */

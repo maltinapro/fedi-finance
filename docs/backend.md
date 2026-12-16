@@ -258,7 +258,7 @@ ungültiges Ergebnis zu einem Partner erzeugt eine Benachrichtigung.
 `GET /api/v1/notifications` (Seite + `unread`), `POST …/{id}/read`, `POST …/read-all` – jede angemeldete Rolle, sie
 sieht, was für alle oder für eine ihrer Rollen bestimmt ist. Andere Module erzeugen Einträge über
 `fedifinance_infra::notifications::Notifications::create` (kein HTTP); beim Anlegen werden Einträge älter als 180 Tage
-gelöscht (Datensparsamkeit). Erster Auslöser: ungültige USt-IdNr.; Partner-Handshake (E05-06), Export (E13-05) und
+gelöscht (Datensparsamkeit). Erster Auslöser: ungültige USt-IdNr.; Partner-Handshake (E05-06, Arten `federation.link_*`), Export (E13-05) und
 Freigaben (E08) folgen.
 
 ## Hintergrundjobs

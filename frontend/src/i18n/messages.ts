@@ -477,6 +477,14 @@ const de = {
   'notifications.failed': 'Die Benachrichtigungen konnten nicht geladen werden.',
   'notifications.unread': 'ungelesen',
   'notification.kind.vat_check.invalid': 'Die USt-IdNr. eines Partners ist ungültig.',
+  'notification.kind.federation.link_requested':
+    '{domain} möchte sich als Partner verknüpfen. Bitte annehmen oder ablehnen.',
+  'notification.kind.federation.link_linked': '{domain} ist jetzt als Partner verknüpft.',
+  'notification.kind.federation.link_rejected':
+    '{domain} hat die Anfrage zur Verknüpfung abgelehnt.',
+  'notification.kind.federation.link_ended': '{domain} hat die Verknüpfung beendet.',
+  'notification.kind.federation.link_withdrawn':
+    '{domain} hat die Anfrage zur Verknüpfung zurückgezogen.',
   'partners.detail.failed': 'Der Partner konnte nicht geladen werden.',
 } as const
 
@@ -949,6 +957,12 @@ const en: Record<MessageKey, string> = {
   'notifications.failed': 'The notifications could not be loaded.',
   'notifications.unread': 'unread',
   'notification.kind.vat_check.invalid': 'The VAT ID of a partner is invalid.',
+  'notification.kind.federation.link_requested':
+    '{domain} wants to link up as a partner. Please accept or reject.',
+  'notification.kind.federation.link_linked': '{domain} is now linked as a partner.',
+  'notification.kind.federation.link_rejected': '{domain} rejected the request to link up.',
+  'notification.kind.federation.link_ended': '{domain} ended the link.',
+  'notification.kind.federation.link_withdrawn': '{domain} withdrew its request to link up.',
   'partners.detail.failed': 'The partner could not be loaded.',
 }
 

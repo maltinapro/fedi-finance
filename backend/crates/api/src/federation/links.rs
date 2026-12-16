@@ -363,8 +363,7 @@ pub(super) fn parse(
     let activity: Value = serde_json::from_slice(body).map_err(|_| invalid("not JSON"))?;
     let object = activity.get("object");
     if kind == "Follow" {
-        let target = object.and_then(reference);
-        if target.as_deref() != Some(own_actor) {
+        if object.and_then(Value::as_str) != Some(own_actor) {
             return Err(invalid("the object must be the actor of this instance"));
         }
         let id = activity

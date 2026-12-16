@@ -156,7 +156,7 @@ Abfrage neu geladen.
 **Benachrichtigungen (E04-14):** Die Glocke in der oberen Leiste (`NotificationBell`, vor dem Überlaufmenü) zeigt die
 Zahl ungelesener Einträge aus `GET /api/v1/notifications` (Abfrage alle 60 s und beim Fokus des Fensters). Das Panel
 (Escape oder Klick außerhalb schließt es) listet die neuesten 20 Einträge; der Text kommt je `kind` aus dem
-i18n-Katalog (`notification.kind.<kind>`), unbekannte Arten fallen auf den englischen `title` zurück. Ein Klick markiert
+i18n-Katalog (`notification.kind.<kind>`), unbekannte Arten fallen auf den englischen `title` zurück; der Text bekommt die `entity_id` als `{domain}` (Partner-Handshake, `federation.link_*`, E05-06). Ein Klick markiert
 den Eintrag als gelesen (`POST /api/v1/notifications/{id}/read`) und führt bei `entity_type` `partner` zu
 `/partners?partner=<id>`; *Alle als gelesen markieren* ruft `POST /api/v1/notifications/read-all` auf.
 

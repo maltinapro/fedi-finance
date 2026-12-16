@@ -26,6 +26,9 @@ const exampleSchema = {
   'invoice-status.json': 'invoice-status',
   'create-invoice.json': 'activity',
   'update-company.json': 'activity',
+  'follow.json': 'activity',
+  'accept-follow.json': 'activity',
+  'undo-follow.json': 'activity',
 }
 
 describe('schemas', () => {
@@ -174,6 +177,25 @@ describe('invalid documents', () => {
     expect(valid('activity', { ...update, type: 'Create' })).toBe(false)
     expect(valid('activity', { ...create, type: 'Delete' })).toBe(false)
     expect(valid('activity', { ...create, to: [] })).toBe(false)
+  })
+
+  it('accept the handshake activities only with the object that belongs to them', () => {
+    const follow = read('examples/follow.json')
+    const accept = read('examples/accept-follow.json')
+    const undo = read('examples/undo-follow.json')
+    // Follow names the partner's actor, the answers refer to a Follow (by id or embedded).
+    expect(valid('activity', { ...follow, object: { id: follow.object } })).toBe(false)
+    expect(valid('activity', { ...follow, object: 'not an iri' })).toBe(false)
+    expect(valid('activity', { ...accept, object: { ...accept.object, type: 'Note' } })).toBe(false)
+    expect(valid('activity', { ...accept, object: { type: 'Follow' } })).toBe(false)
+    expect(valid('activity', { ...accept, type: 'Reject' })).toBe(true)
+    expect(valid('activity', { ...accept, object: undo.object })).toBe(true)
+    expect(valid('activity', { ...undo, object: 'not an iri' })).toBe(false)
+    // Documents are not handshake objects, and a handshake needs an addressee.
+    const create = read('examples/create-invoice.json')
+    expect(valid('activity', { ...create, type: 'Follow' })).toBe(false)
+    expect(valid('activity', { ...follow, type: 'Create' })).toBe(false)
+    expect(valid('activity', { ...follow, to: [] })).toBe(false)
   })
 })
 

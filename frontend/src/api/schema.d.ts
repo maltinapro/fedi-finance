@@ -2438,6 +2438,15 @@ export interface operations {
           'application/json': components['schemas']['PartnerLinks']
         }
       }
+      /** @description Invalid parameters */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
       /** @description The access token is missing, invalid or expired */
       401: {
         headers: {
@@ -2458,15 +2467,6 @@ export interface operations {
       }
       /** @description The federation is not enabled */
       404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/problem+json': components['schemas']['Problem']
-        }
-      }
-      /** @description Invalid parameters */
-      422: {
         headers: {
           [name: string]: unknown
         }

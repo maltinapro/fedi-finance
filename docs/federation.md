@@ -14,7 +14,7 @@ Bankverbindung, Rechnungsadresse) werden abgerufen → A kann Rechnungen an F1 s
 - **Actor** je Unternehmen mit `inbox`, `outbox`, Public Key.
 - **Authentifizierung**: HTTP Message Signatures nach RFC 9421 mit Ed25519, Schlüsselrotation, Domain-Validierung ([Entscheidung](#bibliothek-und-signaturstandard-adr-e05-01)).
 - **Zustellung**: Inbox/Outbox mit Queue, Retry/Backoff, Idempotenz (Activity-IDs), Dead-Letter.
-- **Freigabe**: Verknüpfung als Beziehung mit Handshake (`Follow`/`Accept` oder eigener Partner-Request); erst nach Annahme
+- **Freigabe**: Verknüpfung als Beziehung mit Handshake (`Follow`/`Accept`/`Reject`/`Undo`, [Details](#partner-handshake-e05-06)); erst nach Annahme
   werden nicht-öffentliche Stammdaten geteilt.
 
 ## Discovery (E05-03)
@@ -31,6 +31,7 @@ Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Doma
 | `GET /nodeinfo/2.1` | NodeInfo 2.1: Software `fedifinance`, Protokoll `activitypub`, `metadata.fedifinance.vocabularyVersion` (Version des Vokabulars, [vocabulary.md](vocabulary.md)); daran erkennt eine Instanz vor dem Actor, ob am Ziel FediFinance läuft |
 | `GET /actor` | `ff:Company` (`application/activity+json`) mit `preferredUsername` = Domain, `inbox` (`/inbox`) und `outbox` (`/outbox`, [Signaturen, Inbox & Outbox](#signaturen-inbox--outbox-e05-05)) den Stammdaten, `publicKey` (aktiver Schlüssel) und `retiredKeys` (abgelöste Schlüssel in der Übergangsfrist, [Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) |
 | `GET /api/v1/federation/keys`, `POST /api/v1/federation/keys/rotate` | Schlüssel auflisten und rotieren (Berechtigung `federation.manage`, Rolle `owner`; nicht öffentlich) |
+| `GET`/`POST /api/v1/federation/links`, `POST /api/v1/federation/links/{domain}/accept\|reject\|remove` | Partner-Verknüpfungen ([Partner-Handshake](#partner-handshake-e05-06); Berechtigung `federation.manage`; nicht öffentlich) |
 
 - **Datenschutz:** Der Actor wird ausschließlich aus `CompanyData::shared_with(Audience::Public)` gebaut (E04-06), also Name und
   Rechtsform immer, alles andere nur, wenn das Unternehmen es für „öffentlich“ freigegeben hat (Standard: privat). Partner-Felder
@@ -45,7 +46,8 @@ Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Doma
   auf 256 KiB begrenzt, der Timeout beträgt 5 s. So kann ein Server weder den Actor eines anderen ausgeben noch den Client auf
   beliebige Adressen schicken. IP-Adressen sind als Domain nur im unsicheren Entwicklungsmodus zugelassen. Weiterer SSRF-Schutz
   (Adressbereiche beim Auflösen, Rate-Limits, Blocklist) folgt mit E05-10; deshalb gibt es bewusst **keinen** API-Endpunkt, der
-  beliebige Domains abruft – der Client wird von E04-04/E05-06 intern genutzt.
+  beliebige Domains abruft; der einzige Weg ist `POST /api/v1/federation/links` (Berechtigung `federation.manage`, E05-06), solange SSRF-Schutz und
+  Rate-Limits (E05-10) fehlen.
 - **Caching fremder Instanzen:** im Speicher (höchstens 1024 Einträge), je Domain; die Gültigkeit folgt `Cache-Control: max-age` des
   Actors, höchstens aber `FEDIFINANCE_FEDERATION_CACHE_SECS`; `no-store`, `no-cache`, `private` und `max-age=0` schalten das
   Caching ab. `refresh` fragt immer neu und ersetzt den Eintrag (z. B. nach einer Änderungsmeldung des Partners). Fehler werden
@@ -139,8 +141,9 @@ Orakel für Port-Scans ist.
 
 ### Grenzen (bewusst, mit Folge-Issues)
 
-- Eine gültige Signatur **authentifiziert** den Absender, **autorisiert** ihn aber nicht: die Zuordnung zu einem Geschäftspartner und die
-  Annahmeregeln folgen mit E05-06; bis dahin legt jede Instanz mit gültigem Schlüssel Aktivitäten in der Inbox ab (begrenzt durch 1 MiB je Anfrage).
+- Eine gültige Signatur **authentifiziert** den Absender, **autorisiert** ihn aber nicht: die Zuordnung zu einem Geschäftspartner ist der
+  Handshake ([E05-06](#partner-handshake-e05-06)). Aktivitäten anderer Typen als `Follow`/`Accept`/`Reject`/`Undo` legt jede Instanz mit gültigem
+  Schlüssel weiterhin in der Inbox ab (begrenzt durch 1 MiB je Anfrage); ob sie verarbeitet werden, entscheiden E05-07/E05-08 anhand der Verknüpfung.
 - Der Abruf des Schlüssels über die `keyid` einer unbekannten Domain ist ein SSRF-/Verstärkungsweg (ein unauthentifizierter Request löst
   bis zu vier ausgehende Abrufe aus, bei unbekanntem Schlüssel doppelt); Adressprüfung und Rate-Limits kommen mit E05-10.
 - Ein kompromittierter Schlüssel bleibt bei Partnern gültig, solange sie den Actor cachen (bis 24 Stunden); `grace_seconds: 0` der Rotation
@@ -159,6 +162,88 @@ Orakel für Port-Scans ist.
   manipulierter Body, falscher Digest, falsches Ziel, Pfad, Query und Methode, Fristen, Replay, falscher/unbekannter/fremder `keyid`,
   nicht erreichbarer Absender, falscher `actor`/`id`, Content-Type, Größenlimit, Schlüsselrotation (vor/nach der Ablösung, sofortige Ablösung,
   neuer Schlüssel trotz gecachtem Actor), Outbox und deaktivierte Föderation.
+
+## Partner-Handshake (E05-06)
+
+Zwei Instanzen tauschen erst dann nicht-öffentliche Daten, wenn sich beide verknüpft haben. Die Verknüpfung ist **je Domain** ein Datensatz
+(`federation_links`, Migration `0007`) mit Zustand, Actor-URL und den `id`s der beteiligten `Follow`-Aktivitäten; geändert wird er mit
+optimistischer Sperre (`revision`), damit gleichzeitige Änderungen (Benutzer und Aktivität des Partners) nicht überschreiben.
+
+### Zustandsautomat
+
+Die Regeln stehen rein (ohne Datenbank und HTTP) in `fedifinance_federation::handshake` und sind dort vollständig getestet
+(`command` für Entscheidungen der Benutzer, `receive` für Aktivitäten des Partners). Zustände:
+
+| Zustand | Bedeutung |
+| --- | --- |
+| `requested` | diese Instanz hat angefragt und wartet |
+| `received` | der Partner hat angefragt; ein Benutzer muss entscheiden (keine Anfrage verknüpft von selbst) |
+| `linked` | verknüpft |
+| `rejected` | eine Anfrage wurde abgelehnt (von dieser Instanz oder vom Partner) |
+| `removed` | eine Verknüpfung oder Anfrage wurde beendet oder zurückgezogen |
+
+`rejected` und `removed` sind Endzustände einer Runde: danach kann jede Seite erneut anfragen.
+
+| Auslöser | von | nach | gesendet |
+| --- | --- | --- | --- |
+| Anfrage | – / `rejected` / `removed` | `requested` | `Follow` |
+| Anfrage, während der Partner schon angefragt hat (gekreuzte Anfragen) | `received` | `linked` | `Accept` des Follow des Partners |
+| Annahme | `received` | `linked` | `Accept` |
+| Ablehnung | `received` | `rejected` | `Reject` |
+| Entfernen / Zurückziehen | `linked`, `requested` | `removed` | `Undo` des eigenen `Follow` (hat die eigene Instanz angefragt), sonst `Reject` des angenommenen `Follow` |
+| `Follow` empfangen | – / `rejected` / `removed` | `received` | – (Meldung an Benutzer) |
+| `Follow` empfangen, während selbst angefragt (gekreuzt) | `requested` | `linked` | `Accept` |
+| `Follow` erneut empfangen | `linked` | `linked` | `Accept` (ohne Meldung) |
+| `Accept` empfangen | `requested` | `linked` | – |
+| `Reject` empfangen | `requested` / `linked` | `rejected` / `removed` | – |
+| `Undo` empfangen | `received` / `linked` | `removed` | – |
+
+Alles andere (z. B. ein `Accept` ohne Anfrage) wird ignoriert und protokolliert. Eine Antwort gilt nur, wenn sie auf die `id` des
+gespeicherten `Follow` verweist; veraltete oder wiederholte Nachrichten können so keine neuere Anfrage verändern. Beenden: wer angefragt
+hat, nimmt seinen `Follow` mit `Undo` zurück; wer angenommen hat, lehnt ihn nachträglich mit `Reject` ab (wie bei Mastodon).
+
+### Aktivitäten
+
+Format: [vocabulary.md](vocabulary.md) Abschnitt 4 (`activity.schema.json`, Beispiele `follow.json`, `accept-follow.json`, `undo-follow.json`).
+`Follow` hat als `object` die Actor-URL des Partners; `Accept`/`Reject` betten den `Follow` des Partners ein, `Undo` den eigenen. Beim
+Empfang prüft die Inbox (nach der Signatur, vor dem Speichern): `Follow` muss an den Actor dieser Instanz gehen, die anderen müssen auf einen
+`Follow` (`id` oder eingebettet, `type: Follow`) verweisen – sonst `400`. Verarbeitet wird nur eine **neu gespeicherte** Aktivität; ein
+wiederholt zugestelltes `Follow` ändert nichts. Schlägt die Verarbeitung mit einem Datenbankfehler fehl, wird die Aktivität wieder vergessen
+(`FederationInbox::forget`) und die Anfrage mit `500` beantwortet, damit der Absender erneut zustellt. Die Zuordnung erfolgt über die Domain des
+Absenders aus der geprüften Signatur, nie über Angaben im Body.
+
+### Endpunkte (`federation.manage`, Rolle `owner`)
+
+| Endpunkt | Wirkung |
+| --- | --- |
+| `GET /api/v1/federation/links?state=…` | Verknüpfungen (`domain`, `actor_url`, `state`, `created_at`, `updated_at`), zuletzt geändert zuerst; `state=received` zeigt offene Anfragen |
+| `POST /api/v1/federation/links` `{"domain": "f2.com"}` | beim Partner anfragen: Discovery der Domain, speichern, `Follow` zustellen; `201` |
+| `POST /api/v1/federation/links/{domain}/accept` | Anfrage annehmen |
+| `POST /api/v1/federation/links/{domain}/reject` | Anfrage ablehnen |
+| `POST /api/v1/federation/links/{domain}/remove` | Verknüpfung beenden oder eigene Anfrage zurückziehen |
+
+Fehler: `404` ohne Föderation oder (bei Annahme/Ablehnung/Entfernen) ohne Verknüpfung, `409` wenn der Zustand die Aktion nicht erlaubt
+(z. B. doppelte Anfrage, Annahme ohne Anfrage des Partners) oder die Verknüpfung gleichzeitig geändert wurde, `422` bei ungültiger oder eigener
+Domain, `502` wenn der Partner keine erreichbare FediFinance-Instanz ist oder die Aktivität nicht annimmt. **Eine Änderung wird erst
+wirksam, wenn die Aktivität zugestellt ist**: schlägt die Zustellung fehl, wird die Änderung zurückgenommen. Die Antwort auf eine Anfrage des
+Partners (`Accept` nach gekreuzter Anfrage) wird dagegen nur protokolliert, wenn sie scheitert: die Verknüpfung besteht dann bei uns, der Partner
+kann erneut anfragen. Zustellqueue mit Wiederholung: E05-09.
+
+### Benachrichtigung und Protokoll
+
+Jede Änderung durch den Partner erzeugt eine Benachrichtigung (E04-14) für die Rolle `owner` mit Verweis `federation_link` und der Domain
+als `entity_id`: `federation.link_requested`, `federation.link_linked`, `federation.link_rejected`, `federation.link_ended`,
+`federation.link_withdrawn` (Texte in der UI mit der Domain, [frontend.md](frontend.md)). Jede Änderung (auch die der eigenen Benutzer) steht im
+Audit-Log als `federation.link_<zustand>` mit `federation_link` und Domain; bei Aktivitäten des Partners ist dessen Actor-URL der Akteur.
+Die Oberfläche zum Verwalten der Verknüpfungen (Anfragen annehmen, Partner per Domain hinzufügen) kommt mit E04-04; bis dahin ist die API der Weg.
+
+### Tests
+
+- `crates/federation/src/handshake.rs`: alle Übergänge, gekreuzte Anfragen, veraltete und fremde `id`s, ignorierte Nachrichten.
+- `crates/infra/tests/federation_links.rs`: Anlegen, Revision, gleichzeitige Änderung (genau ein Gewinner), Liste, Löschen, Zustandsprüfung der Datenbank.
+- `crates/api/tests/federation_partners.rs`: zwei echte Instanzen über Loopback-HTTP: Anfrage → Annahme → Entfernen von beiden Seiten, Ablehnung und
+  Rückzug, gekreuzte Anfragen, Fremder ohne Wirkung, fehlerhafte Aktivitäten (`400`), nicht zustellbare Änderung wird zurückgenommen, Rechte, Eingaben,
+  Benachrichtigungen und Audit-Log.
 
 ## Eigenes Vokabular (JSON-LD)
 
