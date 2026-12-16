@@ -102,6 +102,15 @@ impl ApiError {
         }
     }
 
+    /// The HTTP message signature of a federation request is missing or not valid (RFC 9421 profile of the
+    /// federation, `docs/federation.md`).
+    pub fn invalid_signature(detail: impl Into<String>) -> Self {
+        Self {
+            challenge: Some("Signature realm=\"federation\""),
+            ..Self::from_status(StatusCode::UNAUTHORIZED, detail)
+        }
+    }
+
     pub fn forbidden(detail: impl Into<String>) -> Self {
         Self::from_status(StatusCode::FORBIDDEN, detail)
     }

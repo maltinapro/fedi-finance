@@ -2777,6 +2777,101 @@
         }
       }
     },
+    "/inbox": {
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "The inbox of the instance: receives activities of other instances. The request must be signed by the sending\ninstance (`Signature-Input`, `Signature`, `Content-Digest`, see `docs/federation.md`). An activity that was\ndelivered before is acknowledged, but stored once.",
+        "operationId": "receive",
+        "requestBody": {
+          "description": "The activity, a JSON object with `id`, `type` and `actor`",
+          "content": {
+            "application/activity+json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The activity was accepted (or had been before)"
+          },
+          "400": {
+            "description": "The body is not an activity, or its `id` is not on the origin of the sender",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The signature is missing, malformed, expired, replayed, from an unknown key, or does not match the request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The activity names another actor than the signer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than 1 MiB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type is not `application/activity+json`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The instance of the sender could not be reached to fetch its key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/nodeinfo/2.1": {
       "get": {
         "tags": [
@@ -2789,6 +2884,36 @@
             "description": "NodeInfo 2.1",
             "content": {
               "application/json": {}
+            }
+          },
+          "304": {
+            "description": "The document did not change (`If-None-Match`)"
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/outbox": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "The outbox of the instance. No activity is public: documents go to their addressees only (their inbox), so the\ncollection is empty. It exists because the actor advertises it.",
+        "operationId": "outbox",
+        "responses": {
+          "200": {
+            "description": "An empty `OrderedCollection`",
+            "content": {
+              "application/activity+json": {}
             }
           },
           "304": {
@@ -4522,7 +4647,7 @@
     },
     {
       "name": "federation",
-      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company (public, outside of /api/v1); signing keys and their rotation (requires the permission federation.manage)"
+      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation (requires the permission federation.manage)"
     }
   ]
 }

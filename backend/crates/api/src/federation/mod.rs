@@ -5,10 +5,12 @@
 //! answer 404 unless `FEDIFINANCE_FEDERATION_DOMAIN` is set. The actor document contains only the company data
 //! that is released to everybody ([`Audience::Public`]), see `docs/federation.md`. The signing keys of the instance
 //! (E05-04) are managed in [`keys`] and published in the actor document; [`admin`] has the endpoints to list and rotate
-//! them.
+//! them. [`inbox`] receives signed activities of other instances (`POST /inbox`, E05-05), serves the outbox and
+//! delivers signed requests to other instances.
 
 pub mod admin;
 pub mod discovery;
+pub mod inbox;
 pub mod keys;
 
 use std::time::Duration;
@@ -29,6 +31,7 @@ use fedifinance_federation::{
 };
 use fedifinance_infra::{
     PgPool,
+    federation_inbox::FederationInbox,
     masterdata::{COMPANY_ID, EntityType, MasterData},
 };
 use ring::digest;
@@ -44,6 +47,7 @@ use crate::{
 };
 
 pub use discovery::{Discovery, DiscoveryError, RemoteInstance};
+pub use inbox::DeliveryError;
 pub use keys::{KeyError, Keys};
 
 /// This instance in the federation: under which domain it is found, and the client for the other instances.
@@ -54,6 +58,9 @@ pub struct Federation {
     pub discovery: Discovery,
     /// The signing keys of this instance (E05-04).
     pub keys: Keys,
+    /// Received activities and the nonces of their signatures (E05-05).
+    pub inbox: FederationInbox,
+    http: crate::auth::http::HttpClient,
 }
 
 impl Federation {
@@ -72,8 +79,19 @@ impl Federation {
             domain: config.domain.clone(),
             scheme,
             cache: config.cache,
-            discovery: Discovery::new(http, scheme, config.allow_insecure_http, config.cache),
-            keys: Keys::new(db, &config.key_encryption_key, format!("{origin}/actor"))?,
+            discovery: Discovery::new(
+                http.clone(),
+                scheme,
+                config.allow_insecure_http,
+                config.cache,
+            ),
+            keys: Keys::new(
+                db.clone(),
+                &config.key_encryption_key,
+                format!("{origin}/actor"),
+            )?,
+            inbox: FederationInbox::new(db),
+            http,
         })
     }
 
@@ -99,6 +117,7 @@ pub fn routes() -> Router<AppState> {
         .route("/.well-known/nodeinfo", get(nodeinfo_links))
         .route("/nodeinfo/2.1", get(nodeinfo_document))
         .route("/actor", get(actor_document))
+        .merge(inbox::routes())
 }
 
 pub(crate) fn enabled(state: &AppState) -> Result<&Federation, ApiError> {

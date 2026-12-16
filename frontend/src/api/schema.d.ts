@@ -559,6 +559,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/inbox': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * The inbox of the instance: receives activities of other instances. The request must be signed by the sending
+     *     instance (`Signature-Input`, `Signature`, `Content-Digest`, see `docs/federation.md`). An activity that was
+     *     delivered before is acknowledged, but stored once.
+     */
+    post: operations['receive']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/nodeinfo/2.1': {
     parameters: {
       query?: never
@@ -571,6 +592,26 @@ export interface paths {
      *     FediFinance before they look at the actor.
      */
     get: operations['nodeinfo_document']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/outbox': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The outbox of the instance. No activity is public: documents go to their addressees only (their inbox), so the
+     *     collection is empty. It exists because the actor advertises it.
+     */
+    get: operations['outbox']
     put?: never
     post?: never
     delete?: never
@@ -3394,6 +3435,92 @@ export interface operations {
       }
     }
   }
+  receive: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** @description The activity, a JSON object with `id`, `type` and `actor` */
+    requestBody: {
+      content: {
+        'application/activity+json': string
+      }
+    }
+    responses: {
+      /** @description The activity was accepted (or had been before) */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The body is not an activity, or its `id` is not on the origin of the sender */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The signature is missing, malformed, expired, replayed, from an unknown key, or does not match the request */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The activity names another actor than the signer */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The body is larger than 1 MiB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The content type is not `application/activity+json` */
+      415: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The instance of the sender could not be reached to fetch its key */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   nodeinfo_document: {
     parameters: {
       query?: never
@@ -3410,6 +3537,42 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+      /** @description The document did not change (`If-None-Match`) */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  outbox: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description An empty `OrderedCollection` */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/activity+json': unknown
         }
       }
       /** @description The document did not change (`If-None-Match`) */

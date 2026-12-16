@@ -29,7 +29,7 @@ Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Doma
 | `GET /.well-known/webfinger?resource=acct:f1.com@f1.com` | JRD (RFC 7033) mit dem `self`-Link auf den Actor. Als `resource` gelten `acct:<domain>@<domain>` (Groß-/Kleinschreibung egal) und die Actor-URL; andere Ressourcen → `404`, fehlender Parameter → `400` |
 | `GET /.well-known/nodeinfo` | Link auf das NodeInfo-Dokument (Relation 2.1) |
 | `GET /nodeinfo/2.1` | NodeInfo 2.1: Software `fedifinance`, Protokoll `activitypub`, `metadata.fedifinance.vocabularyVersion` (Version des Vokabulars, [vocabulary.md](vocabulary.md)); daran erkennt eine Instanz vor dem Actor, ob am Ziel FediFinance läuft |
-| `GET /actor` | `ff:Company` (`application/activity+json`) mit `preferredUsername` = Domain, `inbox` (`/inbox`) und `outbox` (`/outbox`; die Endpunkte kommen mit E05-05) den Stammdaten, `publicKey` (aktiver Schlüssel) und `retiredKeys` (abgelöste Schlüssel in der Übergangsfrist, [Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) |
+| `GET /actor` | `ff:Company` (`application/activity+json`) mit `preferredUsername` = Domain, `inbox` (`/inbox`) und `outbox` (`/outbox`, [Signaturen, Inbox & Outbox](#signaturen-inbox--outbox-e05-05)) den Stammdaten, `publicKey` (aktiver Schlüssel) und `retiredKeys` (abgelöste Schlüssel in der Übergangsfrist, [Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) |
 | `GET /api/v1/federation/keys`, `POST /api/v1/federation/keys/rotate` | Schlüssel auflisten und rotieren (Berechtigung `federation.manage`, Rolle `owner`; nicht öffentlich) |
 
 - **Datenschutz:** Der Actor wird ausschließlich aus `CompanyData::shared_with(Audience::Public)` gebaut (E04-06), also Name und
@@ -82,12 +82,83 @@ Jede Instanz hat **ein aktives Ed25519-Schlüsselpaar**, mit dem sie ausgehende 
   erzwingt das). `grace_seconds: 0` entfernt den alten Schlüssel sofort aus dem Actor – für einen kompromittierten Schlüssel. Danach
   signiert die Instanz mit dem neuen Schlüssel. `GET /api/v1/federation/keys` listet alle Schlüssel (nur öffentliche Teile, mit Status und
   Zeitpunkten). Beides erfordert `federation.manage`; die Rotation steht im Audit-Log (`federation.key_rotated`, Entität `federation_key`).
-- **Offen:** automatische Rotation nach Zeitplan und ein Einstieg im UI folgen bei Bedarf; die Prüfung fremder Schlüssel gegen
-  `publicKey`/`retiredKeys` (mit Cache-Ablauf und `revoked`) kommt mit E05-05.
+- **Offen:** automatische Rotation nach Zeitplan und ein Einstieg im UI folgen bei Bedarf. Die Prüfung fremder Schlüssel gegen
+  `publicKey`/`retiredKeys` (mit `revoked`) ist mit E05-05 umgesetzt ([Signaturen, Inbox & Outbox](#signaturen-inbox--outbox-e05-05)).
 - **Tests:** `backend/crates/infra/tests/federation_keys.rs` (genau ein aktiver Schlüssel, Parallelität, Rotation löscht den privaten
   Teil, Übergangsfrist), `backend/crates/api/tests/federation_keys.rs` (Actor veröffentlicht den Schlüssel, Rotation mit alter und neuer
   Signatur, sofortige Ablösung, Blob nur verschlüsselt und falscher Schlüssel, Berechtigung und Audit) sowie Unit-Tests in
   `fedifinance-federation` (Multikey gegen den did:key-Testvektor, Actor-Prüfung).
+
+## Signaturen, Inbox & Outbox (E05-05)
+
+Jede Anfrage zwischen Instanzen ist nach **RFC 9421** mit Ed25519 signiert. Code: `backend/crates/federation/src/signature.rs`
+(Signieren und Prüfen, ohne Webframework, nur `ring`), `backend/crates/infra/src/federation_inbox.rs` (Tabellen `federation_nonces` und
+`federation_inbox`, Migration `0006`) und `backend/crates/api/src/federation/inbox.rs` (Endpunkte, Zustell-Client).
+
+### Profil
+
+- **Abgedeckt:** `@method`, `@target-uri` und – bei Anfragen mit Body (und allen Methoden außer `GET`/`HEAD`) – `content-digest`
+  (RFC 9530, SHA-256). `Content-Digest` wird gegen den tatsächlich gelesenen Body verglichen; weitere Algorithmen im Header werden ignoriert,
+  ein passender `sha-256`-Eintrag ist Pflicht.
+- **Genau eine Signatur** mit dem Label `sig` (`Signature-Input` und `Signature` je genau einmal, doppelte Header werden abgelehnt).
+  Pflichtparameter in dieser Reihenfolge: `created`, `expires`, `nonce`, `alg="ed25519"`, `keyid`, `tag="fedifinance/1"` (die Reihenfolge entspricht
+  der von `httpsig-hyper`; beim Prüfen gilt, wie von RFC 9421 verlangt, die empfangene Reihenfolge). `keyid` hat höchstens 512 Zeichen,
+  `nonce` 16–64 Zeichen aus `[A-Za-z0-9_-]` (128 Bit Zufall).
+- **Frist:** `expires - created` höchstens 300 s; gültig, wenn `created - 60 s <= jetzt <= expires + 60 s` (60 s Uhrenabweichung).
+  Die Fristen werden vor jedem Netzwerkzugriff geprüft, abgelaufene oder zukünftige Signaturen kosten also keinen Schlüsselabruf.
+- **Ziel:** `@target-uri` ist beim Empfänger immer `<eigene Origin><Pfad und Query>` (nie der `Host`-Header). Ein an eine andere Instanz,
+  einen anderen Pfad, eine andere Query oder Methode gerichtetes Duplikat der Anfrage ist deshalb ungültig.
+
+### Ablauf beim Empfang (`POST /inbox`)
+
+1. Body höchstens 1 MiB (`413`), `Content-Type` `application/activity+json` oder `application/ld+json` (auch mit `profile=…`), sonst `415`.
+2. Genau ein `Signature-Input`, `Signature` und `Content-Digest` (sonst `401`); Parameter, Fristen und Aufbau prüfen.
+3. `keyid` → Domain und Actor-URL (`fedifinance_federation::keys::owner_of`, nur die kanonische Form `<actor>#key-<n>`); die eigene Domain
+   wird abgelehnt.
+4. Schlüssel beim Absender finden: Discovery (mit Cache) und `publicKey`/`retiredKeys` des Actors; die `id` des Actors muss der Actor-URL
+   entsprechen. Ist der Schlüssel nicht im gecachten Actor, wird **einmal** neu abgerufen (Rotation). Ein abgelöster Schlüssel gilt nur für
+   Signaturen mit `created` vor seinem `revoked`.
+5. Signatur und `Content-Digest` prüfen.
+6. **Replay-Schutz:** erst nach erfolgreicher Prüfung wird `(keyid, nonce)` atomar in `federation_nonces` abgelegt (Aufbewahrung bis
+   `expires + 60 s`, danach gelöscht); ein zweites Mal ergibt `401`. Unauthentifizierte Anfragen können die Tabelle also nicht füllen.
+7. Die Aktivität muss JSON mit `id`, `type` und `actor` sein; `actor` muss der Actor des Signierenden sein (sonst `403`), die `id` muss auf der
+   Origin des Absenders liegen (sonst `400`). Gespeichert wird der unveränderte Body in `federation_inbox` (idempotent über die `id`),
+   Antwort `202`.
+
+Fehler sind RFC-9457-Probleme; Signaturfehler liefern `401` mit `WWW-Authenticate: Signature realm="federation"` und einer allgemeinen Meldung.
+Ist der Absender nicht erreichbar, antwortet die Instanz `502`, ohne Einzelheiten zu nennen (Details nur im Log), damit der Endpunkt kein
+Orakel für Port-Scans ist.
+
+### Zustellung und Outbox
+
+- `Federation::deliver(inbox_url, activity)` signiert (aktiver Schlüssel, frisches Nonce, 5 Minuten Gültigkeit) und sendet an die Inbox
+  einer **anderen** Instanz (`DeliveryError`: `InvalidTarget`, `Key`, `Signature`, `Unreachable`, `Rejected(status)`). Warteschlange, Wiederholung
+  und Zustellstatus folgen mit E05-08/E05-09.
+- `GET /outbox` ist eine leere `OrderedCollection`: Dokumente gehen nur an ihre Adressaten (deren Inbox), nichts ist öffentlich. Der Endpunkt
+  existiert, weil der Actor ihn bekannt gibt.
+
+### Grenzen (bewusst, mit Folge-Issues)
+
+- Eine gültige Signatur **authentifiziert** den Absender, **autorisiert** ihn aber nicht: die Zuordnung zu einem Geschäftspartner und die
+  Annahmeregeln folgen mit E05-06; bis dahin legt jede Instanz mit gültigem Schlüssel Aktivitäten in der Inbox ab (begrenzt durch 1 MiB je Anfrage).
+- Der Abruf des Schlüssels über die `keyid` einer unbekannten Domain ist ein SSRF-/Verstärkungsweg (ein unauthentifizierter Request löst
+  bis zu vier ausgehende Abrufe aus, bei unbekanntem Schlüssel doppelt); Adressprüfung und Rate-Limits kommen mit E05-10.
+- Ein kompromittierter Schlüssel bleibt bei Partnern gültig, solange sie den Actor cachen (bis 24 Stunden); `grace_seconds: 0` der Rotation
+  ([Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) verkürzt das auf den Cache.
+- Die Verarbeitung der gespeicherten Aktivitäten (Rechnungen, Statusmeldungen) folgt mit E05-07 bis E05-09.
+
+### Tests
+
+- `signature.rs`: Unit-Tests für Round-Trip und jede Negativvariante (falsche Signatur, anderes Ziel/Methode, fehlende/falsche/zusätzliche
+  Digest-Einträge, abgelaufen, zu lange Gültigkeit, zukünftig, falscher Algorithmus/Tag, doppelte oder fehlende Parameter, ungültiges Nonce,
+  Zeichensalat).
+- `crates/federation/tests/httpsig_interop.rs`: **Gegenprobe mit `httpsig-hyper`** (Dev-Abhängigkeit): was wir signieren, prüft `httpsig-hyper`,
+  und umgekehrt.
+- `crates/infra/tests/federation_inbox.rs`: Nonce einmalig, Ablauf, Parallelität, Idempotenz der Inbox.
+- `crates/api/tests/federation_inbox.rs`: zwei echte Instanzen über Loopback-HTTP in beide Richtungen; fehlende/doppelte/kaputte Header,
+  manipulierter Body, falscher Digest, falsches Ziel, Pfad, Query und Methode, Fristen, Replay, falscher/unbekannter/fremder `keyid`,
+  nicht erreichbarer Absender, falscher `actor`/`id`, Content-Type, Größenlimit, Schlüsselrotation (vor/nach der Ablösung, sofortige Ablösung,
+  neuer Schlüssel trotz gecachtem Actor), Outbox und deaktivierte Föderation.
 
 ## Eigenes Vokabular (JSON-LD)
 
