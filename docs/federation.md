@@ -535,6 +535,44 @@ SMTP ist optional: `FEDIFINANCE_SMTP_HOST` schaltet den Weg frei (ohne Angabe an
 `api/tests/federation_fallback.rs` (Versand, Download, Header, abgelaufene/ersetzte Links, Hinweis an/aus, Kennzahl, Validierung, Berechtigungen,
 fehlgeschlagener Versand) mit einem aufzeichnenden Mailer; Unit-Tests in `fallback.rs`, `mail.rs` und `common/src/config.rs`.
 
+## Föderations-Testumgebung (E05-12)
+
+Ein Compose-Stack in `deploy/federation/` startet drei echte FediFinance-Instanzen, die sich über HTTP gegenseitig erreichen. Er ist getrennt vom
+Entwicklungsstack (`deploy/dev/`, eigenes Compose-Projekt `fedifinance-federation`, eigene Ports) und dient den End-to-End-Tests der Föderation; E05-13
+(Demo-Szenario Unternehmensgruppe) baut darauf auf.
+
+| Baustein | Aufgabe |
+| --- | --- |
+| `f1`, `f2`, `f3` | API-Image aus `backend/Dockerfile`; Domains `f1:8080`, `f2:8080`, `f3:8080` (Namen im Docker-Netz), Host-Ports `18081`–`18083`; je eigene Datenbank, eigener Bucket (`fedi-f1` …) und eigener Schlüssel-Verschlüsselungsschlüssel |
+| `postgres` | eine Instanz mit drei Datenbanken (`postgres-init.sql`) |
+| `s3`, `s3-init` | ein RustFS mit drei Buckets, bereitgestellt mit `deploy/rustfs/provision-tenant.sh` |
+| `idp` | Stand-in für Rauthy (`idp.mjs`): erzeugt beim Start einen ES256-Schlüssel, liefert `GET /jwks` und stellt mit `POST /token?roles=owner` Test-Token aus; alle Instanzen prüfen Token gegen dieses JWKS (`FEDIFINANCE_AUTH_JWKS_URL`) |
+
+Die Instanzen laufen mit `FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP=true` (Klartext-HTTP und interne Namen sind nur dafür erlaubt, siehe
+[Sicherheit](#sicherheit-e05-10)); sonst ist die Konfiguration die der Produktion.
+
+Befehle (Repository-Wurzel):
+
+- `make dev-federation` baut das Image (mit `FEDERATION_NO_BUILD=1` wird ein vorhandenes `fedifinance-api:federation-test` verwendet) und startet den Stack;
+- `make dev-check-federation` führt `deploy/federation/e2e.test.mjs` aus (`node --test`, keine Abhängigkeiten außer Node ≥ 20);
+  mit `FEDERATION_SKIP_OUTAGE=1` entfällt der Ausfalltest, die Ports lassen sich mit `FEDERATION_F1_PORT`, `FEDERATION_F2_PORT`, `FEDERATION_F3_PORT` und `FEDERATION_IDP_PORT` ändern;
+- `make dev-federation-down` stoppt den Stack und löscht die Volumes.
+
+Szenarien des Tests: Schutz von API und Inbox (ohne Token `401`, unsignierte Aktivität abgewiesen); Discovery (öffentlicher Actor ohne private Felder, WebFinger,
+NodeInfo); Handshake `f1`↔`f2` und `f2`↔`f3` (Anfrage, Annahme) mit Stammdatenabgleich der Partneransicht; `f3` lehnt `f1` ab und eine Rechnung an einen nicht
+verbundenen Partner wird abgewiesen; Rechnung `f1`→`f2` mit PDF und XML (Entwurf beim Empfänger, Byte-Vergleich, Statusmeldungen `received`, `under_query`, `paid`);
+Rechnung `f2`→`f3`, die `f1` nicht sieht; Stammdatenänderung erreicht nur verbundene Partner; Ausfalltest (`f2` gestoppt: Versand antwortet `202` mit
+`pending`, nach dem Neustart wird über den Backoff zugestellt, rund 30 Sekunden).
+
+CI: Der Job `federation-e2e` in `.github/workflows/ci.yml` baut das Image mit Buildx und Cache, startet den Stack, führt den Test aus, gibt bei Fehlern die
+Container-Logs aus und räumt immer auf. Der Job `dev-environment` validiert zusätzlich die Compose-Datei und die Syntax der `.mjs`-Dateien.
+
+### Grenzen
+
+- Der Stand-in-IdP ersetzt Rauthy nur für die Tokenprüfung; Login, Rollenpflege und Rauthy-Konfiguration prüfen `make dev-check-idp` und `api/tests/rauthy.rs`.
+- Kein TLS und keine echten Domains: die Prüfungen des strengen Modus (öffentliche Adressen, DNS-Rebinding) decken die Tests in `api/tests/federation_security.rs` ab.
+- Der Stack ist ein Test- und Demo-Werkzeug, keine Produktionsvorlage (Zugangsdaten und Schlüssel sind Testwerte).
+
 ## Eigenes Vokabular (JSON-LD)
 
 Eigener Context `https://fedifinance.org/ns/v1` (Domain vorläufig, [decisions.md](decisions.md) Nr. 9). Die vollständige, offene

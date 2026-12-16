@@ -35,6 +35,7 @@ Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `c
 | `make dev` | Dev-Umgebung starten (Postgres, Rauthy, Mailpit, S3 (RustFS), Valkey, PDFCraft), Buckets/Benutzer und PDFCraft-Token anlegen |
 | `make dev-check-s3` | Schutz des Archiv-Buckets prüfen (Object Lock, Dev-Zugangsdaten) |
 | `make dev-check` | Smoke-Test: PDFCraft `/health` und `POST /v1/invoices` |
+| `make dev-federation` / `make dev-check-federation` / `make dev-federation-down` | Föderations-Testumgebung mit drei Instanzen starten / E2E-Test ausführen / stoppen (siehe [docs/federation.md](docs/federation.md#föderations-testumgebung-e05-12)) |
 | `make dev-down` / `make dev-reset` | Dev-Umgebung stoppen / inkl. Daten löschen |
 | `make migrate` · `make run` | Migrationen anwenden / Backend gegen die Dev-Umgebung starten (<http://localhost:8080>, [docs/backend.md](docs/backend.md)) |
 | `make openapi` | OpenAPI-Spezifikation und TypeScript-Typen neu erzeugen |
