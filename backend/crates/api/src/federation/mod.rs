@@ -13,6 +13,7 @@ pub mod blocks;
 pub mod deliveries;
 pub mod discovery;
 pub mod documents;
+pub mod fallback;
 pub mod guard;
 pub mod inbox;
 pub mod keys;
@@ -39,6 +40,7 @@ use fedifinance_federation::{
 use fedifinance_infra::{
     PgPool,
     audit::AuditLog,
+    fallback::FallbackDeliveries,
     federation_blocks::FederationBlocks,
     federation_documents::FederationDocuments,
     federation_inbox::FederationInbox,
@@ -57,6 +59,7 @@ use crate::{
     company::{Audience, CompanyData},
     error::{ApiError, Problem},
     extract::ApiQuery,
+    mail::Mailer,
     masterdata::restore,
 };
 
@@ -86,6 +89,10 @@ pub struct Federation {
     pub profiles: FederationProfiles,
     /// The invoices sent to and received from linked partners and their status reports (E05-08).
     pub documents: FederationDocuments,
+    /// The invoices sent by e-mail to partners without FediFinance, and the setting for the hint (E05-11).
+    pub fallback: FallbackDeliveries,
+    /// Sends the e-mails of the fallback; `None` if no mail server is configured (E05-11).
+    mailer: Option<Arc<dyn Mailer>>,
     /// The queue of the deliveries that did not succeed at the first attempt (E05-09).
     pub jobs: JobQueue,
     delivery: DeliveryPolicy,
@@ -148,6 +155,8 @@ impl Federation {
             links: FederationLinks::new(db.clone()),
             profiles: FederationProfiles::new(db.clone()),
             documents: FederationDocuments::new(db.clone()),
+            fallback: FallbackDeliveries::new(db.clone()),
+            mailer: None,
             jobs: JobQueue::new(db.clone()),
             delivery: DeliveryPolicy::default(),
             masterdata: MasterData::new(db.clone()),
@@ -155,6 +164,13 @@ impl Federation {
             audit: AuditLog::new(db),
             http,
         })
+    }
+
+    /// Sets the mail server for the fallback e-mails (E05-11).
+    #[must_use]
+    pub fn with_mailer(mut self, mailer: Arc<dyn Mailer>) -> Self {
+        self.mailer = Some(mailer);
+        self
     }
 
     /// `https://f1.com`
@@ -194,6 +210,7 @@ pub fn routes() -> Router<AppState> {
         .route("/actor", get(actor_document))
         .merge(inbox::routes())
         .merge(documents::public_routes())
+        .merge(fallback::public_routes())
 }
 
 pub(crate) fn enabled(state: &AppState) -> Result<&Federation, ApiError> {

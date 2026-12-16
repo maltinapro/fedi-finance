@@ -314,7 +314,7 @@ Rechnungen (`ff:Invoice`) gehen an einen **verknüpften** Partner und entstehen 
 `DocumentTransport` (objektsicher) kennt vier Aufgaben: `name`, `send_invoice`, `send_status` und `fetch_attachment` (Anhang einer
 empfangenen Rechnung holen, mit Größenlimit). Der Dienst arbeitet nur gegen diese Schnittstelle; `ActivityPubTransport` ist die Umsetzung für
 die Föderation (Discovery des Partners, signiertes `Create` an dessen Inbox, signierter `GET` für Anhänge). Weitere Kanäle (Peppol, E18-02;
-E-Mail/Download, E05-11) werden als weitere Implementierungen ergänzt; Tests ersetzen das Netz durch eine eigene Implementierung.
+E-Mail/Download, E05-11, bewusst außerhalb des Traits, siehe [Fallback](#e-mail-download-fallback-e05-11)) werden ergänzt bzw. später dahinter eingeordnet; Tests ersetzen das Netz durch eine eigene Implementierung.
 `TransportError` (`Unreachable`, `Rejected`, `Invalid`) wird zu `502 Bad Gateway`.
 
 ### Ablauf
@@ -486,6 +486,55 @@ Zustell- und Discovery-Limits, zu große Anfragen, kein Zugriff auf interne Adre
 - Kein automatisches Sperren bei Missbrauch (nur manuelle Blocklist); Alerting folgt mit E12/E17.
 - Eine Sicherheitsprüfung durch Dritte (Pentest) steht noch aus.
 
+## E-Mail/Download-Fallback (E05-11)
+
+Partner ohne FediFinance erhalten die Rechnung per E-Mail mit **Download-Links**. Der Weg ist bewusst kein `DocumentTransport`
+(der Transport ist je Partner-`Domain` aufgebaut); E18-02 kann ihn später dahinter einordnen. Code: `api/src/federation/fallback.rs`,
+`api/src/mail.rs` (`Mailer`, `SmtpMailer`), `infra/src/fallback.rs`, Migration `0012`.
+
+### Ablauf
+
+1. `POST /api/v1/federation/fallback` (`documents.release`): Empfänger (E-Mail, Name), Rechnungsdaten (Nummer, Datum, Währung, Betrag, Sprache `de|en`,
+   Gültigkeit `valid_days` 1–90, Standard 30) und 1–10 Anhänge (Rolle `pdf|xml|other`, mindestens ein PDF, je 10 MiB, zusammen 25 MiB; Base64).
+   Die Dateien liegen im Bucket `data` unter `documents/fallback/<id>/<n>`.
+2. Die Instanz erzeugt einen zufälligen Token (32 Byte, Base64url) und speichert nur dessen SHA-256. Die Mail (reiner Text, nur Links, keine
+   Anhänge, keine Remote-Inhalte, **kein Tracking-Pixel**) enthält `https://<Domain>/downloads/<Token>/<n>`.
+3. `GET /downloads/{token}/{position}` ist öffentlich (außerhalb von `/api/v1`, ohne Anmeldung). Unbekannte, abgelaufene, ersetzte oder noch nicht
+   versendete Token antworten einheitlich `404`. Die Antwort hat `Content-Disposition: attachment`, `nosniff`, CSP `sandbox`, `no-store` und
+   `Referrer-Policy: no-referrer`. Gespeichert wird nur der Zeitpunkt des ersten Abrufs, keine IP-Adresse.
+4. `POST /api/v1/federation/fallback/{id}/resend` erneuert Token und Frist (der alte Link wird ungültig). Scheitert der Versand (`502`), bleibt der Stand
+   `failed` und kann erneut versendet werden; eine automatische Wiederholung gibt es nicht.
+5. `GET /api/v1/federation/fallback`, `…/{id}`, `…/{id}/files/{n}` (`documents.read`) zeigen Zustellungen und Dateien.
+
+### Einladungshinweis je Mandant
+
+Die Mail enthält am Ende optional den Hinweis „Rechnungen direkt empfangen mit FediFinance“ mit einem Link auf das Projekt (ohne Parameter). Er ist
+je Mandant abschaltbar: `GET`/`PUT /api/v1/federation/fallback/settings` (`invite_hint`, Standard `true`; Ändern: `settings.manage`, Audit
+`federation.fallback_settings_changed`). Beim erneuten Versand gilt die aktuelle Einstellung.
+
+### Kennzahl: Anteil föderierter Zustellungen
+
+`GET /api/v1/federation/delivery-share?since=<RFC 3339>` liefert `federated` (ausgehende ActivityPub-Rechnungen im Stand `delivered`), `fallback`
+(per E-Mail versendet), `total` und `federated_share` (`null` ohne Zustellungen).
+
+### Konfiguration und Datenschutz
+
+SMTP ist optional: `FEDIFINANCE_SMTP_HOST` schaltet den Weg frei (ohne Angabe antwortet `POST /fallback` mit `503`); Einzelheiten in
+[backend.md](backend.md#konfiguration). Absendername ist die Firma, `Reply-To` die Firmen-E-Mail. Das Audit-Log
+(`federation.fallback_created`, `…_resent`) enthält nie die E-Mail-Adresse des Empfängers. Die Daten bleiben auf den Aufbewahrungsfristen der Rechnung.
+
+### Grenzen (bewusst, mit Folge-Issues)
+
+- Keine Oberfläche im Frontend (folgt mit E07); die API ist vollständig.
+- Das Helm-Chart leitet `/downloads/*` noch nicht öffentlich weiter (es routet bisher keine Föderationspfade, E12).
+- Keine automatische Wiederholung fehlgeschlagener Mails und keine Bounce-Auswertung.
+- Peppol als weiterer Kanal: E18.
+
+### Tests
+
+`api/tests/federation_fallback.rs` (Versand, Download, Header, abgelaufene/ersetzte Links, Hinweis an/aus, Kennzahl, Validierung, Berechtigungen,
+fehlgeschlagener Versand) mit einem aufzeichnenden Mailer; Unit-Tests in `fallback.rs`, `mail.rs` und `common/src/config.rs`.
+
 ## Eigenes Vokabular (JSON-LD)
 
 Eigener Context `https://fedifinance.org/ns/v1` (Domain vorläufig, [decisions.md](decisions.md) Nr. 9). Die vollständige, offene
@@ -579,7 +628,7 @@ cargo tree -e normal --prefix none | sort -u              # chrono, rsa, webpki-
 ## Weitere Transportwege
 
 ActivityPub ist der native Weg zwischen FediFinance-Servern. Für Partner ohne FediFinance sind Brücken vorgesehen:
-**Peppol** (optional, [peppol.md](peppol.md), E18) und E-Mail/Download (E05-11). Das Backend wählt den Kanal je Partner
+**Peppol** (optional, [peppol.md](peppol.md), E18) und E-Mail/Download ([E05-11](#e-mail-download-fallback-e05-11), umgesetzt). Das Backend wählt den Kanal je Partner
 (ActivityPub → Peppol → E-Mail/Download) über eine gemeinsame Transport-Schnittstelle (`DocumentTransport`); die
 Die Belegzustellung (E05-08) ist bereits dahinter umgesetzt ([Abschnitt](#belegzustellung-e05-08)). Peppol-Rechnungsantworten (Invoice Response)
 werden auf `ff:InvoiceStatus` abgebildet.

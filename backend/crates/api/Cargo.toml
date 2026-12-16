@@ -16,6 +16,7 @@ fedifinance-common = { version = "0.1.0", path = "../common" }
 fedifinance-domain = { version = "0.1.0", path = "../domain" }
 fedifinance-federation = { version = "0.1.0", path = "../federation" }
 fedifinance-infra = { version = "0.1.0", path = "../infra" }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "rustls", "ring", "rustls-native-certs"] }
 ring = "0.17.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8.5"

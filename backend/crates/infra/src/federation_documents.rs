@@ -340,6 +340,17 @@ impl FederationDocuments {
         Ok(StatusOutcome { stored, current })
     }
 
+    /// Number of outgoing invoices that were delivered to a partner, created at or after `since` (all if `None`).
+    pub async fn count_delivered(&self, since: Option<OffsetDateTime>) -> Result<i64, InfraError> {
+        Ok(sqlx::query_scalar(
+            "SELECT count(*) FROM federation_documents WHERE direction = 'outgoing' AND state = 'delivered' \
+                 AND ($1::timestamptz IS NULL OR created_at >= $1)",
+        )
+        .bind(since)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// Marks a `sent` report as delivered.
     pub async fn mark_status_delivered(&self, status_id: &str) -> Result<(), InfraError> {
         sqlx::query(

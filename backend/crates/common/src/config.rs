@@ -207,6 +207,29 @@ pub fn parse_key_encryption_key(value: &str) -> Option<[u8; 32]> {
     Some(key)
 }
 
+/// How the connection to the mail server is secured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SmtpTls {
+    /// Plain SMTP without encryption; only for a local mail catcher in development.
+    None,
+    /// Plain connection that is upgraded with STARTTLS, which is required (default, port 587).
+    StartTls,
+    /// TLS from the first byte (SMTPS, port 465).
+    Tls,
+}
+
+/// The mail server for the e-mails of the fallback for partners without FediFinance (E05-11).
+#[derive(Debug, Clone)]
+pub struct MailConfig {
+    pub host: String,
+    pub port: u16,
+    pub tls: SmtpTls,
+    /// Login at the mail server; both or neither of user name and password.
+    pub credentials: Option<(String, Secret)>,
+    /// Sender address of the e-mails (`From`); the display name is the name of the company.
+    pub from: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct LogConfig {
     /// `tracing` filter directive, e.g. `info` or `fedifinance_api=debug,info`.
@@ -226,6 +249,8 @@ pub struct Config {
     pub storage: Option<StorageConfig>,
     /// Federation; `None` if `FEDIFINANCE_FEDERATION_DOMAIN` is not set (the discovery endpoints then answer 404).
     pub federation: Option<FederationConfig>,
+    /// Mail server for the fallback e-mails; `None` if `FEDIFINANCE_SMTP_HOST` is not set (sending then answers 503).
+    pub mail: Option<MailConfig>,
     pub log: LogConfig,
 }
 
@@ -280,6 +305,7 @@ impl Config {
         let outbound = loader.outbound(auth.is_some());
         let storage = loader.storage();
         let federation = loader.federation();
+        let mail = loader.mail();
 
         let filter = loader.string("LOG").unwrap_or_else(|| "info".to_owned());
         let format = match loader.string("LOG_FORMAT").as_deref() {
@@ -317,6 +343,7 @@ impl Config {
             outbound,
             storage,
             federation,
+            mail,
             log: LogConfig { filter, format },
         })
     }
@@ -648,6 +675,57 @@ impl Loader<'_> {
             allow_insecure_http,
             cache: Duration::from_secs(cache_secs),
             key_encryption_key: key_encryption_key?,
+        })
+    }
+
+    /// Mail server settings; all `SMTP_*` variables are ignored unless `SMTP_HOST` is set.
+    fn mail(&mut self) -> Option<MailConfig> {
+        let host = self.string("SMTP_HOST")?;
+        let tls = match self
+            .string("SMTP_TLS")
+            .map(|v| v.to_ascii_lowercase())
+            .as_deref()
+        {
+            None | Some("starttls") => SmtpTls::StartTls,
+            Some("tls") => SmtpTls::Tls,
+            Some("none") => SmtpTls::None,
+            Some(other) => {
+                self.error(format!(
+                    "{ENV_PREFIX}SMTP_TLS must be `starttls`, `tls` or `none`, got `{other}`"
+                ));
+                SmtpTls::StartTls
+            }
+        };
+        let default_port = match tls {
+            SmtpTls::Tls => 465,
+            SmtpTls::StartTls => 587,
+            SmtpTls::None => 25,
+        };
+        let port: u16 = self.parsed("SMTP_PORT", default_port);
+        let username = self.string("SMTP_USERNAME");
+        let password = self.secret("SMTP_PASSWORD");
+        let credentials = match (username, password) {
+            (Some(username), Some(password)) => Some((username, password)),
+            (None, None) => None,
+            _ => {
+                self.error(format!(
+                    "{ENV_PREFIX}SMTP_USERNAME and {ENV_PREFIX}SMTP_PASSWORD (or _FILE) must be set together"
+                ));
+                None
+            }
+        };
+        let from = self.string("SMTP_FROM").unwrap_or_default();
+        if !fedifinance_domain::masterdata::is_valid_email(&from) {
+            self.error(format!(
+                "{ENV_PREFIX}SMTP_FROM must be an e-mail address (needed if {ENV_PREFIX}SMTP_HOST is set)"
+            ));
+        }
+        Some(MailConfig {
+            host,
+            port,
+            tls,
+            credentials,
+            from,
         })
     }
 
@@ -1071,6 +1149,52 @@ mod tests {
         assert_eq!(
             config.http.cors_allowed_origins,
             ["http://localhost:5173", "https://app.example.com"]
+        );
+    }
+
+    #[test]
+    fn mail_is_optional_and_validated() {
+        let base = || TestSource::default().with("DATABASE_URL", URL);
+        assert!(Config::load(&base()).unwrap().mail.is_none());
+
+        let source = base()
+            .with("SMTP_HOST", "smtp.example.com")
+            .with("SMTP_FROM", "invoices@f1.com");
+        let mail = Config::load(&source).unwrap().mail.unwrap();
+        assert_eq!((mail.port, mail.tls), (587, SmtpTls::StartTls));
+        assert!(mail.credentials.is_none());
+
+        let source = base()
+            .with("SMTP_HOST", "smtp.example.com")
+            .with("SMTP_FROM", "invoices@f1.com")
+            .with("SMTP_TLS", "TLS")
+            .with("SMTP_USERNAME", "user")
+            .with("SMTP_PASSWORD", "secret");
+        let mail = Config::load(&source).unwrap().mail.unwrap();
+        assert_eq!((mail.port, mail.tls), (465, SmtpTls::Tls));
+        assert_eq!(mail.credentials.unwrap().1.expose(), "secret");
+
+        for (name, value) in [
+            ("SMTP_TLS", "sometimes"),
+            ("SMTP_PORT", "http"),
+            ("SMTP_FROM", "not an address"),
+            ("SMTP_USERNAME", "user"),
+        ] {
+            let source = base()
+                .with("SMTP_HOST", "smtp.example.com")
+                .with("SMTP_FROM", "invoices@f1.com")
+                .with(name, value);
+            let err = Config::load(&source).unwrap_err();
+            assert!(err.to_string().contains(name), "{name}: {err}");
+        }
+        // The sender address is required once the host is set; without a host the settings are ignored.
+        let err = Config::load(&base().with("SMTP_HOST", "smtp.example.com")).unwrap_err();
+        assert!(err.to_string().contains("SMTP_FROM"), "{err}");
+        assert!(
+            Config::load(&base().with("SMTP_TLS", "sometimes"))
+                .unwrap()
+                .mail
+                .is_none()
         );
     }
 
