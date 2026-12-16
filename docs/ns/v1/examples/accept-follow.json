@@ -1,0 +1,14 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", "https://fedifinance.org/ns/v1"],
+  "id": "https://beta.example/activities/d1e2f3a4-0000-4000-8000-000000000002",
+  "type": "Accept",
+  "actor": "https://beta.example/actor",
+  "to": ["https://acme.example/actor"],
+  "published": "2026-12-01T10:05:00Z",
+  "object": {
+    "id": "https://acme.example/activities/c1d2e3f4-0000-4000-8000-000000000001",
+    "type": "Follow",
+    "actor": "https://acme.example/actor",
+    "object": "https://beta.example/actor"
+  }
+}

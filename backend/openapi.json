@@ -1252,6 +1252,438 @@
         ]
       }
     },
+    "/api/v1/federation/links": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Lists the links to partner instances, optionally only those in one state (e.g. `received`: requests waiting for a\ndecision).",
+        "operationId": "list_links",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only links in this state.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PartnerLinkState"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The links, the most recently changed first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerLinks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Asks the instance behind a domain to link up as a partner (`Follow`). The partner decides; the state is\n`requested` until it answers. If the partner has asked this instance already, this accepts its request.",
+        "operationId": "request_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The request was delivered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The partner is linked already, or a request is pending",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The domain is invalid or the domain of this instance",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The partner is not a reachable FediFinance instance, or refused the activity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/links/{domain}/accept": {
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Accepts the request of a partner (`Accept`); the link is made.",
+        "operationId": "accept_link",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "description": "Domain of the partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link is made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no link to this partner, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The partner has no pending request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The partner is not reachable or refused the activity; nothing was changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/links/{domain}/reject": {
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Rejects the request of a partner (`Reject`).",
+        "operationId": "reject_link",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "description": "Domain of the partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request is rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no link to this partner, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The partner has no pending request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The partner is not reachable or refused the activity; nothing was changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/links/{domain}/remove": {
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Ends the link to a partner (`Undo` of the own request, or `Reject` of the one it accepted), or withdraws a pending\nrequest of this instance.",
+        "operationId": "remove_link",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "description": "Domain of the partner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link is removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no link to this partner, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no link or own request to remove",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The partner is not reachable or refused the activity; nothing was changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/import/pdfcraft": {
       "post": {
         "tags": [
@@ -4017,6 +4449,66 @@
           }
         }
       },
+      "PartnerLink": {
+        "type": "object",
+        "description": "The link to a partner instance.",
+        "required": [
+          "domain",
+          "actor_url",
+          "state",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "actor_url": {
+            "type": "string",
+            "description": "Actor URL of the partner instance.",
+            "example": "https://f2.com/actor"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Domain of the partner instance.",
+            "example": "f2.com"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PartnerLinkState",
+            "description": "`requested`: this instance asked and waits; `received`: the partner asked and a user has to decide; `linked`;\n`rejected`: a request was refused (by either side); `removed`: a link or a request was ended."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerLinkState": {
+        "type": "string",
+        "enum": [
+          "requested",
+          "received",
+          "linked",
+          "rejected",
+          "removed"
+        ]
+      },
+      "PartnerLinks": {
+        "type": "object",
+        "description": "The links to partner instances, most recently changed first.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerLink"
+            }
+          }
+        }
+      },
       "PartnerPage": {
         "type": "object",
         "description": "One page of partners.",
@@ -4146,6 +4638,19 @@
             "type": "string",
             "description": "Problem type, a URN of the form `urn:fedifinance:problem:<slug>` (slug derived from the status, e.g. `not-found`).",
             "example": "urn:fedifinance:problem:not-found"
+          }
+        }
+      },
+      "RequestLink": {
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Domain of the partner's FediFinance instance, e.g. `f2.com` (no scheme, no path).",
+            "example": "f2.com"
           }
         }
       },
@@ -4647,7 +5152,7 @@
     },
     {
       "name": "federation",
-      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation (requires the permission federation.manage)"
+      "description": "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation and the links to partner instances (the partner handshake) (requires the permission federation.manage)"
     }
   ]
 }

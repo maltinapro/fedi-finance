@@ -1,0 +1,9 @@
+{
+  "@context": ["https://www.w3.org/ns/activitystreams", "https://fedifinance.org/ns/v1"],
+  "id": "https://acme.example/activities/e1f2a3b4-0000-4000-8000-000000000003",
+  "type": "Undo",
+  "actor": "https://acme.example/actor",
+  "to": ["https://beta.example/actor"],
+  "published": "2026-12-02T08:00:00Z",
+  "object": "https://acme.example/activities/c1d2e3f4-0000-4000-8000-000000000001"
+}

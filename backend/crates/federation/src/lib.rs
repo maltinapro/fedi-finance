@@ -4,6 +4,7 @@
 
 pub mod actor;
 pub mod domain;
+pub mod handshake;
 pub mod keys;
 pub mod nodeinfo;
 pub mod signature;

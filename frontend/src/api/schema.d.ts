@@ -229,6 +229,84 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/federation/links': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Lists the links to partner instances, optionally only those in one state (e.g. `received`: requests waiting for a
+     *     decision).
+     */
+    get: operations['list_links']
+    put?: never
+    /**
+     * Asks the instance behind a domain to link up as a partner (`Follow`). The partner decides; the state is
+     *     `requested` until it answers. If the partner has asked this instance already, this accepts its request.
+     */
+    post: operations['request_link']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/links/{domain}/accept': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Accepts the request of a partner (`Accept`); the link is made. */
+    post: operations['accept_link']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/links/{domain}/reject': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Rejects the request of a partner (`Reject`). */
+    post: operations['reject_link']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/links/{domain}/remove': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Ends the link to a partner (`Undo` of the own request, or `Reject` of the one it accepted), or withdraws a pending
+     *     request of this instance.
+     */
+    post: operations['remove_link']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/import/pdfcraft': {
     parameters: {
       query?: never
@@ -1064,6 +1142,34 @@ export interface components {
       /** @example DE123456789 */
       vat_id?: string | null
     }
+    /** @description The link to a partner instance. */
+    PartnerLink: {
+      /**
+       * @description Actor URL of the partner instance.
+       * @example https://f2.com/actor
+       */
+      actor_url: string
+      /** Format: date-time */
+      created_at: string
+      /**
+       * @description Domain of the partner instance.
+       * @example f2.com
+       */
+      domain: string
+      /**
+       * @description `requested`: this instance asked and waits; `received`: the partner asked and a user has to decide; `linked`;
+       *     `rejected`: a request was refused (by either side); `removed`: a link or a request was ended.
+       */
+      state: components['schemas']['PartnerLinkState']
+      /** Format: date-time */
+      updated_at: string
+    }
+    /** @enum {string} */
+    PartnerLinkState: 'requested' | 'received' | 'linked' | 'rejected' | 'removed'
+    /** @description The links to partner instances, most recently changed first. */
+    PartnerLinks: {
+      items: components['schemas']['PartnerLink'][]
+    }
     /** @description One page of partners. */
     PartnerPage: {
       items: components['schemas']['Partner'][]
@@ -1119,6 +1225,13 @@ export interface components {
        * @example urn:fedifinance:problem:not-found
        */
       type: string
+    }
+    RequestLink: {
+      /**
+       * @description Domain of the partner's FediFinance instance, e.g. `f2.com` (no scheme, no path).
+       * @example f2.com
+       */
+      domain: string
     }
     RotateKey: {
       /**
@@ -2295,6 +2408,347 @@ export interface operations {
       }
       /** @description The federation is not enabled */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_links: {
+    parameters: {
+      query?: {
+        /** @description Only links in this state. */
+        state?: components['schemas']['PartnerLinkState']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The links, the most recently changed first */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerLinks']
+        }
+      }
+      /** @description Invalid parameters */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  request_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RequestLink']
+      }
+    }
+    responses: {
+      /** @description The request was delivered */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerLink']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is linked already, or a request is pending */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The domain is invalid or the domain of this instance */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not a reachable FediFinance instance, or refused the activity */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  accept_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Domain of the partner */
+        domain: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The link is made */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerLink']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no link to this partner, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner has no pending request */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not reachable or refused the activity; nothing was changed */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reject_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Domain of the partner */
+        domain: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The request is rejected */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerLink']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no link to this partner, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner has no pending request */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not reachable or refused the activity; nothing was changed */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  remove_link: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Domain of the partner */
+        domain: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The link is removed */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PartnerLink']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission federation.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no link to this partner, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no link or own request to remove */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not reachable or refused the activity; nothing was changed */
+      502: {
         headers: {
           [name: string]: unknown
         }

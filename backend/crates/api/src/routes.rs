@@ -77,6 +77,22 @@ pub fn router(state: AppState) -> Router {
             "/federation/keys/rotate",
             axum::routing::post(crate::federation::admin::rotate_key),
         )
+        .route(
+            "/federation/links",
+            get(crate::federation::links::list_links).post(crate::federation::links::request_link),
+        )
+        .route(
+            "/federation/links/{domain}/accept",
+            axum::routing::post(crate::federation::links::accept_link),
+        )
+        .route(
+            "/federation/links/{domain}/reject",
+            axum::routing::post(crate::federation::links::reject_link),
+        )
+        .route(
+            "/federation/links/{domain}/remove",
+            axum::routing::post(crate::federation::links::remove_link),
+        )
         .merge(crate::import::routes())
         .merge(crate::branding::routes())
         .route("/openapi.json", get(openapi_json));

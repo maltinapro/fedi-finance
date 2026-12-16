@@ -34,7 +34,7 @@ use fedifinance_infra::federation_inbox::NewActivity;
 use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{DiscoveryError, Federation, KeyError, document, enabled};
+use super::{DiscoveryError, Federation, KeyError, document, enabled, links};
 use crate::{
     AppState,
     auth::http::Method,
@@ -142,6 +142,8 @@ pub async fn receive(
             "the `id` of the activity must be a URL on the origin of the sender",
         ));
     }
+    // A malformed handshake activity is refused before it is stored.
+    let handshake = links::parse(&activity.kind, &body, &federation.actor_url())?;
     let stored = federation
         .inbox
         .store(&NewActivity {
@@ -151,6 +153,17 @@ pub async fn receive(
             body: body.to_vec(),
         })
         .await?;
+    if let (true, Some(incoming)) = (stored, handshake)
+        && let Err(error) = federation
+            .receive_handshake(&sender.domain, &sender.actor_url, incoming)
+            .await
+    {
+        // Forget the activity, so that the sender's next delivery is processed again.
+        if let Err(forget) = federation.inbox.forget(&activity.id).await {
+            tracing::error!(%forget, activity = %activity.id, "inbox: the activity could not be forgotten");
+        }
+        return Err(error.into());
+    }
     tracing::info!(activity = %activity.id, kind = %activity.kind, duplicate = !stored, "inbox: activity accepted");
     Ok(StatusCode::ACCEPTED)
 }
