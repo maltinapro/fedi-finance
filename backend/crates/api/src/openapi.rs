@@ -67,7 +67,14 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::links::reject_link,
         crate::federation::links::remove_link,
         crate::federation::sync::partner_company,
-        crate::federation::sync::sync_partner
+        crate::federation::sync::sync_partner,
+        crate::federation::documents::invoice_object,
+        crate::federation::documents::invoice_attachment,
+        crate::federation::documents::create_document,
+        crate::federation::documents::list_documents,
+        crate::federation::documents::get_document,
+        crate::federation::documents::download_file,
+        crate::federation::documents::report_document
     ),
     components(schemas(
         error::Problem,
@@ -111,7 +118,15 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::links::PartnerLinks,
         crate::federation::links::PartnerLinkState,
         crate::federation::links::RequestLink,
-        crate::federation::sync::PartnerCompany
+        crate::federation::sync::PartnerCompany,
+        crate::federation::documents::NewAttachment,
+        crate::federation::documents::SendInvoice,
+        crate::federation::documents::DocumentItem,
+        crate::federation::documents::DocumentPage,
+        crate::federation::documents::DocumentFile,
+        crate::federation::documents::DocumentStatus,
+        crate::federation::documents::DocumentDetail,
+        crate::federation::documents::ReportStatus
     )),
     modifiers(&BearerAuth),
     tags(

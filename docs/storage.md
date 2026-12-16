@@ -66,6 +66,7 @@ Für alles, was noch nicht oder nicht endgültig archiviert ist. Versioning aus,
 | `exports/` | Kundenexporte (E13-04), Download per zeitlich begrenztem Link | 7 Tage |
 | `tmp/` | Zwischenergebnisse (z. B. OCR, Import) | 1 Tag |
 | `branding/` | Logo und Unterschriftsbild des Unternehmens (`branding/logo/<sha256>`, `branding/signature/<sha256>`, E04-01); jede Stammdatenversion verweist per SHA-256 auf ihr Bild | unbegrenzt; alte Bilder bleiben für ältere Versionen erhalten |
+| `documents/` | Anhänge (PDF, XML) von Belegen, die Partner per Föderation zustellen oder empfangen (`documents/outgoing/<id>/<n>`, `documents/incoming/<id>/<n>`, E05-08); die Metadaten samt SHA-256 liegen in der Datenbank | unbegrenzt; bis zur Übernahme ins Archiv (E10) |
 | `ai/` | Quelldokumente/Anhänge für die KI-Indexierung, wenn nicht aus dem Archiv gelesen, sowie Mandanten-Adapter (E14, E16) | solange nötig, mandantenbezogen löschbar |
 
 - Alles hier außer `branding/` ist **ersetzbar oder reproduzierbar** und unterliegt nicht der Aufbewahrungspflicht; Löschwünsche (DSGVO) lassen sich sofort umsetzen.

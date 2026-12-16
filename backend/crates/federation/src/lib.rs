@@ -1,8 +1,10 @@
 //! Building blocks of the federation (E05) that need no web framework: the domain of an instance, the discovery
-//! documents (WebFinger, NodeInfo), the signing keys and the actor document `ff:Company` of the vocabulary `ns/v1`
-//! (docs/federation.md, docs/vocabulary.md). The HTTP routes and the discovery client live in `fedifinance-api`.
+//! documents (WebFinger, NodeInfo), the signing keys, the actor document `ff:Company` and the documents `ff:Invoice`
+//! and `ff:InvoiceStatus` of the vocabulary `ns/v1` (docs/federation.md, docs/vocabulary.md). The HTTP routes and the
+//! discovery client live in `fedifinance-api`.
 
 pub mod actor;
+pub mod document;
 pub mod domain;
 pub mod handshake;
 pub mod keys;

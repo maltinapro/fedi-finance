@@ -123,7 +123,7 @@ den Kategorien der EN 16931: `standard` (S), `exempt` (E, § 4 UStG), `reverse-c
 **Anhänge** (`Document`): `mediaType`, `url`, `role` (`pdf`, `xml`, `other`), `sha256` (Prüfsumme des Inhalts, Kleinbuchstaben-Hex),
 `size` (Bytes), optional `name`. Die URL ist **nicht öffentlich**: der Empfänger ruft sie mit signierter Anfrage ab und
 prüft Größe und SHA-256 gegen die Angabe; weicht der Inhalt ab, wird die Rechnung abgelehnt (`ff:InvoiceStatus`
-`rejected`). Ob Anhänge zusätzlich eingebettet übertragen werden, legt E05-08 fest.
+`rejected`). Anhänge werden **nicht eingebettet**, sondern nur über diese URL abgerufen (E05-08): der Aussteller liefert sie nur dem Adressaten, die URL muss auf seiner Origin liegen.
 
 **Konsistenz:** JSON-Schema prüft Form, nicht Rechnen. Der Empfänger SHOULD `netAmount`, Summen und Steuerbeträge nachrechnen und
 bei Abweichung mit `under_query` oder `rejected` antworten. Die Pflichtangaben nach § 14 UStG sind in den Schemas nur so weit
@@ -156,7 +156,10 @@ Beispiel: [`invoice-status.json`](ns/v1/examples/invoice-status.json).
 
 Reihenfolge: `received` kommt zuerst; `rejected` und `paid` sind Endzustände einer Zustellung. Der Aussteller verarbeitet jede
 Status-`id` nur einmal und lässt veraltete (nach `published` frühere) Meldungen den aktuellen Stand nicht überschreiben.
-Peppol-Rückmeldungen ([peppol.md](peppol.md)) werden nach dieser Tabelle abgebildet. Der Zustandsautomat im Einzelnen folgt in E05-08.
+Peppol-Rückmeldungen ([peppol.md](peppol.md)) werden nach dieser Tabelle abgebildet. Zustandsautomat (E05-08): der erste Stand ist `received` (oder `rejected`, wenn der Beleg schon beim Eingang abgelehnt wird); danach folgt
+jeder Stand außer `received`, solange der aktuelle nicht `rejected` oder `paid` ist und sich der Stand wirklich ändert. `under_query`, `conditionally_accepted`
+und `rejected` brauchen einen `reason`, `paid` ein `paymentDate`. Der Aussteller prüft die Reihenfolge nicht, sondern speichert jede Meldung und übernimmt die späteste
+(verspätet zugestellte Meldungen gehen nicht verloren).
 
 ### 3.4 Weitere Belegarten (reserviert)
 
@@ -172,7 +175,7 @@ Objekte reisen in einer Activity, die an die Inbox genau einer Instanz gesendet 
 
 | Activity | `object` | Zweck | Ticket |
 | --- | --- | --- | --- |
-| `Create` | `Invoice` | Rechnung zustellen | E05-08 |
+| `Create` | `Invoice` | Rechnung zustellen (nur an verknüpfte Partner; Empfänger = genau ein `to`, Absender = `attributedTo`) | E05-08 |
 | `Create` | `InvoiceStatus` | Status zurückmelden | E05-08 |
 | `Update` | `Company` | geänderte Stammdaten an verknüpfte Partner (nur deren Sicht, vollständiger Schnappschuss; die höhere `version` gewinnt, [federation.md](federation.md#stammdaten-synchronisation-e05-07)) | E05-07 |
 | `Follow` | Actor-URL des Partners | Verknüpfung anfragen | E05-06 |
@@ -220,6 +223,7 @@ Schemas: Draft 2020-12, `format` (`uri`, `date`, `date-time`) wird geprüft.
 
 ## Änderungsprotokoll
 
+- **1.0.0 (16.12.2026, E05-08):** Belegzustellung festgelegt: Anhänge werden nicht eingebettet, sondern signiert von der Origin des Ausstellers abgerufen; Zustandsautomat von `ff:InvoiceStatus` (noch Entwurf, daher keine neue Version).
 - **1.0.0 (16.12.2026, E05-06):** Partner-Handshake festgelegt: `Follow`, `Accept`, `Reject`, `Undo` im Activity-Schema, Beispiele `follow.json`, `accept-follow.json`, `undo-follow.json` (noch Entwurf, daher keine neue Version).
 - **1.0.0 (15.12.2026, E05-04):** Schlüsselform festgelegt: `publicKey` als `Multikey`, neu `retiredKeys` und `revoked` (noch Entwurf, daher keine neue Version).
 - **1.0.0 (15.12.2026, E05-02):** Erstfassung: Context, `Company`, `Invoice`, `InvoiceStatus`, Activity-Umschlag, Schemas, Beispiele.

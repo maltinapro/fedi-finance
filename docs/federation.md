@@ -139,7 +139,7 @@ Orakel für Port-Scans ist.
 
 - `Federation::deliver(inbox_url, activity)` signiert (aktiver Schlüssel, frisches Nonce, 5 Minuten Gültigkeit) und sendet an die Inbox
   einer **anderen** Instanz (`DeliveryError`: `InvalidTarget`, `Key`, `Signature`, `Unreachable`, `Rejected(status)`). Warteschlange, Wiederholung
-  und Zustellstatus folgen mit E05-08/E05-09.
+  und Zustellstatus folgen mit E05-09; Rechnungen und Statusmeldungen laufen seit E05-08 über [`DocumentTransport`](#belegzustellung-e05-08).
 - `GET /outbox` ist eine leere `OrderedCollection`: Dokumente gehen nur an ihre Adressaten (deren Inbox), nichts ist öffentlich. Der Endpunkt
   existiert, weil der Actor ihn bekannt gibt.
 
@@ -147,12 +147,12 @@ Orakel für Port-Scans ist.
 
 - Eine gültige Signatur **authentifiziert** den Absender, **autorisiert** ihn aber nicht: die Zuordnung zu einem Geschäftspartner ist der
   Handshake ([E05-06](#partner-handshake-e05-06)). Aktivitäten anderer Typen als `Follow`/`Accept`/`Reject`/`Undo` legt jede Instanz mit gültigem
-  Schlüssel weiterhin in der Inbox ab (begrenzt durch 1 MiB je Anfrage); ob sie verarbeitet werden, entscheiden E05-07/E05-08 anhand der Verknüpfung.
+  Schlüssel weiterhin in der Inbox ab (begrenzt durch 1 MiB je Anfrage); `Update` und `Create` werden nur von verknüpften Partnern verarbeitet (E05-07, E05-08).
 - Der Abruf des Schlüssels über die `keyid` einer unbekannten Domain ist ein SSRF-/Verstärkungsweg (ein unauthentifizierter Request löst
   bis zu vier ausgehende Abrufe aus, bei unbekanntem Schlüssel doppelt); Adressprüfung und Rate-Limits kommen mit E05-10.
 - Ein kompromittierter Schlüssel bleibt bei Partnern gültig, solange sie den Actor cachen (bis 24 Stunden); `grace_seconds: 0` der Rotation
   ([Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) verkürzt das auf den Cache.
-- Die Verarbeitung der gespeicherten Aktivitäten für Rechnungen und Statusmeldungen folgt mit E05-08/E05-09 (Stammdaten: E05-07).
+- Rechnungen und Statusmeldungen (`Create`) verarbeitet seit E05-08 die Belegzustellung ([Abschnitt](#belegzustellung-e05-08)); Zustellqueue und Wiederholung folgen mit E05-09.
 
 ### Tests
 
@@ -304,6 +304,73 @@ Jedes Speichern steht im Audit-Log als `federation.partner_company_stored` (`fed
 - `crates/api/tests/federation_sync.rs`: zwei echte Instanzen über Loopback-HTTP: Abruf in beide Richtungen beim Verknüpfen, Partner-Sicht nur für
   verknüpfte Partner, Änderung kommt an, Konfliktregeln (alte/doppelte/fremde Updates), Löschen beim Beenden, Reparatur per `…/sync`.
 
+## Belegzustellung (E05-08)
+
+Rechnungen (`ff:Invoice`) gehen an einen **verknüpften** Partner und entstehen dort als **Entwurf**; der Partner meldet den Stand mit
+`ff:InvoiceStatus` zurück. Die Regeln für die Objekte stehen rein (ohne Framework) in `fedifinance_federation::document`, der Ablauf in
+`api/src/federation/documents.rs`, der Weg zum Partner hinter der Schnittstelle `DocumentTransport` in `api/src/federation/transport.rs`.
+
+### Transport-Schnittstelle
+
+`DocumentTransport` (objektsicher) kennt vier Aufgaben: `name`, `send_invoice`, `send_status` und `fetch_attachment` (Anhang einer
+empfangenen Rechnung holen, mit Größenlimit). Der Dienst arbeitet nur gegen diese Schnittstelle; `ActivityPubTransport` ist die Umsetzung für
+die Föderation (Discovery des Partners, signiertes `Create` an dessen Inbox, signierter `GET` für Anhänge). Weitere Kanäle (Peppol, E18-02;
+E-Mail/Download, E05-11) werden als weitere Implementierungen ergänzt; Tests ersetzen das Netz durch eine eigene Implementierung.
+`TransportError` (`Unreachable`, `Rejected`, `Invalid`) wird zu `502 Bad Gateway`.
+
+### Ablauf
+
+1. **Senden** (`POST /api/v1/federation/documents`, `documents.release`): Body `partner_domain`, `invoice` (die Felder der Rechnung ohne `id`, `type`,
+   `attributedTo`, `to`, `published`, `attachment`, die die Instanz selbst setzt) und `attachments` (`role` `pdf`/`xml`/`other`, `media_type`, Inhalt als
+   Base64, 1 bis 10 Stück je höchstens 10 MiB, mindestens ein PDF). Der Partner muss `linked` sein (sonst `409`). Die Instanz berechnet
+   SHA-256 und Größe jedes Anhangs, prüft die Rechnung wie der Empfänger sie prüfen wird (`422` bei Fehlern), legt die Anhänge im Bucket `data` ab
+   (`documents/outgoing/<id>/<n>`), speichert die Rechnung (`federation_documents`, Zustand `pending`) und stellt sie zu. Danach steht sie auf
+   `delivered`; scheitert die Zustellung, bleibt sie mit `failed` und dem Fehler erhalten (`502`); eine Wiederholung gibt es erst mit E05-09.
+2. **Empfangen** (`POST /inbox`, `Create` mit `Invoice`): nur von verknüpften Partnern (sonst `403`), Objekt und Absender werden vor dem Speichern
+   geprüft (`400`). Der Empfänger ruft jeden Anhang mit **signierter** Anfrage von der Origin des Absenders ab und vergleicht Größe und SHA-256.
+   Stimmt alles, entsteht ein **Entwurf** (`incoming`, Zustand `draft`, Anhänge unter `documents/incoming/<id>/<n>`); nichts wird gebucht oder bezahlt, bevor ein
+   Benutzer es tut. Der Eigentümer wird benachrichtigt (`federation.invoice_received`). Ist ein Anhang nicht erreichbar, antwortet die Inbox mit
+   `502` und vergisst die Aktivität, damit der Absender erneut zustellen kann. Stimmt eine Prüfsumme nicht, wird die Rechnung **abgelehnt**
+   (Zustand `rejected`, keine Dateien, Benachrichtigung `federation.invoice_refused`) und dem Absender mit Grund als `rejected` gemeldet.
+   Fehlt der Dateispeicher, antwortet die Inbox mit `503`, ohne die Aktivität zu speichern.
+3. **Anhänge ausliefern** (`GET /invoices/{id}`, `GET /invoices/{id}/attachments/{n}`): nur an den **Adressaten**, mit signierter Anfrage
+   (`Cache-Control: private, no-store`). Ohne Signatur `401`; für jede andere Instanz (auch verknüpfte) und für empfangene Belege `404`,
+   damit niemand erfährt, ob ein Beleg existiert. Die URLs der Anhänge müssen auf der Origin des Absenders liegen (SSRF-Schutz).
+4. **Status melden**: Beim Eingang meldet die Instanz automatisch `received`. Danach meldet der Benutzer
+   (`POST /api/v1/federation/documents/{id}/status`, `documents.write`) `in_process`, `under_query`, `conditionally_accepted`, `accepted`, `rejected`
+   oder `paid`. `received` von Hand ist `422`; `under_query`, `conditionally_accepted` und `rejected` brauchen einen `reason`, `paid` ein `paymentDate`.
+   Auf `rejected` und `paid` (Endzustände) folgt nichts mehr (`409`), ebenso nicht auf einen Beleg, den die Instanz selbst gesendet hat. Eine von
+   Hand gemeldete Änderung wird erst gespeichert, wenn der Partner sie angenommen hat (sonst `502`, nichts ändert sich).
+5. **Status empfangen** (`Create` mit `InvoiceStatus`): nur vom Empfänger der Rechnung (sonst `403`, unbekannte Rechnung `404`). Jede Status-`id` wird einmal
+   gespeichert; sie wird zum aktuellen Stand, wenn ihr `published` später liegt als der aktuelle Stand und dieser nicht `rejected`/`paid` ist
+   (verspätete Meldungen überschreiben nichts). Benachrichtigung `federation.invoice_status`.
+
+Lesen: `GET /api/v1/federation/documents` (Filter `direction`), `…/{id}` (Rechnung als JSON, Dateien mit Prüfsumme, alle Statusmeldungen),
+`…/{id}/files/{n}` (Download mit `Content-Disposition: attachment`, `nosniff`); Berechtigung `documents.read`.
+
+### Speicherung
+
+Tabellen `federation_documents`, `federation_document_files` und `federation_document_statuses` (Migration `0009`); die Dateien liegen im Bucket `data`
+unter `documents/` ([storage.md](storage.md)). Belege bleiben, wenn die Verknüpfung endet (Geschäftsunterlagen, keine Kaskade). Audit-Aktionen
+`federation.invoice_sent`, `federation.invoice_received`, `federation.invoice_refused`, `federation.invoice_status_sent`,
+`federation.invoice_status_received` (`federation_document`).
+
+### Grenzen (bewusst, mit Folge-Issues)
+
+- Keine Zustellqueue: eine nicht zustellbare Rechnung oder Statusmeldung wird nicht wiederholt (E05-09). Eine nicht zugestellte automatische `received`-Meldung
+  bleibt in der Datenbank mit `delivered = false`.
+- Der Entwurf ist ein Beleg in der Föderation; die Übernahme in die Buchhaltung (Eingangsrechnung, Prüfung, Buchung) kommt mit E07/E08, die Übernahme der
+  Rechnung aus dem Rechnungseditor mit E07. Bis dahin liefert die API Rechnungsfelder frei und prüft sie nach `docs/vocabulary.md`.
+- Das Ablegen im GoBD-Archiv (Bucket `archive`, Aufbewahrung) übernimmt E10; `documents/` ist noch nicht Teil des Offsite-Backups (E12).
+- SSRF-Schutz für beliebige Ziele, Rate-Limits und Blocklist: E05-10 (Anhänge werden nur von der Origin eines verknüpften Partners geholt).
+
+### Tests
+
+- `crates/federation/src/document.rs`: Prüfregeln (Beispiele aus `docs/ns/v1/examples`, Absender, Adressat, Origin, Anhänge, Zustandsautomat).
+- `crates/infra/tests/federation_documents.rs`: Speichern, Idempotenz, Statusregeln.
+- `crates/api/tests/federation_documents.rs`: zwei bzw. drei echte Instanzen über Loopback-HTTP mit RustFS: Rechnung kommt als Entwurf an, Statusfluss
+  bis `paid`, Auslieferung nur an den Adressaten, falsche Prüfsumme, nicht verknüpfter Partner, ungültige Anfragen, ausgefallene Inbox.
+
 ## Eigenes Vokabular (JSON-LD)
 
 Eigener Context `https://fedifinance.org/ns/v1` (Domain vorläufig, [decisions.md](decisions.md) Nr. 9). Die vollständige, offene
@@ -399,7 +466,7 @@ cargo tree -e normal --prefix none | sort -u              # chrono, rsa, webpki-
 ActivityPub ist der native Weg zwischen FediFinance-Servern. Für Partner ohne FediFinance sind Brücken vorgesehen:
 **Peppol** (optional, [peppol.md](peppol.md), E18) und E-Mail/Download (E05-11). Das Backend wählt den Kanal je Partner
 (ActivityPub → Peppol → E-Mail/Download) über eine gemeinsame Transport-Schnittstelle (`DocumentTransport`); die
-Belegzustellung (E05-08) wird bereits dahinter implementiert. Peppol-Rechnungsantworten (Invoice Response)
+Die Belegzustellung (E05-08) ist bereits dahinter umgesetzt ([Abschnitt](#belegzustellung-e05-08)). Peppol-Rechnungsantworten (Invoice Response)
 werden auf `ff:InvoiceStatus` abgebildet.
 
 ## Offene Punkte

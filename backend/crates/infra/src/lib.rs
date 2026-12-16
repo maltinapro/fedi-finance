@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod db;
 pub mod error;
+pub mod federation_documents;
 pub mod federation_inbox;
 pub mod federation_keys;
 pub mod federation_links;

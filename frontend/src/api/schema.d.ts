@@ -193,6 +193,82 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/federation/documents': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The documents exchanged with partners, newest first. */
+    get: operations['list_documents']
+    put?: never
+    /**
+     * Sends an invoice to a linked partner. The partner receives it as a draft and reports back with status reports.
+     *     The invoice is stored even if the delivery fails (`502`); its state is then `failed`.
+     */
+    post: operations['create_document']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/documents/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One document with its invoice, attachments and status reports. */
+    get: operations['get_document']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/documents/{id}/files/{position}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Downloads an attachment of a document. */
+    get: operations['download_file']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/documents/{id}/status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Reports the status of a received invoice to the partner that sent it. The first report is made automatically
+     *     (`received`); after that every status but `received` may follow until the invoice is `rejected` or `paid`. The
+     *     report is stored only after the partner got it (`502` otherwise, nothing changes).
+     */
+    post: operations['report_document']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/federation/keys': {
     parameters: {
       query?: never
@@ -696,6 +772,43 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/invoices/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The `ff:Invoice` with this id, for the partner it was addressed to (a request signed by that partner). Everybody
+     *     else gets `401` or `404`: invoices are not public.
+     */
+    get: operations['invoice_object']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/invoices/{id}/attachments/{position}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** An attachment of an invoice (PDF, XML), for the partner the invoice was addressed to. */
+    get: operations['invoice_attachment']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/nodeinfo/2.1': {
     parameters: {
       query?: never
@@ -948,6 +1061,77 @@ export interface components {
        */
       roles: string[]
     }
+    DocumentDetail: components['schemas']['DocumentItem'] & {
+      /** @description Why an outgoing delivery failed. */
+      delivery_error?: string | null
+      files: components['schemas']['DocumentFile'][]
+      /** @description The `ff:Invoice` as sent or received. */
+      invoice: Record<string, never>
+      statuses: components['schemas']['DocumentStatus'][]
+    }
+    DocumentFile: {
+      media_type: string
+      name?: string | null
+      /**
+       * Format: int32
+       * @description Position, starting at 0; part of the download path.
+       */
+      position: number
+      role: string
+      /** @description SHA-256 of the content, lower-case hex. */
+      sha256: string
+      /** Format: int64 */
+      size: number
+    }
+    DocumentItem: {
+      /** Format: date-time */
+      created_at: string
+      currency: string
+      /** @description `outgoing` (sent by this instance) or `incoming` (received). */
+      direction: string
+      /** @description Decimal string. */
+      gross_total: string
+      /** Format: uuid */
+      id: string
+      invoice_number: string
+      /** @description `YYYY-MM-DD` */
+      issue_date: string
+      /** @description The `id` of the `ff:Invoice` object. */
+      object_id: string
+      partner_domain: string
+      /** @description outgoing: `pending`, `delivered`, `failed`; incoming: `draft`, `rejected`. */
+      state: string
+      /**
+       * @description The latest status of the recipient: `received`, `in_process`, `under_query`, `conditionally_accepted`,
+       *     `accepted`, `rejected`, `paid`.
+       */
+      status?: string | null
+      status_reason?: string | null
+    }
+    DocumentPage: {
+      items: components['schemas']['DocumentItem'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /** Format: int64 */
+      total: number
+    }
+    DocumentStatus: {
+      /** @description Whether a `sent` report reached the partner. */
+      delivered: boolean
+      /** @description `sent` (by this instance) or `received`. */
+      direction: string
+      /** @description The `id` of the `ff:InvoiceStatus` object. */
+      id: string
+      paid_amount?: string | null
+      payment_date?: string | null
+      payment_reference?: string | null
+      /** Format: date-time */
+      published: string
+      reason?: string | null
+      status: string
+    }
     /**
      * @description Preferred format for e-invoices to this partner (E07, E10).
      * @enum {string}
@@ -1082,6 +1266,20 @@ export interface components {
       /** @description Stable user id (the `sub` claim). */
       subject: string
       username?: string | null
+    }
+    /** @description An attachment of an invoice to send. */
+    NewAttachment: {
+      /** @description The content, base64 (standard alphabet), 1 byte to 10 MiB. */
+      content_base64: string
+      /** @example application/pdf */
+      media_type: string
+      /** @description File name, for the recipient. */
+      name?: string | null
+      /**
+       * @description `pdf` (exactly the legally binding invoice), `xml` (e-invoice data) or `other`; at least one `pdf`.
+       * @example pdf
+       */
+      role: string
     }
     /** @description Parts of the backup that FediFinance does not take over. */
     NotImported: {
@@ -1296,6 +1494,21 @@ export interface components {
        */
       type: string
     }
+    ReportStatus: {
+      /** @description Decimal string. */
+      paid_amount?: string | null
+      /** @description Required for `paid`: `YYYY-MM-DD`. */
+      payment_date?: string | null
+      payment_reference?: string | null
+      /** @description Required for `rejected`, `under_query` and `conditionally_accepted`. */
+      reason?: string | null
+      /**
+       * @description `in_process`, `under_query`, `conditionally_accepted`, `accepted`, `rejected` or `paid`. `received` is
+       *     reported automatically when an invoice arrives.
+       * @example accepted
+       */
+      status: string
+    }
     RequestLink: {
       /**
        * @description Domain of the partner's FediFinance instance, e.g. `f2.com` (no scheme, no path).
@@ -1339,6 +1552,20 @@ export interface components {
     }
     /** @enum {string} */
     RowStatus: 'created' | 'duplicate' | 'error'
+    SendInvoice: {
+      /** @description 1 to 10 attachments, at least one `pdf`. */
+      attachments: components['schemas']['NewAttachment'][]
+      /**
+       * @description The `ff:Invoice` without what this instance sets: `id`, `type`, `attributedTo`, `to`, `published` and
+       *     `attachment` (see `docs/vocabulary.md`, `docs/ns/v1/schema/invoice.schema.json`).
+       */
+      invoice: Record<string, never>
+      /**
+       * @description Domain of the linked partner.
+       * @example f2.com
+       */
+      partner_domain: string
+    }
     Status: {
       /** @example ok */
       status: string
@@ -2389,6 +2616,355 @@ export interface operations {
       }
       /** @description The company is not configured yet */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_documents: {
+    parameters: {
+      query?: {
+        /** @description Only `outgoing` or only `incoming` documents. */
+        direction?: string
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of documents */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DocumentPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_document: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SendInvoice']
+      }
+    }
+    responses: {
+      /** @description The invoice was delivered */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DocumentDetail']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.release is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not linked */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The request is larger than 32 MiB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The invoice or an attachment is invalid */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not reachable or refused the invoice */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not configured or not available */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_document: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the document */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The document */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DocumentDetail']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such document, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  download_file: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the document */
+        id: string
+        /** @description Position of the attachment, starting at 0 */
+        position: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The content of the attachment, with its media type */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such attachment, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not available */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  report_document: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the received document */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReportStatus']
+      }
+    }
+    responses: {
+      /** @description The report was delivered; the document with its new status */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DocumentDetail']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such document, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The document was not received, the partner is not linked, or the status cannot follow the current one */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The status is unknown or lacks its reason or payment date */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The partner is not reachable or refused the report */
+      502: {
         headers: {
           [name: string]: unknown
         }
@@ -4134,7 +4710,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem']
         }
       }
-      /** @description The activity names another actor than the signer */
+      /** @description The activity names another actor than the signer, or an `Update`, or a `Create` of an invoice or status report, comes from an instance that is not linked */
       403: {
         headers: {
           [name: string]: unknown
@@ -4172,6 +4748,97 @@ export interface operations {
       }
       /** @description The instance of the sender could not be reached to fetch its key */
       502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  invoice_object: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the invoice */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The invoice */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/activity+json': unknown
+        }
+      }
+      /** @description The request is not signed, or the signature is not valid */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such invoice for the signing instance, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  invoice_attachment: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the invoice */
+        id: string
+        /** @description Position of the attachment, starting at 0 */
+        position: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The content of the attachment, with its media type */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The request is not signed, or the signature is not valid */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such attachment for the signing instance, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not available */
+      503: {
         headers: {
           [name: string]: unknown
         }
