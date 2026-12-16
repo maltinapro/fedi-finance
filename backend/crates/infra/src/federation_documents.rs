@@ -261,7 +261,8 @@ impl FederationDocuments {
         .await?)
     }
 
-    /// Records how the delivery of an outgoing invoice ended: `delivered`, or `failed` with the reason.
+    /// Records how the delivery of an outgoing invoice stands: `delivered`, `pending` (an attempt failed, another
+    /// follows) or `failed` (given up), the last two with the reason. A delivered invoice stays delivered.
     pub async fn set_delivery(
         &self,
         id: Uuid,
@@ -270,7 +271,7 @@ impl FederationDocuments {
     ) -> Result<(), InfraError> {
         sqlx::query(
             "UPDATE federation_documents SET state = $2, delivery_error = $3, updated_at = clock_timestamp() \
-             WHERE id = $1 AND direction = 'outgoing'",
+             WHERE id = $1 AND direction = 'outgoing' AND (state <> 'delivered' OR $2 = 'delivered')",
         )
         .bind(id)
         .bind(state)

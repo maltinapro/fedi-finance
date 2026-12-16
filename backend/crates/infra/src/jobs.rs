@@ -5,6 +5,8 @@
 //! * Jobs whose worker disappeared (crash) are re-queued after a visibility timeout (at-least-once delivery:
 //!   handlers must be idempotent).
 //! * An optional idempotency key makes [`JobQueue::enqueue`] a no-op for duplicates.
+//! * A job that used all its attempts stays `failed` (the dead letters): [`JobQueue::list`] and [`JobQueue::counts`]
+//!   show them, [`JobQueue::requeue`] gives one another round.
 
 use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc, time::Duration};
 
@@ -20,6 +22,13 @@ pub const AUDIT_VERIFY_KIND: &str = "audit.verify_chain";
 
 const DEFAULT_MAX_ATTEMPTS: i32 = 5;
 
+/// The columns of [`Job`], for `SELECT` and `RETURNING`.
+macro_rules! job_columns {
+    () => {
+        "id, kind, payload, state, attempts, max_attempts, run_at, last_error, created_at, finished_at"
+    };
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobState {
     Queued,
@@ -29,6 +38,15 @@ pub enum JobState {
 }
 
 impl JobState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Succeeded => "succeeded",
+            Self::Failed => "failed",
+        }
+    }
+
     fn parse(value: &str) -> Result<Self, InfraError> {
         match value {
             "queued" => Ok(Self::Queued),
@@ -51,6 +69,9 @@ pub struct Job {
     pub max_attempts: i32,
     pub run_at: OffsetDateTime,
     pub last_error: Option<String>,
+    pub created_at: OffsetDateTime,
+    /// When the job succeeded or ran out of attempts.
+    pub finished_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +83,8 @@ pub struct NewJob {
     pub max_attempts: i32,
     /// Earliest start time; `None` means immediately.
     pub run_at: Option<OffsetDateTime>,
+    /// Backoff of this job; `None` means the policy of the queue.
+    pub backoff: Option<RetryPolicy>,
 }
 
 impl NewJob {
@@ -72,6 +95,7 @@ impl NewJob {
             idempotency_key: None,
             max_attempts: DEFAULT_MAX_ATTEMPTS,
             run_at: None,
+            backoff: None,
         }
     }
 
@@ -87,6 +111,12 @@ impl NewJob {
 
     pub fn run_at(mut self, run_at: OffsetDateTime) -> Self {
         self.run_at = Some(run_at);
+        self
+    }
+
+    /// Retries this job with `backoff` instead of the policy of the queue.
+    pub fn backoff(mut self, backoff: RetryPolicy) -> Self {
+        self.backoff = Some(backoff);
         self
     }
 }
@@ -140,8 +170,8 @@ impl JobQueue {
             ));
         }
         let inserted: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO jobs (kind, payload, idempotency_key, max_attempts, run_at) \
-             VALUES ($1, $2, $3, $4, COALESCE($5, now())) \
+            "INSERT INTO jobs (kind, payload, idempotency_key, max_attempts, run_at, backoff_base_secs, backoff_max_secs) \
+             VALUES ($1, $2, $3, $4, COALESCE($5, now()), $6, $7) \
              ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING \
              RETURNING id",
         )
@@ -150,6 +180,8 @@ impl JobQueue {
         .bind(&job.idempotency_key)
         .bind(job.max_attempts)
         .bind(job.run_at)
+        .bind(job.backoff.map(|backoff| backoff.base.as_secs_f64()))
+        .bind(job.backoff.map(|backoff| backoff.max.as_secs_f64()))
         .fetch_optional(&self.pool)
         .await?;
         if let Some(id) = inserted {
@@ -163,24 +195,27 @@ impl JobQueue {
     }
 
     pub async fn get(&self, id: Uuid) -> Result<Option<Job>, InfraError> {
-        let row = sqlx::query(
-            "SELECT id, kind, payload, state, attempts, max_attempts, run_at, last_error FROM jobs WHERE id = $1",
-        )
-            .bind(id)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(concat!(
+            "SELECT ",
+            job_columns!(),
+            " FROM jobs WHERE id = $1"
+        ))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
         row.as_ref().map(job_from_row).transpose()
     }
 
     /// Claims the next due job of one of the given kinds and marks it as running.
     pub async fn claim_next(&self, kinds: &[String]) -> Result<Option<Job>, InfraError> {
-        let row = sqlx::query(
+        let row = sqlx::query(concat!(
             "UPDATE jobs SET state = 'running', attempts = attempts + 1, locked_at = now(), updated_at = now() \
              WHERE id = ( \
                  SELECT id FROM jobs WHERE state = 'queued' AND run_at <= now() AND kind = ANY($1) \
                  ORDER BY run_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1) \
-             RETURNING id, kind, payload, state, attempts, max_attempts, run_at, last_error",
-        )
+             RETURNING ",
+            job_columns!()
+        ))
         .bind(kinds)
         .fetch_optional(&self.pool)
         .await?;
@@ -204,7 +239,8 @@ impl JobQueue {
             "UPDATE jobs SET \
                  state = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END, \
                  run_at = CASE WHEN attempts >= max_attempts THEN run_at \
-                     ELSE now() + make_interval(secs => LEAST($3 * power(2, attempts - 1), $4)) END, \
+                     ELSE now() + make_interval(secs => LEAST( \
+                         COALESCE(backoff_base_secs, $3) * power(2, attempts - 1), COALESCE(backoff_max_secs, $4))) END, \
                  finished_at = CASE WHEN attempts >= max_attempts THEN now() END, \
                  locked_at = NULL, last_error = $2, updated_at = now() \
              WHERE id = $1 AND state = 'running'",
@@ -216,6 +252,72 @@ impl JobQueue {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// One page of the jobs of `kind` (optionally only those in `state`), the newest first, and the number of all
+    /// jobs that match.
+    pub async fn list(
+        &self,
+        kind: &str,
+        state: Option<JobState>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<(Vec<Job>, i64), InfraError> {
+        let state = state.map(JobState::as_str);
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM jobs WHERE kind = $1 AND ($2::text IS NULL OR state = $2)",
+        )
+        .bind(kind)
+        .bind(state)
+        .fetch_one(&self.pool)
+        .await?;
+        let rows = sqlx::query(concat!(
+            "SELECT ",
+            job_columns!(),
+            " FROM jobs WHERE kind = $1 AND ($2::text IS NULL OR state = $2) \
+             ORDER BY created_at DESC, id LIMIT $3 OFFSET $4"
+        ))
+        .bind(kind)
+        .bind(state)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+        let jobs = rows.iter().map(job_from_row).collect::<Result<_, _>>()?;
+        Ok((jobs, total))
+    }
+
+    /// The number of jobs of `kind` per state.
+    pub async fn counts(&self, kind: &str) -> Result<JobCounts, InfraError> {
+        let rows =
+            sqlx::query("SELECT state, count(*) AS jobs FROM jobs WHERE kind = $1 GROUP BY state")
+                .bind(kind)
+                .fetch_all(&self.pool)
+                .await?;
+        let mut counts = JobCounts::default();
+        for row in rows {
+            let jobs: i64 = row.try_get("jobs")?;
+            match JobState::parse(&row.try_get::<String, _>("state")?)? {
+                JobState::Queued => counts.queued = jobs,
+                JobState::Running => counts.running = jobs,
+                JobState::Succeeded => counts.succeeded = jobs,
+                JobState::Failed => counts.failed = jobs,
+            }
+        }
+        Ok(counts)
+    }
+
+    /// Gives a `failed` job (a dead letter) another round: it is queued again, due now, with all its attempts.
+    /// Returns `false` if there is no such job in the state `failed`.
+    pub async fn requeue(&self, id: Uuid) -> Result<bool, InfraError> {
+        let result = sqlx::query(
+            "UPDATE jobs SET state = 'queued', attempts = 0, run_at = now(), locked_at = NULL, finished_at = NULL, \
+             updated_at = now() WHERE id = $1 AND state = 'failed'",
+        )
+        .bind(id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
     }
 
     /// Re-queues (or fails, if out of attempts) jobs that have been running for longer than `visibility_timeout`,
@@ -235,6 +337,16 @@ impl JobQueue {
     }
 }
 
+/// The number of jobs of a kind per state, see [`JobQueue::counts`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct JobCounts {
+    pub queued: i64,
+    pub running: i64,
+    pub succeeded: i64,
+    /// The dead letters: jobs that used all their attempts.
+    pub failed: i64,
+}
+
 fn job_from_row(row: &PgRow) -> Result<Job, InfraError> {
     Ok(Job {
         id: row.try_get("id")?,
@@ -245,6 +357,8 @@ fn job_from_row(row: &PgRow) -> Result<Job, InfraError> {
         max_attempts: row.try_get("max_attempts")?,
         run_at: row.try_get("run_at")?,
         last_error: row.try_get("last_error")?,
+        created_at: row.try_get("created_at")?,
+        finished_at: row.try_get("finished_at")?,
     })
 }
 

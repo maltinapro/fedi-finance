@@ -74,7 +74,9 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::documents::list_documents,
         crate::federation::documents::get_document,
         crate::federation::documents::download_file,
-        crate::federation::documents::report_document
+        crate::federation::documents::report_document,
+        crate::federation::deliveries::list_deliveries,
+        crate::federation::deliveries::retry_delivery
     ),
     components(schemas(
         error::Problem,
@@ -126,7 +128,10 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::documents::DocumentFile,
         crate::federation::documents::DocumentStatus,
         crate::federation::documents::DocumentDetail,
-        crate::federation::documents::ReportStatus
+        crate::federation::documents::ReportStatus,
+        crate::federation::deliveries::DeliveryItem,
+        crate::federation::deliveries::DeliveryCounts,
+        crate::federation::deliveries::DeliveryPage
     )),
     modifiers(&BearerAuth),
     tags(

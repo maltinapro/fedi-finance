@@ -33,7 +33,10 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::{DeliveryError, DiscoveryError, Federation, enabled};
+use super::{
+    DeliveryError, DiscoveryError, Federation, deliveries::Delivery, enabled,
+    transport::ActivityPubTransport,
+};
 use crate::{
     AppState,
     auth::Authenticated,
@@ -280,20 +283,18 @@ impl Federation {
         Err(LinkError::Conflict)
     }
 
-    /// Delivers the answer to a request of the partner. The link is made already, so a failure is only logged: the
-    /// partner can ask again.
+    /// Delivers the answer to a request of the partner. The link is made already; if the partner cannot be reached,
+    /// the answer is queued and delivered later ([`super::deliveries`]).
     async fn answer(&self, domain: &Domain, actor_url: &str, message: &Message) {
-        let delivered = async {
-            let instance = self.discovery.resolve(domain.as_str()).await?;
-            let inbox = instance.actor.inbox.clone().ok_or(LinkError::NoInbox)?;
-            let activity = self.handshake_activity(message, actor_url);
-            self.deliver(&inbox, activity.to_string().as_bytes())
-                .await?;
-            Ok::<(), LinkError>(())
-        }
-        .await;
-        if let Err(error) = delivered {
-            tracing::warn!(%error, %domain, "federation link: the answer could not be delivered");
+        let delivery = Delivery::Handshake {
+            partner: domain.to_string(),
+            activity: self.handshake_activity(message, actor_url),
+        };
+        if let Err(error) = self
+            .deliver_reliably(&ActivityPubTransport::new(self), delivery)
+            .await
+        {
+            tracing::warn!(%error, %domain, "federation link: the answer could not be queued");
         }
     }
 

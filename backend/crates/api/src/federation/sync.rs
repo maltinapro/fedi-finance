@@ -34,8 +34,11 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use utoipa::ToSchema;
 
 use super::{
-    Federation, enabled,
+    Federation,
+    deliveries::Delivery,
+    enabled,
     links::{LinkError, parse_domain},
+    transport::ActivityPubTransport,
 };
 use crate::{
     AppState,
@@ -191,8 +194,8 @@ impl Federation {
         Ok(())
     }
 
-    /// Delivers the company to every linked partner. A partner that cannot be reached is skipped (and logged); a
-    /// manual sync or the next change brings it up to date.
+    /// Delivers the company to every linked partner. A partner that cannot be reached gets it later: the delivery is
+    /// queued and tried again ([`super::deliveries`]); the version rule makes a late `Update` harmless.
     pub async fn push_company_to_partners(&self) {
         let links = match self.links(Some(LinkState::Linked)).await {
             Ok(links) => links,
@@ -201,12 +204,30 @@ impl Federation {
                 return;
             }
         };
+        let company = match self.own_actor(Audience::Partner).await {
+            Ok(actor) => actor.company_data(),
+            Err(error) => {
+                tracing::warn!(?error, "federation sync: the company could not be read");
+                return;
+            }
+        };
+        let transport = ActivityPubTransport::new(self);
         for link in links {
-            let Ok(domain) = Domain::parse(&link.domain) else {
-                continue;
+            let activity = json!({
+                "@context": [ACTIVITYSTREAMS_CONTEXT, FEDIFINANCE_CONTEXT],
+                "id": self.new_activity_id(),
+                "type": "Update",
+                "actor": self.actor_url(),
+                "to": [link.actor_url],
+                "published": OffsetDateTime::now_utc().format(&Rfc3339).unwrap_or_default(),
+                "object": company,
+            });
+            let delivery = Delivery::CompanyUpdate {
+                partner: link.domain.clone(),
+                activity,
             };
-            if let Err(error) = self.push_company(&domain).await {
-                tracing::warn!(?error, %domain, "federation sync: the company could not be delivered to the partner");
+            if let Err(error) = self.deliver_reliably(&transport, delivery).await {
+                tracing::error!(%error, domain = %link.domain, "federation sync: the company could not be queued for the partner");
             }
         }
     }

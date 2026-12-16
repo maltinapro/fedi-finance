@@ -6,8 +6,8 @@
 //!   The attachments are stored in the bucket `data` (`documents/outgoing/<id>/<n>`), the invoice gets its `id`, the
 //!   SHA-256 and size of every attachment, and is delivered to the partner in a `Create` activity. The attachments
 //!   are not part of the activity: the partner fetches them with a signed `GET` from `/invoices/<id>/attachments/<n>`
-//!   on this instance, which serves only the addressee of the invoice. A delivery that fails is recorded (`failed`);
-//!   there is no retry until E05-09.
+//!   on this instance, which serves only the addressee of the invoice. A delivery that fails stays `pending` and is
+//!   tried again by the queue ([`super::deliveries`], E05-09); once it is given up the invoice is `failed`.
 //! - **Receiving.** `POST /inbox` takes a `Create` with an `ff:Invoice` from a linked partner, checks it, fetches the
 //!   attachments from the origin of the sender and compares size and SHA-256. The invoice becomes a **draft**
 //!   (`incoming`, state `draft`); nothing is booked or paid without a user. The partner is told `received`. If an
@@ -54,7 +54,9 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::{
-    Federation, enabled,
+    Federation,
+    deliveries::{Delivery, Outcome},
+    enabled,
     inbox::{self, Sender},
     links::parse_domain,
     transport::{ActivityPubTransport, DocumentTransport},
@@ -194,7 +196,8 @@ fn now() -> (OffsetDateTime, String) {
 impl Federation {
     /// Sends an invoice to the linked partner `partner`: stores the attachments, builds the `ff:Invoice` from the
     /// `fields` (everything but what this instance sets itself: `id`, `type`, `attributedTo`, `to`, `published`,
-    /// `attachment`), checks it as the partner will, and delivers it with `transport`.
+    /// `attachment`), checks it as the partner will, and delivers it with `transport`. If the partner cannot be
+    /// reached the invoice is `pending` and the queue tries again.
     pub async fn send_invoice(
         &self,
         store: &DataStore,
@@ -306,15 +309,16 @@ impl Federation {
         if !stored {
             return Err(ApiError::internal("a document with this id exists already"));
         }
-        let delivery = transport.send_invoice(partner, &object).await;
-        match &delivery {
-            Ok(()) => self.documents.set_delivery(id, "delivered", None).await?,
-            Err(error) => {
-                self.documents
-                    .set_delivery(id, "failed", Some(&error.to_string()))
-                    .await?;
-            }
-        }
+        let delivery = self
+            .deliver_reliably(
+                transport,
+                Delivery::Invoice {
+                    partner: partner.to_string(),
+                    document: id,
+                    object: object.clone(),
+                },
+            )
+            .await?;
         self.audit
             .append(
                 NewAuditEntry::new(by, "federation.invoice_sent")
@@ -322,11 +326,10 @@ impl Federation {
                     .payload(json!({
                         "partner": partner.as_str(),
                         "transport": transport.name(),
-                        "delivered": delivery.is_ok(),
+                        "delivered": delivery == Outcome::Delivered,
                     })),
             )
             .await?;
-        delivery?;
         self.documents
             .get(id)
             .await?
@@ -459,7 +462,7 @@ impl Federation {
             Some(reason) => Report::new(InvoiceStatus::Rejected, Some(reason)),
             None => Report::new(InvoiceStatus::Received, None),
         };
-        // The invoice is stored; whether the partner learns about it is logged, a retry is up to E05-09.
+        // The invoice is stored; if the partner cannot be told now, the queue tells it later.
         if let Err(error) = self.report_status(transport, &stored, report, true).await {
             tracing::warn!(?error, document = %id, "documents: the partner could not be told about the receipt");
         }
@@ -528,8 +531,9 @@ impl Federation {
     }
 
     /// Reports `report` for the incoming `document` to the partner that sent it. With `record_first` the report is
-    /// stored before it is delivered (and kept, marked as not delivered, if delivery fails); otherwise it is stored
-    /// only after the partner got it, so that a failure leaves no trace and the user can try again.
+    /// stored before it is delivered (and kept, marked as not delivered, until the queue has delivered it);
+    /// otherwise it is stored only after the partner got it, so that a failure leaves no trace and the user can try
+    /// again.
     pub async fn report_status(
         &self,
         transport: &dyn DocumentTransport,
@@ -585,10 +589,19 @@ impl Federation {
         if record_first {
             self.documents.record_status(document.id, &record).await?;
         }
-        transport.send_status(&partner, &object).await?;
         if record_first {
-            self.documents.mark_status_delivered(&status_id).await?;
+            self.deliver_reliably(
+                transport,
+                Delivery::InvoiceStatus {
+                    partner: partner.to_string(),
+                    document: document.id,
+                    status_id: status_id.clone(),
+                    object,
+                },
+            )
+            .await?;
         } else {
+            transport.send_status(&partner, &object).await?;
             self.documents.record_status(document.id, &record).await?;
         }
         self.audit
@@ -969,7 +982,8 @@ async fn detail(
 }
 
 /// Sends an invoice to a linked partner. The partner receives it as a draft and reports back with status reports.
-/// The invoice is stored even if the delivery fails (`502`); its state is then `failed`.
+/// If the partner cannot be reached, the invoice is stored all the same (`202`, state `pending`) and delivered later;
+/// the queue tries again, and the state is `failed` only once it has given up (`federation.deliveries`).
 #[utoipa::path(
     post,
     path = "/api/v1/federation/documents",
@@ -978,6 +992,7 @@ async fn detail(
     request_body = SendInvoice,
     responses(
         (status = 201, description = "The invoice was delivered", body = DocumentDetail),
+        (status = 202, description = "The partner could not be reached; the invoice is stored (state `pending`) and delivered later", body = DocumentDetail),
         (status = 401, description = "The access token is missing, invalid or expired",
             body = Problem, content_type = "application/problem+json"),
         (status = 403, description = "The permission documents.release is missing",
@@ -989,8 +1004,6 @@ async fn detail(
         (status = 413, description = "The request is larger than 32 MiB",
             body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "The invoice or an attachment is invalid",
-            body = Problem, content_type = "application/problem+json"),
-        (status = 502, description = "The partner is not reachable or refused the invoice",
             body = Problem, content_type = "application/problem+json"),
         (status = 503, description = "The file storage is not configured or not available",
             body = Problem, content_type = "application/problem+json"),
@@ -1033,10 +1046,12 @@ pub async fn create_document(
             &identity.actor(),
         )
         .await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(detail(federation, document).await?),
-    ))
+    let status = if document.state == "delivered" {
+        StatusCode::CREATED
+    } else {
+        StatusCode::ACCEPTED
+    };
+    Ok((status, Json(detail(federation, document).await?)))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
