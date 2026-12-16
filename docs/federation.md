@@ -551,7 +551,7 @@ UI: Tab *Föderiert* auf `/partners` mit der Karte *Partner per Domain hinzufüg
 
 Ein Compose-Stack in `deploy/federation/` startet drei echte FediFinance-Instanzen, die sich über HTTP gegenseitig erreichen. Er ist getrennt vom
 Entwicklungsstack (`deploy/dev/`, eigenes Compose-Projekt `fedifinance-federation`, eigene Ports) und dient den End-to-End-Tests der Föderation; E05-13
-(Demo-Szenario Unternehmensgruppe) baut darauf auf.
+(Demo-Szenario Unternehmensgruppe, [unten](#demo-szenario-unternehmensgruppe-e05-13)) baut darauf auf.
 
 | Baustein | Aufgabe |
 | --- | --- |
@@ -584,6 +584,38 @@ Container-Logs aus und räumt immer auf. Der Job `dev-environment` validiert zus
 - Der Stand-in-IdP ersetzt Rauthy nur für die Tokenprüfung; Login, Rollenpflege und Rauthy-Konfiguration prüfen `make dev-check-idp` und `api/tests/rauthy.rs`.
 - Kein TLS und keine echten Domains: die Prüfungen des strengen Modus (öffentliche Adressen, DNS-Rebinding) decken die Tests in `api/tests/federation_security.rs` ab.
 - Der Stack ist ein Test- und Demo-Werkzeug, keine Produktionsvorlage (Zugangsdaten und Schlüssel sind Testwerte).
+
+## Demo-Szenario Unternehmensgruppe (E05-13)
+
+Der Kern-USP ohne fremde Partner: eine Holding und zwei Tochtergesellschaften betreiben je eine eigene Instanz und führen den Beleg- und Datenaustausch
+einer Unternehmensgruppe vor. Das Szenario läuft auf der [Föderations-Testumgebung](#föderations-testumgebung-e05-12) (`f1` = *Muster Holding GmbH*,
+`f2` = *Muster Vertrieb GmbH*, `f3` = *Muster Produktion GmbH*) und eignet sich für Demos und Pilotkunden
+([market.md](market.md#6-positionierungsvorschlag)).
+
+**Ein Befehl:** `make dev-demo` (Docker und Node ≥ 20; `FEDERATION_NO_BUILD=1` verwendet ein vorhandenes `fedifinance-api:federation-test`). Der Befehl setzt den
+Stack zurück (`down -v`), startet ihn frisch und führt `deploy/federation/demo.mjs` aus (keine Abhängigkeiten, nur die API der Instanzen). Das Skript
+erzählt den Ablauf auf der Konsole und bricht mit Exit-Code 1 ab, sobald ein Schritt nicht wie beschrieben funktioniert; es läuft deshalb auch im CI-Job
+`federation-e2e` (nach dem E2E-Test). Danach laufen die Instanzen weiter (Ports `18081`–`18083`, Token über `POST http://127.0.0.1:18090/token?roles=owner`),
+sodass sich jede Instanz mit `curl` oder dem Frontend ansehen lässt; `make dev-federation-down` räumt auf.
+
+Ablauf:
+
+| Schritt | Was passiert | Was gezeigt wird |
+| --- | --- | --- |
+| 0 | Warten auf die Instanzen, Token holen; Abbruch, wenn die Instanzen Daten eines früheren Laufs enthalten | – |
+| 1 | Je Instanz Unternehmensstammdaten (`PUT /api/v1/company`) und Artikel (`POST /api/v1/articles`: Konzernumlage, Vertriebsleistung, Fertigungsteil, Lohnfertigung) | Sichtbarkeit je Feld: öffentlich nur Name und Anschrift, E-Mail/USt-IdNr./Geschäftsführung nur für verbundene Partner, Telefon privat |
+| 2 | Holding → Vertrieb, Holding → Produktion, Vertrieb → Produktion: `POST /api/v1/partners/federated` (nur die Domain), Annahme durch die Gegenseite; danach tragen die Töchter die Holding bzw. den Schwesterbetrieb ebenfalls als Partner ein | Partner per Domain, Handshake, Stammdatenabgleich (Partneransicht mit E-Mail, ohne Telefon) |
+| 3 | Vier Rechnungen mit PDF und XML (`POST /api/v1/federation/documents`): Holding → Vertrieb und Holding → Produktion (Konzernumlage), Produktion → Vertrieb (Teile und Lohnfertigung), Vertrieb → Holding (Vertriebsleistung) | gegenseitige Rechnungen, signierte Zustellung, Beträge als Dezimal-Strings |
+| 4 | Jede Rechnung liegt beim Empfänger als **Entwurf** (Eingangsrechnung), der Aussteller sieht die automatische Empfangsbestätigung `received` | Eingangsrechnung als Entwurf, Empfangsbestätigung |
+| 5 | Der Empfänger meldet `ff:InvoiceStatus` zurück: `in_process` → `accepted` → `paid` (mit Datum, Betrag, Verwendungszweck); bei der Teile-Rechnung zuerst eine Rückfrage `under_query` (ohne Begründung `422`); die Vertriebsrechnung bleibt `accepted` (offen) | Statusmeldungen, Zahlungsbestätigung, ein offener Posten |
+| 6 | Übersicht je Instanz (Ausgang/Eingang mit Zustand und Status) und der Statusverlauf der Rückfrage-Rechnung; das Skript prüft die Endzustände | Ergebnis |
+
+Die Rechnungsdaten sind Beispieldaten (Beträge in Cent gerechnet, 19 % USt). **PDF und XML sind Platzhalter:** das Skript erzeugt ein kleines gültiges
+PDF und ein minimales XML selbst, im Betrieb kommen beide von PDFCraft ([pdfcraft.md](pdfcraft.md)); das Szenario zeigt den Transport, nicht die Belegerzeugung.
+Die Domains (`f1:8080` …) sind die Namen im Docker-Netz, die Firmennamen stehen nur in den Stammdaten.
+
+Grenzen: Die Rechnungen sind noch nicht gebucht (Buchhaltung folgt ab E06/E07); aus dem Entwurf wird später die Eingangsrechnung. Ein Lauf braucht einen frischen Stack
+(deshalb setzt `make dev-demo` zurück); wer `node deploy/federation/demo.mjs` selbst startet, muss vorher `make dev-federation-down` und `make dev-federation` ausführen.
 
 ## Eigenes Vokabular (JSON-LD)
 

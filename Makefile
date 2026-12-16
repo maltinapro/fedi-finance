@@ -27,7 +27,7 @@ FEDIFINANCE_DATABASE_URL ?= postgres://$(DEV_DB_CREDS)@$(DEV_DB_HOST)/fedifinanc
 export FEDIFINANCE_DATABASE_URL
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp dev-check-s3 dev-federation dev-federation-down dev-check-federation migrate run openapi lint test build fmt helm-lint check
+.PHONY: help dev dev-idp dev-down dev-reset dev-check dev-check-idp dev-check-s3 dev-federation dev-federation-down dev-check-federation dev-demo migrate run openapi lint test build fmt helm-lint check
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -69,6 +69,11 @@ dev-federation: ## Start the federation test stack: three instances f1, f2, f3 (
 
 dev-check-federation: ## E2E test of the federation: link, sync, invoices, outage (needs `make dev-federation`)
 	node --test deploy/federation/e2e.test.mjs
+
+dev-demo: ## Demo scenario company group: holding + two subsidiaries link up, exchange invoices, report payment (starts a fresh federation stack; FEDERATION_NO_BUILD=1 reuses the image)
+	$(FEDERATION_COMPOSE) down -v
+	$(MAKE) dev-federation
+	node deploy/federation/demo.mjs
 
 dev-federation-down: ## Stop the federation test stack and delete its data
 	$(FEDERATION_COMPOSE) down -v
