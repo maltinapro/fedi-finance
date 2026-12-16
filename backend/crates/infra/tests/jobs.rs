@@ -306,3 +306,95 @@ async fn audit_verification_job_succeeds_on_an_intact_log_and_fails_on_a_broken_
     assert_eq!(job.state, JobState::Failed);
     assert!(job.last_error.unwrap().contains("record 1 was modified"));
 }
+
+#[tokio::test]
+async fn a_job_has_its_own_backoff() {
+    let db = TestDb::start().await;
+    // The queue would retry after an hour, the job after a moment.
+    let queue = JobQueue::new(db.pool.clone()).with_retry_policy(RetryPolicy {
+        base: Duration::from_secs(3600),
+        max: Duration::from_secs(3600),
+    });
+    let worker = worker(&queue).register(KIND, |_| async { Err(JobError("down".to_owned())) });
+
+    let job = queue
+        .enqueue(
+            NewJob::new(KIND, json!({}))
+                .max_attempts(3)
+                .backoff(RetryPolicy {
+                    base: Duration::ZERO,
+                    max: Duration::ZERO,
+                }),
+        )
+        .await
+        .unwrap();
+    let mut runs = 0;
+    while worker.run_once().await.unwrap() {
+        runs += 1;
+    }
+    assert_eq!(runs, 3);
+    let job = queue.get(job.id).await.unwrap().unwrap();
+    assert_eq!((job.state, job.attempts), (JobState::Failed, 3));
+    assert!(job.finished_at.is_some());
+}
+
+#[tokio::test]
+async fn dead_letters_are_listed_counted_and_requeued() {
+    let db = TestDb::start().await;
+    let queue = instant_retries(&db);
+    let failing = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let flag = failing.clone();
+    let worker = worker(&queue).register(KIND, move |_| {
+        let failing = flag.clone();
+        async move {
+            if failing.load(Ordering::SeqCst) {
+                Err(JobError("down".to_owned()))
+            } else {
+                Ok(())
+            }
+        }
+    });
+
+    let dead = queue
+        .enqueue(NewJob::new(KIND, json!({"n": 1})).max_attempts(2))
+        .await
+        .unwrap();
+    while worker.run_once().await.unwrap() {}
+    let waiting = queue
+        .enqueue(
+            NewJob::new(KIND, json!({"n": 2}))
+                .run_at(time::OffsetDateTime::now_utc() + time::Duration::hours(1)),
+        )
+        .await
+        .unwrap();
+    queue
+        .enqueue(NewJob::new("other.job", json!({})))
+        .await
+        .unwrap();
+
+    let counts = queue.counts(KIND).await.unwrap();
+    assert_eq!((counts.queued, counts.failed, counts.succeeded), (1, 1, 0));
+    let (all, total) = queue.list(KIND, None, 10, 0).await.unwrap();
+    assert_eq!((all.len(), total), (2, 2));
+    assert_eq!(all[0].id, waiting.id, "the newest first");
+    let (failed, total) = queue
+        .list(KIND, Some(JobState::Failed), 10, 0)
+        .await
+        .unwrap();
+    assert_eq!((failed.len(), total), (1, 1));
+    assert_eq!(failed[0].id, dead.id);
+    let (_, total) = queue.list(KIND, None, 1, 1).await.unwrap();
+    assert_eq!(total, 2, "the total ignores the page");
+
+    // Only a dead letter can be requeued; it gets all its attempts again.
+    assert!(!queue.requeue(waiting.id).await.unwrap());
+    failing.store(false, Ordering::SeqCst);
+    assert!(queue.requeue(dead.id).await.unwrap());
+    assert!(!queue.requeue(dead.id).await.unwrap());
+    let job = queue.get(dead.id).await.unwrap().unwrap();
+    assert_eq!((job.state, job.attempts), (JobState::Queued, 0));
+    assert!(worker.run_once().await.unwrap());
+    let job = queue.get(dead.id).await.unwrap().unwrap();
+    assert_eq!(job.state, JobState::Succeeded);
+    assert_eq!(queue.counts(KIND).await.unwrap().succeeded, 1);
+}

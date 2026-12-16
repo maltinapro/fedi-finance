@@ -271,6 +271,9 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
   **mindestens einmal**: Handler müssen idempotent sein.
 - **Retry:** Fehlschläge werden mit exponentiellem Backoff (`Basis · 2^(Versuche-1)`, begrenzt) neu eingeplant, nach
   `max_attempts` ist der Job `failed`. Hängende `running`-Jobs werden nach dem Sichtbarkeits-Timeout wieder freigegeben.
+- **Backoff je Job:** `NewJob::backoff(RetryPolicy)` überschreibt die Richtlinie der Queue für einen Job (Spalten `backoff_base_secs`/`backoff_max_secs`, E05-09).
+- **Überwachung:** `JobQueue::list` (je Art, optional nach Zustand, seitenweise), `counts` (je Zustand) und `requeue` (ein `failed`-Job, der Dead-Letter, bekommt
+  alle Versuche neu). Genutzt von `GET /api/v1/federation/deliveries` ([federation.md](federation.md#zustellqueue-e05-09)).
 - `Worker` registriert Handler je Job-Art, isoliert Panics eines Handlers (Job gilt als fehlgeschlagen) und endet beim
   Shutdown nach dem laufenden Job.
 

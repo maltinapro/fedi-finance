@@ -1140,6 +1140,183 @@
         ]
       }
     },
+    "/api/v1/federation/deliveries": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "The deliveries that did not succeed at the first attempt (the ones that are tried again, the ones that\nsucceeded later and the dead letters), the newest first, and how many there are per state.",
+        "operationId": "list_deliveries",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only deliveries in this state: `queued`, `running`, `delivered` or `dead`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, starting at 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Items per page, 1 to 100 (default 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of deliveries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/deliveries/{id}/retry": {
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Gives a dead delivery another round: it is queued again with all its retries, due now.",
+        "operationId": "retry_delivery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the delivery",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The delivery, queued again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such delivery, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The delivery is not dead",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/federation/documents": {
       "get": {
         "tags": [
@@ -1242,7 +1419,7 @@
         "tags": [
           "federation"
         ],
-        "summary": "Sends an invoice to a linked partner. The partner receives it as a draft and reports back with status reports.\nThe invoice is stored even if the delivery fails (`502`); its state is then `failed`.",
+        "summary": "Sends an invoice to a linked partner. The partner receives it as a draft and reports back with status reports.\nIf the partner cannot be reached, the invoice is stored all the same (`202`, state `pending`) and delivered later;\nthe queue tries again, and the state is `failed` only once it has given up (`federation.deliveries`).",
         "operationId": "create_document",
         "requestBody": {
           "content": {
@@ -1257,6 +1434,16 @@
         "responses": {
           "201": {
             "description": "The invoice was delivered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The partner could not be reached; the invoice is stored (state `pending`) and delivered later",
             "content": {
               "application/json": {
                 "schema": {
@@ -1317,16 +1504,6 @@
           },
           "422": {
             "description": "The invoice or an attachment is invalid",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "The partner is not reachable or refused the invoice",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4646,6 +4823,151 @@
             "example": [
               "clerk"
             ]
+          }
+        }
+      },
+      "DeliveryCounts": {
+        "type": "object",
+        "description": "The number of deliveries per state, over all pages.",
+        "required": [
+          "queued",
+          "running",
+          "delivered",
+          "dead"
+        ],
+        "properties": {
+          "dead": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Given up. This is the number to watch."
+          },
+          "delivered": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DeliveryItem": {
+        "type": "object",
+        "description": "A delivery to a partner that did not succeed at the first attempt.",
+        "required": [
+          "id",
+          "purpose",
+          "partner_domain",
+          "state",
+          "attempts",
+          "max_attempts",
+          "created_at"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Retries made so far (including the running one)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The document an invoice or status report belongs to."
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the delivery succeeded or was given up."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last attempt failed."
+          },
+          "max_attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Retries after which the delivery is given up."
+          },
+          "next_attempt_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next retry is due; only for `queued`."
+          },
+          "partner_domain": {
+            "type": "string",
+            "description": "Domain of the partner."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "`invoice`, `invoice_status`, `company_update` or `handshake`.",
+            "example": "invoice"
+          },
+          "state": {
+            "type": "string",
+            "description": "`queued` (waits for its next attempt), `running`, `delivered` (a retry succeeded) or `dead` (given up;\n`POST …/retry` tries again).",
+            "example": "queued"
+          }
+        }
+      },
+      "DeliveryPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "per_page",
+          "total",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/DeliveryCounts",
+            "description": "Deliveries per state, whatever state was requested."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Deliveries in the requested state, over all pages.",
+            "minimum": 0
           }
         }
       },
