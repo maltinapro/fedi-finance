@@ -10,6 +10,7 @@ const PAGES = {
   home: '/',
   documents: '/documents',
   partners: '/partners',
+  links: '/partners?tab=links',
   accounting: '/accounting',
   more: '/more',
   company: '/more/company',

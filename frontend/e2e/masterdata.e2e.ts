@@ -18,6 +18,19 @@ test.describe('master data pages', () => {
     await expect(page.getByRole('button', { name: 'Add article' })).toBeVisible()
   })
 
+  test('the owner reaches the links to partner instances', async ({ page }) => {
+    await loginAs(page, 'owner', '/partners')
+    await page.getByRole('tab', { name: /^Links/ }).click()
+    await expect(page).toHaveURL(/tab=links$/)
+    await expect(page.getByRole('button', { name: 'Send request' })).toBeVisible()
+  })
+
+  test('the reader does not get the links tab', async ({ page }) => {
+    await loginAs(page, 'reader', '/partners')
+    await expect(page.getByRole('tab', { name: 'Customers' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: /^Links/ })).toHaveCount(0)
+  })
+
   test('the company page is linked from More and shows the form', async ({ page }) => {
     await loginAs(page, 'owner', '/more')
     await page.getByRole('link', { name: 'Company & appearance' }).click()

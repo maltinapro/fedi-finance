@@ -286,6 +286,20 @@ describe('Shell', () => {
       expect(screen.getByTestId('where').textContent).toBe('/partners?partner=p1')
     })
 
+    it('opens the link of a partner instance from its notification', async () => {
+      inbox.items = [
+        item('n1', {
+          kind: 'federation.link_requested',
+          entity_type: 'federation_link',
+          entity_id: 'f2.com',
+        }),
+      ]
+      renderShell([], [])
+      fireEvent.click(await screen.findByRole('button', { name: /Benachrichtigungen öffnen/ }))
+      fireEvent.click(screen.getByRole('button', { name: /f2\.com/ }))
+      expect(screen.getByTestId('where').textContent).toBe('/partners?tab=links&link=f2.com')
+    })
+
     it('marks everything read', async () => {
       inbox.items = [item('n1'), item('n2')]
       renderShell([], [])

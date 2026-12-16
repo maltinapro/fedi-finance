@@ -95,7 +95,9 @@ export function issuesOf(errors: Record<string, string>, t: Translate): FieldIss
 /** Message for a failed request that has no field errors. */
 export function describeError(error: unknown, t: Translate): string {
   if (error instanceof NetworkError) return t('error.network')
-  if (error instanceof ApiError) return error.message
+  if (error instanceof ApiError) {
+    return error.status === 429 ? t('error.rateLimited') : error.message
+  }
   return t('error.unexpected')
 }
 
@@ -105,6 +107,8 @@ interface SaveForm<Body, Result> {
   build: () => Body
   save: (body: Body) => Promise<Result>
   onSaved: (result: Result) => void
+  /** Message for a failure without field errors; defaults to `describeError`. */
+  describe?: (error: unknown) => string
 }
 
 /**
@@ -116,6 +120,7 @@ export function useSaveForm<Body, Result>({
   build,
   save,
   onSaved,
+  describe,
 }: SaveForm<Body, Result>) {
   const { t } = useI18n()
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -138,7 +143,7 @@ export function useSaveForm<Body, Result>({
       onError: (error) => {
         const fields = error instanceof ApiError ? error.fieldErrors() : {}
         if (Object.keys(fields).length > 0) setErrors(fields)
-        else setFailure(describeError(error, t))
+        else setFailure(describe ? describe(error) : describeError(error, t))
       },
     })
   }

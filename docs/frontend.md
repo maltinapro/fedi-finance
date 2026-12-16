@@ -81,8 +81,8 @@ beiden Sprachen in `src/i18n/messages.ts`.
 
 ## Stammdaten (E04-12, E04-13)
 
-**`/partners`** zeigt die Tabs *Kunden*, *Lieferanten*, *Föderiert* und *Artikel* (`src/ui/Tabs.tsx`, WAI-ARIA-Tabs; der Tab steht im
-Query-Parameter `?tab=customers|suppliers|federated|articles`). Jeder Tab ist eine `MasterdataTab`-Liste:
+**`/partners`** zeigt die Tabs *Kunden*, *Lieferanten*, *Föderiert*, *Verknüpfungen* (nur mit `federation.manage`) und *Artikel* (`src/ui/Tabs.tsx`, WAI-ARIA-Tabs; der Tab steht im
+Query-Parameter `?tab=customers|suppliers|federated|links|articles`). Jeder Tab ist eine `MasterdataTab`-Liste:
 
 - Suche, Seitenwahl und „Archivierte anzeigen" laufen serverseitig (`search`, `page`, `per_page` = 25, `kind`,
   `include_archived`); die Suche wird 300 ms entprellt.
@@ -111,6 +111,7 @@ Query-Parameter `?tab=customers|suppliers|federated|articles`). Jeder Tab ist ei
   die früheren Prüfungen (`GET /api/v1/vat-checks?partner_id=`, auch für reine Leser). Eine ungültige Prüfung erzeugt
   serverseitig eine Benachrichtigung (die Abfrage der Glocke wird neu geladen).
 - **Partner per Domain hinzufügen (E04-04):** Der Tab *Föderiert* listet die Partner mit `source=federated` (Spalte *Quelle* gibt es in allen Partnerlisten); *Partner per Domain hinzufügen* öffnet `FederatedPartnerForm` (Domain, Kunde/Lieferant) und sendet `POST /api/v1/partners/federated`. Danach steht dort der Zustand der Verknüpfung (angefragt/verknüpft …). Ohne `federation.manage` erklärt die Karte, was fehlt; Serverfehler (eigene Domain, nicht erreichbar, doppelt) erscheinen am Feld bzw. als Meldung. Im Partnerformular weist ein Hinweis darauf hin, dass Name und freigegebene Daten vom Partner kommen.
+- **Verknüpfungen (E05-14):** Der Tab *Verknüpfungen* (`src/pages/links/`, nur mit `federation.manage`, also Rolle `owner`; ohne die Berechtigung fehlt der Tab und `?tab=links` fällt auf *Kunden* zurück) lädt `GET /api/v1/federation/links` einmal (`useLinks`, `src/api/federation.ts`) und filtert clientseitig nach Zustand (Filter-Chips mit Zähler). Die Tabelle zeigt Domain, Zustand, den zugehörigen Partner (Partner mit `federation_domain`, Link in dessen Detailansicht) und den Zeitpunkt der letzten Änderung; ein Banner und die Tab-Beschriftung („Verknüpfungen (2 offen)“) weisen auf offene Anfragen (`received`) hin. Aktionen je Zustand: `received` annehmen/ablehnen, `requested` zurückziehen (`…/remove`), `linked` beenden (`…/remove`, mit Bestätigungsdialog, der Partner bleibt in den Stammdaten). Darunter stellt ein Formular eine Anfrage an eine Domain, ohne einen Partner anzulegen (`POST /api/v1/federation/links`). *Details* öffnet `?tab=links&link=<domain>` (`LinkDetail`): Zustand, Actor-URL, Zeiten und bei `linked` die vom Partner freigegebenen Stammdaten (`GET …/{domain}/company`) mit *Jetzt abgleichen* (`POST …/{domain}/sync`). Fehler: 502 → „Zustellung fehlgeschlagen … nichts geändert“ (`error.partnerUnreachable`), 429 → `error.rateLimited`, Blocklist/Zustand (403/409) mit der Meldung des Servers; 404 bei der Liste bedeutet, dass die Föderation nicht aktiviert ist. Die Benachrichtigungen `federation.link_*` (Entität `federation_link`, ID = Domain) öffnen im Glockenmenü `?tab=links&link=<domain>`. Tests: `src/pages/links/Links.test.tsx` (Mock-API), `e2e/masterdata.e2e.ts`; der Screenshot-Satz enthält `links`.
 - **Einzelner Partner:** `/partners?partner=<id>` öffnet den Partner (`GET /api/v1/partners/{id}`) statt der Tabs, z. B.
   aus einer Benachrichtigung; Speichern/Abbrechen kehrt zu den Tabs zurück.
 
