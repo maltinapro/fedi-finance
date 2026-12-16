@@ -60,7 +60,12 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::inbox::receive,
         crate::federation::inbox::outbox,
         crate::federation::admin::list_keys,
-        crate::federation::admin::rotate_key
+        crate::federation::admin::rotate_key,
+        crate::federation::links::list_links,
+        crate::federation::links::request_link,
+        crate::federation::links::accept_link,
+        crate::federation::links::reject_link,
+        crate::federation::links::remove_link
     ),
     components(schemas(
         error::Problem,
@@ -99,7 +104,11 @@ use crate::{articles, company, error, partners, routes, users};
         crate::federation::admin::FederationKey,
         crate::federation::admin::FederationKeys,
         crate::federation::admin::RotateKey,
-        crate::federation::admin::KeyRotation
+        crate::federation::admin::KeyRotation,
+        crate::federation::links::PartnerLink,
+        crate::federation::links::PartnerLinks,
+        crate::federation::links::PartnerLinkState,
+        crate::federation::links::RequestLink
     )),
     modifiers(&BearerAuth),
     tags(
@@ -113,7 +122,7 @@ use crate::{articles, company, error, partners, routes, users};
         (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
         (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
         (name = "notifications", description = "Notifications of the signed-in user"),
-        (name = "federation", description = "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation (requires the permission federation.manage)")
+        (name = "federation", description = "Discovery for other instances: WebFinger, NodeInfo and the actor of the company, the signed inbox and the outbox (public, outside of /api/v1); signing keys and their rotation and the links to partner instances (the partner handshake) (requires the permission federation.manage)")
     )
 )]
 pub struct ApiDoc;

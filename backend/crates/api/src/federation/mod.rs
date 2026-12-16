@@ -12,6 +12,7 @@ pub mod admin;
 pub mod discovery;
 pub mod inbox;
 pub mod keys;
+pub mod links;
 
 use std::time::Duration;
 
@@ -31,8 +32,11 @@ use fedifinance_federation::{
 };
 use fedifinance_infra::{
     PgPool,
+    audit::AuditLog,
     federation_inbox::FederationInbox,
+    federation_links::FederationLinks,
     masterdata::{COMPANY_ID, EntityType, MasterData},
+    notifications::Notifications,
 };
 use ring::digest;
 use serde::{Deserialize, Serialize};
@@ -60,6 +64,10 @@ pub struct Federation {
     pub keys: Keys,
     /// Received activities and the nonces of their signatures (E05-05).
     pub inbox: FederationInbox,
+    /// The links to partner instances (E05-06).
+    pub links: FederationLinks,
+    notifications: Notifications,
+    audit: AuditLog,
     http: crate::auth::http::HttpClient,
 }
 
@@ -90,7 +98,10 @@ impl Federation {
                 &config.key_encryption_key,
                 format!("{origin}/actor"),
             )?,
-            inbox: FederationInbox::new(db),
+            inbox: FederationInbox::new(db.clone()),
+            links: FederationLinks::new(db.clone()),
+            notifications: Notifications::new(db.clone()),
+            audit: AuditLog::new(db),
             http,
         })
     }
