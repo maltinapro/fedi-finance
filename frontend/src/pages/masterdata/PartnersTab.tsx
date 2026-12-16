@@ -16,10 +16,14 @@ import type { Column } from '../../ui/DataTable.tsx'
 import { describeError } from './formSupport.ts'
 import { MasterdataTab } from './MasterdataTab.tsx'
 import { PartnerCsvCard } from './PartnerCsvCard.tsx'
+import { FederatedPartnerForm } from './FederatedPartnerForm.tsx'
 import { PartnerForm } from './PartnerForm.tsx'
 
-/** Customers or suppliers (partners of the given kind; a partner can be both). */
-export function PartnersTab({ kind }: { kind: 'customer' | 'supplier' }) {
+/**
+ * Customers or suppliers (partners of the given kind; a partner can be both), or the partners that were added by
+ * their domain (`federated`, E04-04); there, "add" asks for a domain instead of the data of a partner.
+ */
+export function PartnersTab({ kind }: { kind: 'customer' | 'supplier' | 'federated' }) {
   const { t } = useI18n()
   const api = useApi()
   const { can } = useAccess()
@@ -28,7 +32,9 @@ export function PartnersTab({ kind }: { kind: 'customer' | 'supplier' }) {
     mutationFn: () => exportPartnersCsv(api),
     onSuccess: (blob) => saveBlob('partners.csv', blob),
   })
-  const plural = kind === 'customer' ? 'customers' : 'suppliers'
+  const federated = kind === 'federated'
+  const role = federated ? undefined : kind
+  const plural = federated ? 'federated' : kind === 'customer' ? 'customers' : 'suppliers'
 
   const columns: Column<Partner>[] = [
     { key: 'name', header: t('partners.col.name'), cell: (p) => p.name, sortValue: (p) => p.name },
@@ -46,6 +52,16 @@ export function PartnersTab({ kind }: { kind: 'customer' | 'supplier' }) {
           .filter(Boolean)
           .join(', '),
     },
+    {
+      key: 'source',
+      header: t('partners.col.source'),
+      cell: (p) =>
+        p.source === 'federated' ? (
+          <Chip kind="status">{t('partners.source.federated')}</Chip>
+        ) : (
+          t('partners.source.local')
+        ),
+    },
     { key: 'email', header: t('partners.col.email'), cell: (p) => p.email ?? '–' },
     { key: 'city', header: t('partners.col.city'), cell: (p) => p.address?.city ?? '–' },
     {
@@ -57,7 +73,7 @@ export function PartnersTab({ kind }: { kind: 'customer' | 'supplier' }) {
 
   if (importing) return <PartnerCsvCard onClose={() => setImporting(false)} />
 
-  const toolbar = (
+  const toolbar = federated ? undefined : (
     <>
       {can('masterdata.write') && (
         <Button variant="tonal" onClick={() => setImporting(true)}>
@@ -81,14 +97,32 @@ export function PartnersTab({ kind }: { kind: 'customer' | 'supplier' }) {
       scope={kind}
       caption={t(`partners.caption.${plural}`)}
       searchLabel={t('partners.search')}
-      createLabel={t('partners.new')}
+      createLabel={t(federated ? 'partners.federated.new' : 'partners.new')}
       toolbar={toolbar}
       itemName={(p) => p.name}
       columns={columns}
-      fetchPage={(query, signal) => listPartners(api, { ...query, kind }, signal)}
+      fetchPage={(query, signal) =>
+        listPartners(
+          api,
+          { ...query, kind: role, source: federated ? 'federated' : undefined },
+          signal,
+        )
+      }
       fetchHistory={(id, signal) => partnerHistory(api, id, signal)}
       setArchived={(p, archived) => savePartner(api, p.id, { ...dataOf(p), archived })}
-      renderForm={(props) => <PartnerForm partner={props.item} defaultKind={kind} {...props} />}
+      renderForm={(props) =>
+        federated && !props.item ? (
+          <FederatedPartnerForm onSaved={props.onSaved} onCancel={props.onCancel} />
+        ) : (
+          <PartnerForm
+            partner={props.item}
+            defaultKind={
+              role ?? (props.item?.supplier && !props.item.customer ? 'supplier' : 'customer')
+            }
+            {...props}
+          />
+        )
+      }
     />
   )
 }

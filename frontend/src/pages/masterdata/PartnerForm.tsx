@@ -76,6 +76,11 @@ export function PartnerForm({ partner, defaultKind, readOnly, onSaved, onCancel 
         )}
       </h2>
       {readOnly && <Banner>{t('form.readOnly')}</Banner>}
+      {partner?.source === 'federated' && (
+        <Banner tone="info">
+          {t('partners.federated.notice', { domain: partner.federation_domain ?? '' })}
+        </Banner>
+      )}
       <ErrorSummary issues={issuesOf(errors, t)} />
       {form.failure && <Banner tone="error">{form.failure}</Banner>}
       <fieldset className="form-set" disabled={readOnly || form.pending}>

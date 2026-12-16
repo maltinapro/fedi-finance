@@ -6,10 +6,10 @@ import { ArticlesTab } from './masterdata/ArticlesTab.tsx'
 import { PartnerDetail } from './masterdata/PartnerDetail.tsx'
 import { PartnersTab } from './masterdata/PartnersTab.tsx'
 
-const TAB_IDS = ['customers', 'suppliers', 'articles'] as const
+const TAB_IDS = ['customers', 'suppliers', 'federated', 'articles'] as const
 type TabId = (typeof TAB_IDS)[number]
 
-/** Master data: customers, suppliers and articles (E04-12). The selected tab lives in `?tab=`, a single partner in `?partner=`. */
+/** Master data: customers, suppliers, partners added by domain and articles (E04-12, E04-04). The selected tab lives in `?tab=`, a single partner in `?partner=`. */
 export function Partners() {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
@@ -29,6 +29,7 @@ export function Partners() {
           tabs={[
             { id: 'customers', label: t('partners.tab.customers') },
             { id: 'suppliers', label: t('partners.tab.suppliers') },
+            { id: 'federated', label: t('partners.tab.federated') },
             { id: 'articles', label: t('partners.tab.articles') },
           ]}
           selected={selected}
@@ -36,6 +37,7 @@ export function Partners() {
         >
           {selected === 'customers' && <PartnersTab key="customer" kind="customer" />}
           {selected === 'suppliers' && <PartnersTab key="supplier" kind="supplier" />}
+          {selected === 'federated' && <PartnersTab key="federated" kind="federated" />}
           {selected === 'articles' && <ArticlesTab />}
         </Tabs>
       )}
