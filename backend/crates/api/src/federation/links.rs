@@ -98,12 +98,30 @@ impl From<LinkError> for ApiError {
             LinkError::Discovery(DiscoveryError::Invalid(
                 fedifinance_federation::Error::InvalidDomain(message),
             )) => ApiError::validation(vec![FieldError::new("domain", message)]),
+            LinkError::Discovery(DiscoveryError::Blocked(domain)) => {
+                ApiError::conflict(format!("the domain `{domain}` is blocked"))
+            }
+            LinkError::Discovery(DiscoveryError::RateLimited(seconds)) => {
+                ApiError::too_many_requests(
+                    "too many lookups of partners, try again later",
+                    seconds,
+                )
+            }
             LinkError::Discovery(cause) => {
                 tracing::warn!(%cause, "federation link: the partner could not be found");
                 ApiError::bad_gateway("the partner is not a reachable FediFinance instance")
             }
             LinkError::NoInbox => {
                 ApiError::bad_gateway("the partner is not a reachable FediFinance instance")
+            }
+            LinkError::Delivery(DeliveryError::Blocked(domain)) => {
+                ApiError::conflict(format!("the domain `{domain}` is blocked"))
+            }
+            LinkError::Delivery(DeliveryError::RateLimited(seconds)) => {
+                ApiError::too_many_requests(
+                    "too many requests to the partner, try again later",
+                    seconds,
+                )
             }
             LinkError::Delivery(cause) => {
                 tracing::warn!(%cause, "federation link: the activity could not be delivered");

@@ -26,6 +26,9 @@ use crate::{
 pub const MAX_ATTACHMENTS: usize = 10;
 /// Largest attachment in bytes. The recipient reads at most this much of an attachment.
 pub const MAX_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
+/// Largest sum of all attachments of one invoice in bytes. The recipient fetches all of them, so this bounds what
+/// one `Create` makes it download and store.
+pub const MAX_TOTAL_ATTACHMENT_BYTES: u64 = 25 * 1024 * 1024;
 /// Most lines of an invoice.
 pub const MAX_LINES: usize = 1000;
 /// Longest URL.
@@ -374,6 +377,17 @@ fn attachments(invoice: &Map<String, Value>, origin: &str) -> Result<Vec<Attachm
             name: optional_string(entry, "name", WHAT, 1, 255)?,
         });
     }
+    if attachments
+        .iter()
+        .map(|attachment| attachment.size)
+        .sum::<u64>()
+        > MAX_TOTAL_ATTACHMENT_BYTES
+    {
+        return invalid(
+            WHAT,
+            &format!("the attachments must be at most {MAX_TOTAL_ATTACHMENT_BYTES} bytes in total"),
+        );
+    }
     if !attachments
         .iter()
         .any(|attachment| attachment.role == "pdf")
@@ -705,6 +719,14 @@ mod tests {
                 Box::new(|v| {
                     let entry = v["attachment"][0].clone();
                     v["attachment"] = Value::Array(vec![entry; MAX_ATTACHMENTS + 1]);
+                }),
+            ),
+            (
+                "too large in total",
+                Box::new(|v| {
+                    let mut entry = v["attachment"][0].clone();
+                    entry["size"] = json!(MAX_ATTACHMENT_BYTES);
+                    v["attachment"] = Value::Array(vec![entry; 3]);
                 }),
             ),
             (

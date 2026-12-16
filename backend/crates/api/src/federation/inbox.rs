@@ -26,7 +26,7 @@ use axum::{
     routing::{get, post},
 };
 use fedifinance_federation::{
-    Actor, Domain, actor,
+    Actor, Domain, Scheme, actor,
     domain::is_on_origin,
     keys::{Multikey, owner_of},
     signature::{self, ParsedSignature, ReceivedRequest, SigningParams},
@@ -36,7 +36,7 @@ use serde::Deserialize;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::{
-    DiscoveryError, Federation, KeyError, document, documents, enabled, links, sync,
+    DiscoveryError, Federation, GuardError, KeyError, document, documents, enabled, links, sync,
     transport::ActivityPubTransport,
 };
 use crate::{
@@ -248,6 +248,12 @@ pub(super) async fn authenticate(
     if domain == federation.domain {
         return Err(rejected("the key belongs to this instance"));
     }
+    // Before anything is fetched from the sender: a blocked domain costs nothing.
+    federation
+        .guard
+        .check_blocked(&domain)
+        .await
+        .map_err(guard_failed)?;
     let key = find_key(federation, &domain, &actor_url, &parsed.key_id).await?;
     if let Some(revoked) = &key.revoked {
         // A rotated key vouches for what was signed before the rotation, not for later signatures.
@@ -280,7 +286,12 @@ pub(super) async fn authenticate(
         )
         .map_err(rejected)?;
 
-    // Only after the signature is verified: nobody can use up the nonces of a key without being that key.
+    // Only a verified signature counts against the limit of the sender (nobody can use up the budget of a domain by
+    // naming it), and only after it nobody can use up the nonces of a key without being that key.
+    federation
+        .guard
+        .limit_inbound(&domain)
+        .map_err(guard_failed)?;
     let nonce_until = OffsetDateTime::from_unix_timestamp(parsed.nonce_expires())
         .map_err(|_| rejected("the signature has no valid expiry"))?;
     if !federation
@@ -368,6 +379,27 @@ fn discovery_failed(error: DiscoveryError) -> ApiError {
         DiscoveryError::Unreachable(_) => ApiError::bad_gateway(
             "the instance of the sender could not be reached to fetch its key",
         ),
+        DiscoveryError::Blocked(_) => blocked(),
+        DiscoveryError::RateLimited(seconds) => rate_limited(seconds),
+    }
+}
+
+fn blocked() -> ApiError {
+    ApiError::forbidden("the domain of the sender is blocked")
+}
+
+fn rate_limited(seconds: u64) -> ApiError {
+    ApiError::too_many_requests("too many requests, try again later", seconds)
+}
+
+fn guard_failed(error: GuardError) -> ApiError {
+    match error {
+        GuardError::Blocked { .. } => blocked(),
+        GuardError::RateLimited(seconds) => rate_limited(seconds),
+        GuardError::Unavailable(reason) => {
+            tracing::error!(%reason, "inbox: the blocklist cannot be read");
+            ApiError::unavailable("the request cannot be checked at the moment")
+        }
     }
 }
 
@@ -414,6 +446,30 @@ pub enum DeliveryError {
     /// The inbox answered with an error status.
     #[error("the inbox answered with status {0}")]
     Rejected(u16),
+    /// The domain of the target is on the blocklist (E05-10).
+    #[error("the domain `{0}` is blocked")]
+    Blocked(String),
+    /// Too many requests to the domain of the target; retry after the given number of seconds (E05-10).
+    #[error("too many requests to the instance, retry in {0} seconds")]
+    RateLimited(u64),
+}
+
+impl From<GuardError> for DeliveryError {
+    fn from(error: GuardError) -> Self {
+        match error {
+            GuardError::Blocked { domain } => Self::Blocked(domain),
+            GuardError::RateLimited(seconds) => Self::RateLimited(seconds),
+            GuardError::Unavailable(reason) => Self::Unreachable(reason),
+        }
+    }
+}
+
+/// The domain of `url`, which must be an `http(s)` URL without user information.
+fn target_domain(url: &str) -> Result<Domain, DeliveryError> {
+    let invalid = || DeliveryError::InvalidTarget(format!("`{url}` has no valid domain"));
+    let (_, rest) = url.split_once("://").ok_or_else(invalid)?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    Domain::parse(authority).map_err(|_| invalid())
 }
 
 impl Federation {
@@ -466,6 +522,15 @@ impl Federation {
                 "`{url}` is not an {scheme} URL of another instance"
             )));
         }
+        // The target must be a public name (unless insecure HTTP is allowed), not blocked, and within its limit.
+        let target = target_domain(url)?;
+        if self.scheme == Scheme::Https {
+            target
+                .check_public()
+                .map_err(|error| DeliveryError::InvalidTarget(error.to_string()))?;
+        }
+        self.guard.check_blocked(&target).await?;
+        self.guard.limit_outbound(&target)?;
         let key = self.keys.active().await?;
         let nonce = signature::new_nonce()?;
         let signed = signature::sign(

@@ -47,10 +47,9 @@ Pfade von den Standards vorgegeben sind, und antworten `404`, solange keine Doma
   (`Actor::validate`: fester Context, `id` = abgerufene URL, Typ, Pflichtfelder, `inbox`/`outbox` auf derselben Origin). Alle
   Links (NodeInfo, Actor) müssen auf der **Origin der angefragten Domain** liegen; Weiterleitungen werden nicht verfolgt, Antworten sind
   auf 256 KiB begrenzt, der Timeout beträgt 5 s. So kann ein Server weder den Actor eines anderen ausgeben noch den Client auf
-  beliebige Adressen schicken. IP-Adressen sind als Domain nur im unsicheren Entwicklungsmodus zugelassen. Weiterer SSRF-Schutz
-  (Adressbereiche beim Auflösen, Rate-Limits, Blocklist) folgt mit E05-10; deshalb gibt es bewusst **keinen** API-Endpunkt, der
-  beliebige Domains abruft; der einzige Weg ist `POST /api/v1/federation/links` (Berechtigung `federation.manage`, E05-06), solange SSRF-Schutz und
-  Rate-Limits (E05-10) fehlen.
+  beliebige Adressen schicken. IP-Adressen und interne Namen sind als Domain nur im unsicheren Entwicklungsmodus zugelassen. Adressbereiche beim Auflösen,
+  Rate-Limits und Blocklist (E05-10, siehe [Sicherheit](#sicherheit-e05-10)) gelten für jeden Abruf; es gibt bewusst **keinen** API-Endpunkt, der
+  beliebige Domains abruft; der einzige Weg ist `POST /api/v1/federation/links` (Berechtigung `federation.manage`, E05-06).
 - **Caching fremder Instanzen:** im Speicher (höchstens 1024 Einträge), je Domain; die Gültigkeit folgt `Cache-Control: max-age` des
   Actors, höchstens aber `FEDIFINANCE_FEDERATION_CACHE_SECS`; `no-store`, `no-cache`, `private` und `max-age=0` schalten das
   Caching ab. `refresh` fragt immer neu und ersetzt den Eintrag (z. B. nach einer Änderungsmeldung des Partners). Fehler werden
@@ -149,7 +148,7 @@ Orakel für Port-Scans ist.
   Handshake ([E05-06](#partner-handshake-e05-06)). Aktivitäten anderer Typen als `Follow`/`Accept`/`Reject`/`Undo` legt jede Instanz mit gültigem
   Schlüssel weiterhin in der Inbox ab (begrenzt durch 1 MiB je Anfrage); `Update` und `Create` werden nur von verknüpften Partnern verarbeitet (E05-07, E05-08).
 - Der Abruf des Schlüssels über die `keyid` einer unbekannten Domain ist ein SSRF-/Verstärkungsweg (ein unauthentifizierter Request löst
-  bis zu vier ausgehende Abrufe aus, bei unbekanntem Schlüssel doppelt); Adressprüfung und Rate-Limits kommen mit E05-10.
+  bis zu vier ausgehende Abrufe aus, bei unbekanntem Schlüssel doppelt); Adressprüfung, Blocklist und Rate-Limits (E05-10) begrenzen das, siehe [Sicherheit](#sicherheit-e05-10).
 - Ein kompromittierter Schlüssel bleibt bei Partnern gültig, solange sie den Actor cachen (bis 24 Stunden); `grace_seconds: 0` der Rotation
   ([Schlüsselverwaltung](#schlüsselverwaltung-e05-04)) verkürzt das auf den Cache.
 - Rechnungen und Statusmeldungen (`Create`) verarbeitet seit E05-08 die Belegzustellung ([Abschnitt](#belegzustellung-e05-08)); Wiederholung bei Ausfall: [Zustellqueue](#zustellqueue-e05-09).
@@ -295,7 +294,7 @@ Jedes Speichern steht im Audit-Log als `federation.partner_company_stored` (`fed
 - Ein nicht zustellbares `Update` kommt in die [Zustellqueue](#zustellqueue-e05-09) und wird wiederholt; ein verspätetes `Update` schadet nicht (höhere `version` gewinnt).
   `POST …/sync` bleibt synchron.
 - Die Oberfläche (Partner-Stammdaten anzeigen, in Geschäftspartner übernehmen) kommt mit E04-04; bis dahin ist die API der Weg.
-- Abruf und Zustellung sind erst mit dem SSRF-Schutz von E05-10 für beliebige Ziele gehärtet; sie gehen nur an verknüpfte Partner.
+- Abruf und Zustellung gehen nur an verknüpfte Partner und sind durch den SSRF-Schutz von E05-10 gehärtet ([Sicherheit](#sicherheit-e05-10)).
 
 ### Tests
 
@@ -363,7 +362,7 @@ unter `documents/` ([storage.md](storage.md)). Belege bleiben, wenn die Verknüp
 - Der Entwurf ist ein Beleg in der Föderation; die Übernahme in die Buchhaltung (Eingangsrechnung, Prüfung, Buchung) kommt mit E07/E08, die Übernahme der
   Rechnung aus dem Rechnungseditor mit E07. Bis dahin liefert die API Rechnungsfelder frei und prüft sie nach `docs/vocabulary.md`.
 - Das Ablegen im GoBD-Archiv (Bucket `archive`, Aufbewahrung) übernimmt E10; `documents/` ist noch nicht Teil des Offsite-Backups (E12).
-- SSRF-Schutz für beliebige Ziele, Rate-Limits und Blocklist: E05-10 (Anhänge werden nur von der Origin eines verknüpften Partners geholt).
+- SSRF-Schutz, Rate-Limits und Blocklist: umgesetzt mit E05-10 ([Sicherheit](#sicherheit-e05-10)); Anhänge werden nur von der Origin eines verknüpften Partners geholt.
 
 ### Tests
 
@@ -408,9 +407,84 @@ ohne Wartezeit und lassen den Worker mit `run_once` laufen.
 
 ### Grenzen (bewusst, mit Folge-Issues)
 
-- Kein Rate-Limit je Partner und kein Schutz vor internen Zielen (SSRF): E05-10. Bei vielen Aufträgen für einen toten Partner läuft jeder Auftrag einzeln
+- Rate-Limit je Partner und Schutz vor internen Zielen kommen mit E05-10; ein blockierter oder gedrosselter Partner lässt Aufträge wie jeden Zustellfehler im Backoff laufen. Bei vielen Aufträgen für einen toten Partner läuft jeder Auftrag einzeln
   in sein Timeout; ein Circuit-Breaker je Partner ist nicht umgesetzt.
 - Eine Warnung bei vielen toten Aufträgen (Alerting) kommt mit dem Monitoring in E12/E17; bis dahin zeigt `counts.dead` den Stand.
+
+## Sicherheit (E05-10)
+
+Jede Föderationsinstanz nimmt Anfragen von beliebigen Servern an und ruft Adressen ab, die Fremde nennen (`keyid`, Actor-Links, Anhang-URLs).
+E05-10 schützt beides. Die Regeln ohne Webframework stehen in `fedifinance_federation::security` und `Domain::check_public`, die
+Durchsetzung in `backend/crates/api/src/federation/guard.rs` (`Guard`), `…/discovery.rs`, `…/inbox.rs` und `…/links.rs`.
+
+**Strenger Modus** ist jeder Betrieb ohne `FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP` (Produktion). Der unsichere Entwicklungsmodus
+lockert nur die Adress- und Namensprüfung (Loopback für die Testumgebung), nie Blocklist, Rate-Limits oder Größenlimits.
+
+### SSRF-Schutz
+
+- **Domainnamen** (`Domain::check_public`): im strengen Modus sind IP-Literale, Namen ohne Punkt und reservierte Namen/Endungen
+  (`localhost`, `local`, `internal`, `home`, `lan`, `test`, `example`, `invalid`, `onion`, `arpa` u. a., sowie `example.com/net/org`) als Domain
+  und als Ziel einer Zustellung abgelehnt (Discovery: abgelehnt, Zustellung: `InvalidTarget`).
+- **Ziel-URLs der Zustellung** werden wie Domains geparst (`target_domain`): Userinfo (`user@host`), IPv6-Literale und Backslash-Tricks scheitern, bevor ein Schlüssel geladen oder signiert wird.
+- **Auflösung (DNS-Rebinding):** der ausgehende `HttpClient` (`HttpClient::public_only`, `api/src/auth/http.rs`) filtert die aufgelösten Adressen
+  im Resolver auf öffentliche (`security::is_public_ip`: kein Loopback, Link-Local/Metadata `169.254.0.0/16`, private Netze, CGNAT, ULA,
+  Dokumentations-, Multicast-, unspezifizierte Adressen; IPv4-mapped, NAT64 und 6to4 werden auf die enthaltene IPv4-Adresse geprüft). Verbunden wird nur
+  zu gefilterten Adressen; bleibt keine übrig, scheitert der Abruf. Eine Namensprüfung allein reicht also nicht, ein Name, der auf `127.0.0.1`
+  zeigt, wird trotzdem nicht erreicht. Weiterleitungen werden weiter nicht verfolgt.
+- Der Client für OIDC/Rauthy/PDFCraft (interne Dienste) bleibt unverändert; nur der Föderationsclient ist `public_only`.
+
+### Blocklist
+
+- Tabelle `federation_blocks` (Migration `0011`, `fedifinance_infra::federation_blocks`): Domain (klein geschrieben), Grund, Ersteller, Zeitpunkt.
+- Ein Eintrag sperrt die Domain, **alle Ports** dieses Hosts und alle **Unterdomänen** (`block_candidates`: Domain, Host ohne Port, Elternsuffixe;
+  IP-Literale haben keine Elternsuffixe).
+- Verwaltung mit `federation.manage` und Audit-Log (`federation.domain_blocked`/`federation.domain_unblocked`): `GET /api/v1/federation/blocks`,
+  `POST /api/v1/federation/blocks` (`{domain, reason?}`, `201`; doppelt `409`; ungültige Domain, die eigene Domain oder ein Grund über 500 Zeichen `422`),
+  `DELETE /api/v1/federation/blocks/{domain}` (`204`, unbekannt `404`).
+- Geprüft wird **vor jedem Abruf**: eingehend nach dem Auslesen der `keyid` (vor jedem Discovery-Abruf, Antwort `403`), bei Discovery auch bei
+  Cache-Treffern, ausgehend vor Schlüssel und Signatur (Zustellfehler `Blocked`, Handshake `409`).
+
+### Rate-Limits
+
+- Token-Bucket je Schlüssel im Speicher (`RateLimiter`, höchstens 1024 Schlüssel, älteste fallen heraus); bei Überschreitung `429 Too Many Requests`
+  mit `Retry-After` (mindestens 1 s; Problem-Details, `ApiError::too_many_requests`).
+- Standardwerte (`Limits`, je Minute): eingehend 120 je absendender Domain, ausgehend 120 je Zieldomain, Discovery 10 je Domain und 300 insgesamt.
+- Das **eingehende** Limit wird erst nach **geprüfter Signatur** verbraucht: wer eine fremde Domain nur nennt, verbraucht deren Budget nicht und
+  unsignierte Anfragen kosten höchstens die Signaturprüfung (die `Signature`-Header sind auf 2048 Bytes begrenzt).
+- Ausgehende Ablehnungen sind für die Zustellqueue gewöhnliche Fehler (Retry mit Backoff bis zum Dead-Letter, E05-09).
+- Die Zähler gelten je Replica (kein gemeinsamer Zustand); bei mehreren Replicas liegt das effektive Limit entsprechend höher.
+  Konfigurierbar sind die Werte noch nicht (Code-Konstanten, `Federation::with_limits` für Tests).
+
+### Größenlimits
+
+| Grenze | Wert |
+| --- | --- |
+| Inbox-Body | 1 MiB (`413`) |
+| `Signature`/`Signature-Input`-Header | 2048 Bytes je Header |
+| Discovery-Dokument (NodeInfo, WebFinger, Actor) | 256 KiB |
+| Antwort beim Zustellen | 64 KiB |
+| Anhang | 10 MiB, höchstens 10 Anhänge, **insgesamt 25 MiB** je Beleg |
+
+### Domain-Verifikation
+
+Es gibt keinen eigenen Besitznachweis (z. B. Challenge-Datei); die Domain eines Absenders gilt nur, wenn alle folgenden Prüfungen halten:
+die `keyid` gehört zu einem Actor auf **derselben Origin** wie die behauptete Domain und der Actor nennt den Schlüssel (`keys::owner_of`, Discovery);
+NodeInfo, WebFinger und Actor liegen auf der Origin der angefragten Domain und nennen sich gegenseitig (E05-03); Anhang-URLs liegen auf der Origin des
+Absenders (E05-08); die Domain ist im strengen Modus öffentlich (`check_public`); der Schlüssel verifiziert die Signatur (E05-05). Ein Server kann damit
+weder eine fremde Domain ausgeben noch auf interne Adressen zeigen.
+
+### Tests
+
+`backend/crates/api/tests/federation_security.rs` (Blocklist in beide Richtungen, Host-Block für alle Ports, Rate-Limit nur für den Absender,
+Zustell- und Discovery-Limits, zu große Anfragen, kein Zugriff auf interne Adressen, Berechtigung und Audit der Blocklist-Endpunkte), dazu Unit-Tests in
+`fedifinance_federation::{security,domain,document,signature}`, `api/src/auth/http.rs` (Resolver gegen 127.0.0.1, `localhost`, `::1`,
+`::ffff:127.0.0.1`, `169.254.169.254`, `10.0.0.1`) und `infra/tests/federation_blocks.rs`.
+
+### Grenzen
+
+- Rate-Limits sind je Replica und nicht konfigurierbar; ein gemeinsamer Zähler (Valkey/Postgres) und Konfiguration kommen bei Bedarf mit E12.
+- Kein automatisches Sperren bei Missbrauch (nur manuelle Blocklist); Alerting folgt mit E12/E17.
+- Eine Sicherheitsprüfung durch Dritte (Pentest) steht noch aus.
 
 ## Eigenes Vokabular (JSON-LD)
 
@@ -476,7 +550,7 @@ Gründe gegen A (alle durch `cargo deny` bzw. die Abhängigkeitsliste belegt):
 4. **Kein JSON-LD-Prozessor:** Dokumente sind JSON mit festem, versioniertem Context (E05-02), geprüft über typisierte `serde`-Strukturen bzw. JSON-Schema; fremde Contexts werden abgelehnt
    und nie nachgeladen (kein Remote-Context-Abruf = kein SSRF-Pfad, kleine Angriffsfläche).
 5. **Abruf fremder Server:** der vorhandene `ureq`-Client mit rustls/ring und Systemzertifikaten (Timeouts, Größenlimit, keine Redirects, `backend/crates/api/src/auth/http.rs`).
-   SSRF-Schutz (Adressprüfung beim Auflösen) und Rate-Limits kommen in E05-10.
+   SSRF-Schutz (Adressprüfung beim Auflösen) und Rate-Limits: E05-10, siehe [Sicherheit](#sicherheit-e05-10).
 6. **Neue Abhängigkeiten:** möglichst keine. Für die Structured Fields (RFC 8941) der festen Signature-Teilmenge ist `sfv` (MIT OR Apache-2.0) möglich; jede neue Abhängigkeit muss `cargo deny check` bestehen.
 
 ### Folgen und Risiken
@@ -499,7 +573,7 @@ cargo tree -e normal --prefix none | sort -u              # chrono, rsa, webpki-
 
 - Stammdaten haben Sichtbarkeitsstufen (öffentlich / nur Partner / nie).
 - Belege werden nur an die ausdrücklich adressierte Instanz geliefert (keine öffentliche Timeline).
-- Rate Limits, Domain-Blocklist, SSRF-Schutz beim Abruf fremder Server, Größenlimits.
+- Rate Limits, Domain-Blocklist, SSRF-Schutz beim Abruf fremder Server, Größenlimits: umgesetzt mit E05-10, siehe [Sicherheit (E05-10)](#sicherheit-e05-10).
 - Die Zustellung ersetzt nicht die rechtlichen Anforderungen an die E-Rechnung: siehe [compliance.md](compliance.md).
 
 ## Weitere Transportwege

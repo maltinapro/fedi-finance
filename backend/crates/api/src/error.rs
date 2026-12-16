@@ -61,6 +61,8 @@ pub struct ApiError {
     errors: Vec<FieldError>,
     /// Value of the `WWW-Authenticate` header (401 responses, RFC 6750).
     challenge: Option<&'static str>,
+    /// Value of the `Retry-After` header in seconds (429 responses).
+    retry_after: Option<u64>,
 }
 
 impl ApiError {
@@ -71,6 +73,7 @@ impl ApiError {
             detail: Some(detail.into()),
             errors: Vec::new(),
             challenge: None,
+            retry_after: None,
         }
     }
 
@@ -111,6 +114,14 @@ impl ApiError {
         }
     }
 
+    /// A rate limit is used up; `retry_after_secs` says when to try again (at least one second).
+    pub fn too_many_requests(detail: impl Into<String>, retry_after_secs: u64) -> Self {
+        Self {
+            retry_after: Some(retry_after_secs.max(1)),
+            ..Self::from_status(StatusCode::TOO_MANY_REQUESTS, detail)
+        }
+    }
+
     pub fn forbidden(detail: impl Into<String>) -> Self {
         Self::from_status(StatusCode::FORBIDDEN, detail)
     }
@@ -131,6 +142,7 @@ impl ApiError {
             detail: Some("the request contains invalid values".into()),
             errors,
             challenge: None,
+            retry_after: None,
         }
     }
 
@@ -142,6 +154,7 @@ impl ApiError {
             detail: None,
             errors: Vec::new(),
             challenge: None,
+            retry_after: None,
         }
     }
 
@@ -186,12 +199,18 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = self.status;
         let challenge = self.challenge;
+        let retry_after = self.retry_after;
         let mut response = (status, Json(self.into_problem())).into_response();
         if let Some(challenge) = challenge {
             response.headers_mut().insert(
                 header::WWW_AUTHENTICATE,
                 HeaderValue::from_static(challenge),
             );
+        }
+        if let Some(seconds) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
         }
         response.headers_mut().insert(
             header::CONTENT_TYPE,
@@ -251,6 +270,22 @@ mod tests {
         assert_eq!(
             problem.detail.as_deref(),
             Some("the missing permission `bookings.write`")
+        );
+    }
+
+    #[test]
+    fn rate_limited_responses_say_when_to_retry() {
+        let response = ApiError::too_many_requests("slow down", 0).into_response();
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.headers()[header::RETRY_AFTER], "1");
+        let response = ApiError::too_many_requests("slow down", 20).into_response();
+        assert_eq!(response.headers()[header::RETRY_AFTER], "20");
+        assert!(
+            ApiError::bad_request("x")
+                .into_response()
+                .headers()
+                .get(header::RETRY_AFTER)
+                .is_none()
         );
     }
 

@@ -1140,6 +1140,206 @@
         ]
       }
     },
+    "/api/v1/federation/blocks": {
+      "get": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Lists the blocked domains.",
+        "operationId": "list_blocks",
+        "responses": {
+          "200": {
+            "description": "The blocked domains",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedDomains"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Blocks a domain: requests of the domain are refused, and nothing is sent to it. A link to the partner stays as it\nis, but nothing is exchanged while the block lasts.",
+        "operationId": "block_domain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The domain is blocked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedDomain"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The domain is blocked already",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The domain is invalid or the domain of this instance",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/federation/blocks/{domain}": {
+      "delete": {
+        "tags": [
+          "federation"
+        ],
+        "summary": "Lifts the block of a domain.",
+        "operationId": "unblock_domain",
+        "parameters": [
+          {
+            "name": "domain",
+            "in": "path",
+            "description": "The blocked domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The block is lifted"
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission federation.manage is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The domain is not blocked, or the federation is not enabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/federation/deliveries": {
       "get": {
         "tags": [
@@ -4576,6 +4776,69 @@
             "type": "string",
             "description": "Stored without spaces in upper case; the check digits are verified.",
             "example": "DE89370400440532013000"
+          }
+        }
+      },
+      "BlockDomain": {
+        "type": "object",
+        "required": [
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "The domain to block (`evil.example`, optionally with a port); its subdomains are blocked too.",
+            "example": "evil.example"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the domain is blocked (at most 500 characters).",
+            "example": "spam"
+          }
+        }
+      },
+      "BlockedDomain": {
+        "type": "object",
+        "description": "A blocked domain.",
+        "required": [
+          "domain",
+          "reason",
+          "created_by",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who blocked it."
+          },
+          "domain": {
+            "type": "string",
+            "description": "The blocked domain, lower case. It covers its subdomains too.",
+            "example": "evil.example"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the domain is blocked.",
+            "example": "spam"
+          }
+        }
+      },
+      "BlockedDomains": {
+        "type": "object",
+        "description": "The blocked domains, by name.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockedDomain"
+            }
           }
         }
       },

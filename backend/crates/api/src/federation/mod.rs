@@ -9,16 +9,18 @@
 //! delivers signed requests to other instances; [`deliveries`] retries what could not be delivered (E05-09).
 
 pub mod admin;
+pub mod blocks;
 pub mod deliveries;
 pub mod discovery;
 pub mod documents;
+pub mod guard;
 pub mod inbox;
 pub mod keys;
 pub mod links;
 pub mod sync;
 pub mod transport;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use axum::{
     Router,
@@ -37,6 +39,7 @@ use fedifinance_federation::{
 use fedifinance_infra::{
     PgPool,
     audit::AuditLog,
+    federation_blocks::FederationBlocks,
     federation_documents::FederationDocuments,
     federation_inbox::FederationInbox,
     federation_links::FederationLinks,
@@ -59,6 +62,7 @@ use crate::{
 
 pub use deliveries::DeliveryPolicy;
 pub use discovery::{Discovery, DiscoveryError, RemoteInstance};
+pub use guard::{Guard, GuardError, Limits};
 pub use inbox::DeliveryError;
 pub use keys::{KeyError, Keys};
 
@@ -68,6 +72,10 @@ pub struct Federation {
     scheme: Scheme,
     cache: Duration,
     pub discovery: Discovery,
+    /// The blocklist and the rate limits (E05-10).
+    pub guard: Arc<Guard>,
+    /// The blocked domains (E05-10).
+    pub blocks: FederationBlocks,
     /// The signing keys of this instance (E05-04).
     pub keys: Keys,
     /// Received activities and the nonces of their signatures (E05-05).
@@ -88,11 +96,30 @@ pub struct Federation {
 }
 
 impl Federation {
+    /// `http` is the client for the requests to partners. Unless insecure HTTP is allowed (development), it is
+    /// replaced by a client that refuses non-public addresses (SSRF protection, E05-10).
     pub fn new(
         config: &FederationConfig,
         http: crate::auth::http::HttpClient,
         db: PgPool,
     ) -> Result<Self, KeyError> {
+        Self::with_limits(config, http, db, Limits::default())
+    }
+
+    /// Like [`new`](Self::new) with other rate limits (tests).
+    pub fn with_limits(
+        config: &FederationConfig,
+        http: crate::auth::http::HttpClient,
+        db: PgPool,
+        limits: Limits,
+    ) -> Result<Self, KeyError> {
+        let http = if config.allow_insecure_http {
+            http
+        } else {
+            crate::auth::http::HttpClient::public_only()
+        };
+        let blocks = FederationBlocks::new(db.clone());
+        let guard = Arc::new(Guard::new(blocks.clone(), limits));
         let scheme = if config.allow_insecure_http {
             Scheme::Http
         } else {
@@ -108,7 +135,10 @@ impl Federation {
                 scheme,
                 config.allow_insecure_http,
                 config.cache,
-            ),
+            )
+            .with_guard(guard.clone()),
+            guard,
+            blocks,
             keys: Keys::new(
                 db.clone(),
                 &config.key_encryption_key,

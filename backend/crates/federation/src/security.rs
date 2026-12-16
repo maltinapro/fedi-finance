@@ -287,7 +287,10 @@ mod tests {
         ]);
         assert_eq!(
             kept,
-            ["8.8.8.8:443".parse().unwrap(), "[2606:4700::1]:443".parse().unwrap()]
+            [
+                "8.8.8.8:443".parse().unwrap(),
+                "[2606:4700::1]:443".parse().unwrap()
+            ]
         );
     }
 
@@ -304,7 +307,10 @@ mod tests {
                 "example"
             ]
         );
-        assert_eq!(candidates("127.0.0.1:8080"), ["127.0.0.1:8080", "127.0.0.1"]);
+        assert_eq!(
+            candidates("127.0.0.1:8080"),
+            ["127.0.0.1:8080", "127.0.0.1"]
+        );
     }
 
     #[test]
@@ -347,12 +353,24 @@ mod tests {
         let limiter = RateLimiter::new(RateLimit::per_minute(1), 2);
         let start = Instant::now();
         assert!(limiter.check_at("a", start).is_ok());
-        assert!(limiter.check_at("b", start + Duration::from_secs(1)).is_ok());
-        assert!(limiter.check_at("c", start + Duration::from_secs(2)).is_ok());
+        assert!(
+            limiter
+                .check_at("b", start + Duration::from_secs(1))
+                .is_ok()
+        );
+        assert!(
+            limiter
+                .check_at("c", start + Duration::from_secs(2))
+                .is_ok()
+        );
         let keys = limiter.buckets.lock().unwrap().len();
         assert_eq!(keys, 2);
         // `a` was the least recently used and has been forgotten, so it starts with a full budget again.
-        assert!(limiter.check_at("a", start + Duration::from_secs(3)).is_ok());
+        assert!(
+            limiter
+                .check_at("a", start + Duration::from_secs(3))
+                .is_ok()
+        );
         // A limit of zero is raised to one request, never a division by zero.
         let strict = RateLimiter::new(
             RateLimit {
