@@ -52,8 +52,11 @@ pub async fn serve(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let http = HttpClient::new();
     let federation = match &config.federation {
         Some(federation) => {
-            let federation =
+            let mut federation =
                 crate::federation::Federation::new(federation, http.clone(), pool.clone())?;
+            if let Some(mail) = &config.mail {
+                federation = federation.with_mailer(Arc::new(crate::mail::SmtpMailer::new(mail)?));
+            }
             // Creates the signing key at the first start and fails early if it cannot be opened (wrong encryption key).
             federation.keys.active().await?;
             Some(Arc::new(federation))

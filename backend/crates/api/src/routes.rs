@@ -111,6 +111,7 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(crate::federation::sync::sync_partner),
         )
         .merge(crate::federation::documents::routes())
+        .merge(crate::federation::fallback::routes())
         .merge(crate::federation::deliveries::routes())
         .merge(crate::import::routes())
         .merge(crate::branding::routes())

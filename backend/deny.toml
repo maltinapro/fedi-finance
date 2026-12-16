@@ -15,6 +15,7 @@ allow = [
     "Zlib",
     "MPL-2.0",
     "CC0-1.0",
+    "0BSD",
 ]
 # Test-only: testcontainers -> bollard -> rustls-platform-verifier ships the Mozilla root data.
 # Not part of the production image; keep the exception limited to this crate.

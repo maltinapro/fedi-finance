@@ -78,7 +78,7 @@ const SEND_BODY_LIMIT: usize = 32 * 1024 * 1024;
 const OUTGOING: &str = "outgoing";
 const INCOMING: &str = "incoming";
 
-fn store(state: &AppState) -> Result<&DataStore, ApiError> {
+pub(super) fn store(state: &AppState) -> Result<&DataStore, ApiError> {
     state.data_store.as_deref().ok_or_else(|| {
         ApiError::unavailable("the file storage is not configured (FEDIFINANCE_S3_ENDPOINT)")
     })
@@ -168,7 +168,7 @@ pub(super) fn parse_create(
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     digest::digest(&digest::SHA256, bytes)
         .as_ref()
         .iter()
@@ -631,7 +631,7 @@ impl Federation {
     }
 }
 
-fn field_error(field: &str, message: &str) -> ApiError {
+pub(super) fn field_error(field: &str, message: &str) -> ApiError {
     ApiError::validation(vec![FieldError::new(field, message)])
 }
 
@@ -744,7 +744,10 @@ fn response(content_type: &'static str, body: Vec<u8>) -> Response {
     response
 }
 
-async fn file_response(store: &DataStore, file: &StoredFile) -> Result<Response, ApiError> {
+pub(super) async fn file_response(
+    store: &DataStore,
+    file: &StoredFile,
+) -> Result<Response, ApiError> {
     let object = store
         .get(&file.storage_key, MAX_ATTACHMENT_BYTES)
         .await

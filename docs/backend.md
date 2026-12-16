@@ -75,6 +75,11 @@ in Logs (`Debug` ist maskiert).
 | `FEDIFINANCE_FEDERATION_CACHE_SECS` | `3600` | Wie lange andere Server unsere Discovery-Dokumente zwischenspeichern dürfen (`max-age`) und höchstens, wie lange wir fremde Instanzen cachen; `0` = kein Caching, höchstens `86400`. Nur mit Domain wirksam |
 | `FEDIFINANCE_FEDERATION_KEY_ENCRYPTION_KEY` (oder `…_FILE`) | – (Pflicht, sobald die Domain gesetzt ist) | 64 Hexzeichen (32 Byte, `openssl rand -hex 32`): Schlüssel, mit dem der private Signaturschlüssel der Instanz verschlüsselt in der Datenbank liegt ([federation.md](federation.md#schlüsselverwaltung-e05-04)); Geheimnis des Deployments, nicht in der Datenbank ablegen |
 | `FEDIFINANCE_FEDERATION_ALLOW_INSECURE_HTTP` | `false` | `http` statt `https` und IP-Adressen als Domain – nur für lokale Tests und die Dev-Umgebung, nie produktiv |
+| `FEDIFINANCE_SMTP_HOST` | – (E-Mail-Fallback aus) | SMTP-Server für den E-Mail/Download-Fallback ([federation.md](federation.md#e-mail-download-fallback-e05-11)); ohne Angabe antwortet `POST /api/v1/federation/fallback` mit 503. Die übrigen `FEDIFINANCE_SMTP_*` gelten nur mit Host |
+| `FEDIFINANCE_SMTP_PORT` | `587` (`starttls`), `465` (`tls`), `25` (`none`) | SMTP-Port |
+| `FEDIFINANCE_SMTP_TLS` | `starttls` | `starttls`, `tls` oder `none` (nur lokal, z. B. Mailpit) |
+| `FEDIFINANCE_SMTP_USERNAME` / `FEDIFINANCE_SMTP_PASSWORD` (`…_FILE`) | – | Zugangsdaten; nur beide oder keine |
+| `FEDIFINANCE_SMTP_FROM` | – (Pflicht mit Host) | Absenderadresse, z. B. `rechnungen@f1.com` |
 | `FEDIFINANCE_PDFCRAFT_URL` / `FEDIFINANCE_PDFCRAFT_TOKEN` (`…_FILE`) | – | Basis-URL und statisches Dienst-Token je Mandant ([pdfcraft.md](pdfcraft.md#4-betrieb)) |
 | `FEDIFINANCE_LOG` | `info` | Filter im `tracing`-`EnvFilter`-Format |
 | `FEDIFINANCE_LOG_FORMAT` | `json` | `json` (Betrieb) oder `text` (lokal) |
@@ -326,3 +331,6 @@ Auch die Föderation (E05) baut deshalb auf dem vorhandenen Stack statt auf `act
 Für die Token-Prüfung gilt dasselbe: Signaturen prüft `ring` (ohnehin über rustls im Abhängigkeitsbaum), kein
 `jsonwebtoken` (zöge `rsa`, RUSTSEC-2023-0071, bzw. aws-lc mit nicht erlaubter OpenSSL-Lizenz). Der JWKS-Abruf nutzt
 `ureq` mit rustls/ring und den Systemzertifikaten (`rustls-native-certs`), nicht die Webpki-Root-Daten.
+
+Der SMTP-Versand des E-Mail-Fallbacks (E05-11) nutzt `lettre` mit rustls/ring und Systemzertifikaten (ohne Standard-Features, damit keine Webpki-Root-Daten
+hineinkommen); dessen Abhängigkeit `quoted_printable` steht unter `0BSD` (OSI-zugelassen), die Lizenz ist deshalb in der Allowlist.

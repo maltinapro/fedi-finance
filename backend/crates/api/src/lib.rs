@@ -8,6 +8,7 @@ pub mod error;
 pub mod extract;
 pub mod federation;
 pub mod import;
+pub mod mail;
 pub mod masterdata;
 pub mod middleware;
 pub mod notifications;

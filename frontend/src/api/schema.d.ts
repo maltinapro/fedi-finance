@@ -268,6 +268,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/federation/delivery-share': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Which share of the invoices went through the federation (ActivityPub, state `delivered`) and which by e-mail
+     *     (fallback, state `sent`).
+     */
+    get: operations['delivery_share']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/federation/documents': {
     parameters: {
       query?: never
@@ -339,6 +359,103 @@ export interface paths {
      *     report is stored only after the partner got it (`502` otherwise, nothing changes).
      */
     post: operations['report_document']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/fallback': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The invoices sent by e-mail, newest first. */
+    get: operations['list_fallback']
+    put?: never
+    /**
+     * Sends an invoice by e-mail to a recipient without FediFinance: the e-mail contains download links for the
+     *     attachments (and, if the tenant has not switched it off, the hint to FediFinance). If the mail server refuses the
+     *     e-mail (`502`), the delivery stays stored with state `failed` and can be sent again.
+     */
+    post: operations['send_fallback']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/fallback/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The setting of the tenant for the hint in the e-mails. */
+    get: operations['get_settings']
+    /**
+     * Switches the hint "Rechnungen direkt empfangen mit FediFinance" in the e-mails on or off. It applies to e-mails that
+     *     are sent from now on.
+     */
+    put: operations['put_settings']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/fallback/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One delivery with its files. */
+    get: operations['get_fallback']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/fallback/{id}/files/{position}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Downloads a file of a delivery (for the sender; the recipient uses the link of the e-mail). */
+    get: operations['download_fallback_file']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/federation/fallback/{id}/resend': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Sends the e-mail again with a new link: the former link stops working, and the term starts anew. The hint follows
+     *     the current setting of the tenant.
+     */
+    post: operations['resend_fallback']
     delete?: never
     options?: never
     head?: never
@@ -1245,6 +1362,30 @@ export interface components {
        */
       total: number
     }
+    DeliveryShare: {
+      /**
+       * Format: int64
+       * @description Invoices sent by e-mail to partners without FediFinance.
+       */
+      fallback: number
+      /**
+       * Format: int64
+       * @description Invoices delivered to a partner through the federation.
+       */
+      federated: number
+      /**
+       * Format: double
+       * @description `federated / total` (0 to 1); `null` while nothing has been delivered.
+       */
+      federated_share?: number | null
+      /**
+       * Format: date-time
+       * @description Only deliveries created at or after this time are counted; `null` = all.
+       */
+      since?: string | null
+      /** Format: int64 */
+      total: number
+    }
     DocumentDetail: components['schemas']['DocumentItem'] & {
       /** @description Why an outgoing delivery failed. */
       delivery_error?: string | null
@@ -1321,6 +1462,58 @@ export interface components {
      * @enum {string}
      */
     EInvoiceProfile: 'xrechnung' | 'zugferd' | 'pdf'
+    FallbackDetail: components['schemas']['FallbackItem'] & {
+      files: components['schemas']['DocumentFile'][]
+    }
+    FallbackItem: {
+      /** Format: date-time */
+      created_at: string
+      currency: string
+      /**
+       * Format: date-time
+       * @description Until when the link works.
+       */
+      expires_at: string
+      /**
+       * Format: date-time
+       * @description When the recipient first downloaded a file.
+       */
+      first_downloaded_at?: string | null
+      /** @description Decimal string. */
+      gross_total: string
+      /** Format: uuid */
+      id: string
+      /** @description Whether the e-mail contained the hint to FediFinance. */
+      invite_hint: boolean
+      invoice_number: string
+      /** @description `YYYY-MM-DD` */
+      issue_date: string
+      /** @description `de` or `en` */
+      language: string
+      recipient_email: string
+      recipient_name?: string | null
+      send_error?: string | null
+      /** Format: date-time */
+      sent_at?: string | null
+      /** @description `pending` (not yet sent), `sent` or `failed` (the mail server refused the e-mail). */
+      state: string
+    }
+    FallbackPage: {
+      items: components['schemas']['FallbackItem'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /** Format: int64 */
+      total: number
+    }
+    FallbackSettings: {
+      /**
+       * @description Whether the e-mail to recipients without FediFinance contains the hint "Rechnungen direkt empfangen mit
+       *     FediFinance" (default: yes).
+       */
+      invite_hint: boolean
+    }
     /**
      * @description Features derived from the legal form and the tax profile. Read-only; the legal rules are implemented to the best
      *     knowledge and need a review by a tax advisor.
@@ -1736,6 +1929,41 @@ export interface components {
     }
     /** @enum {string} */
     RowStatus: 'created' | 'duplicate' | 'error'
+    SendFallback: {
+      /** @description 1 to 10 attachments, at least one `pdf`. */
+      attachments: components['schemas']['NewAttachment'][]
+      /**
+       * @description ISO 4217 code in upper case.
+       * @example EUR
+       */
+      currency: string
+      /**
+       * @description Decimal string.
+       * @example 1190.00
+       */
+      gross_total: string
+      /** @example R-2026-0001 */
+      invoice_number: string
+      /**
+       * @description `YYYY-MM-DD`
+       * @example 2026-12-01
+       */
+      issue_date: string
+      /** @description Language of the e-mail: `de` (default) or `en`. */
+      language?: string | null
+      /**
+       * @description E-mail address of the recipient.
+       * @example buchhaltung@example.org
+       */
+      recipient_email: string
+      /** @description Name of the recipient, for the salutation. */
+      recipient_name?: string | null
+      /**
+       * Format: int32
+       * @description How many days the link works, 1 to 90 (default 30).
+       */
+      valid_days?: number | null
+    }
     SendInvoice: {
       /** @description 1 to 10 attachments, at least one `pdf`. */
       attachments: components['schemas']['NewAttachment'][]
@@ -3095,6 +3323,65 @@ export interface operations {
       }
     }
   }
+  delivery_share: {
+    parameters: {
+      query?: {
+        /** @description Only count deliveries created at or after this time (RFC 3339); default: all. */
+        since?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The numbers */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DeliveryShare']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   list_documents: {
     parameters: {
       query?: {
@@ -3435,6 +3722,447 @@ export interface operations {
       }
       /** @description The partner is not reachable or refused the report */
       502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_fallback: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of deliveries */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FallbackPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  send_fallback: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SendFallback']
+      }
+    }
+    responses: {
+      /** @description The e-mail was sent */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FallbackDetail']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.release is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The request is larger than 32 MiB */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The request is invalid */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The mail server refused the e-mail; the delivery is stored and can be sent again */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage or the mail server is not configured or not available */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_settings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The settings */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FallbackSettings']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  put_settings: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FallbackSettings']
+      }
+    }
+    responses: {
+      /** @description The settings now in force */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FallbackSettings']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission settings.manage is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_fallback: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the delivery */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The delivery */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FallbackDetail']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such delivery, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  download_fallback_file: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the delivery */
+        id: string
+        /** @description Position of the file, starting at 0 */
+        position: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The content of the file, with its media type */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such file, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The file storage is not available */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  resend_fallback: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the delivery */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The e-mail was sent */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FallbackDetail']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission documents.release is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description There is no such delivery, or the federation is not enabled */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not configured */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The mail server refused the e-mail */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The mail server is not configured */
+      503: {
         headers: {
           [name: string]: unknown
         }

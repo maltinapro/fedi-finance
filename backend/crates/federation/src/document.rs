@@ -488,7 +488,7 @@ fn amount_of(object: &Map<String, Value>, field: &str, what: &str) -> Result<Str
 }
 
 /// `YYYY-MM-DD` that exists in the calendar.
-fn is_date(text: &str) -> bool {
+pub fn is_date(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return false;
@@ -514,7 +514,7 @@ fn is_date(text: &str) -> bool {
 }
 
 /// `-?(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?`
-fn is_amount(text: &str) -> bool {
+pub fn is_amount(text: &str) -> bool {
     is_decimal(text.strip_prefix('-').unwrap_or(text), 12, 6)
 }
 
@@ -539,7 +539,7 @@ fn is_decimal(text: &str, integer_digits: usize, fraction_digits: usize) -> bool
 }
 
 /// `^[a-z]+/[a-z0-9.+-]+$`
-fn is_media_type(text: &str) -> bool {
+pub fn is_media_type(text: &str) -> bool {
     text.split_once('/').is_some_and(|(kind, subtype)| {
         !kind.is_empty()
             && kind.bytes().all(|byte| byte.is_ascii_lowercase())
