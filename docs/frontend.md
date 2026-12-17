@@ -32,6 +32,7 @@ gemeinsamen Paket mit.
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
 | `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
+| `src/pages/accounting/` | Buchhaltung (E06): `Accounting` (Seite), `AccountsSection` (Kontenplan), `AccountForm`, `ImportChartCard` (Import SKR 03/04); Client `src/api/accounts.ts` |
 | `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `FederatedPartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `CompanyImagesCard` (Logo & Unterschrift), `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
@@ -72,12 +73,30 @@ gemountete Datei (z. B. aus einer ConfigMap) ersetzt. Fehlt sie im Entwicklungsm
 | Start | immer |
 | Belege | `documents.read` |
 | Partner (Stammdaten: Kunden, Lieferanten, Artikel) | `masterdata.read` |
-| Buchhaltung | `bookings.read` oder `reports.read` |
+| Buchhaltung (Kontenplan) | `bookings.read` oder `reports.read` (Kontenplan nur mit `bookings.read`) |
 | Mehr | immer; Einträge Benutzer & Rollen (`users.manage`), Unternehmen & Erscheinungsbild (`masterdata.read`, Route `/more/company`), Export (`exports.create`) |
 | Einrichtung (`/setup`, kein Navigationsziel) | `settings.manage`; erreichbar über die Weiterleitung nach dem Login sowie die Karten auf der Start- und der Unternehmensseite |
 
 Eine Seite ohne Recht zeigt „Kein Zugriff". Neue Ziele: in `src/nav.ts` eintragen, Route in `src/App.tsx`, Texte in
 beiden Sprachen in `src/i18n/messages.ts`.
+
+## Buchhaltung (E06)
+
+**`/accounting`** (`src/pages/accounting/`) zeigt den Kontenplan (E06-01) für alle mit `bookings.read`; wer nur `reports.read`
+hat, sieht den Leerzustand „Noch keine Buchungen". Journal, Auswertungen und Umsatzsteuer folgen mit den weiteren Issues
+des Epics.
+
+- **Liste:** `GET /api/v1/accounts` (`src/api/accounts.ts`), Suche nach Nummer oder Name (entprellt), Auswahl der Kontoart,
+  Filter *Inaktive anzeigen*, Seiten zu 50 Konten. Spalten: Kontonummer, Name, Kontoart, Kontenrahmen (SKR 03/04 oder
+  *Eigenes Konto*), Status. Ohne Konten erklärt ein Leerzustand, wie man den Kontenplan anlegt.
+- **Anlegen/Bearbeiten (`bookings.write`):** `AccountForm` prüft die Nummer clientseitig (4–8 Ziffern) und zeigt
+  Serverfehler (z. B. Nummer vergeben) am Feld. Die Nummer ist nach dem Anlegen gesperrt; ohne `bookings.write` ist das
+  Formular schreibgeschützt. Konten werden nie gelöscht: *Deaktivieren*/*Aktivieren* sendet `PUT /api/v1/accounts/{number}`
+  mit `active`.
+- **Import (`bookings.write`):** *Kontenrahmen importieren* öffnet `ImportChartCard` (SKR 03, SKR 04 oder, ohne Auswahl,
+  der Rahmen aus dem Steuerprofil) und sendet `POST /api/v1/accounts/import`. Die Meldung nennt neu angelegte und bereits
+  vorhandene Konten; ein zweiter Rahmen führt zu 409, ein fehlender Rahmen im Steuerprofil zu einem Fehler am Feld.
+- Tests: `src/pages/accounting/Accounting.test.tsx` (Mock-API).
 
 ## Stammdaten (E04-12, E04-13)
 
