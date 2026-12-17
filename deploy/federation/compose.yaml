@@ -47,7 +47,7 @@ services:
 
   # Stand-in for each tenant's Rauthy: JWKS and access tokens for the test (idp.mjs)
   idp:
-    image: node:24-alpine
+    image: node:26-alpine
     command: ["node", "/app/idp.mjs"]
     environment:
       ISSUER: http://localhost:8090/auth/v1
