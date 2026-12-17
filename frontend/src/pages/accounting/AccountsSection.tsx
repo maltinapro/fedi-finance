@@ -230,12 +230,14 @@ export function AccountsSection() {
         />
       ) : (
         <>
-          <DataTable
-            caption={t('accounts.caption')}
-            columns={columns}
-            rows={list.data.items}
-            rowKey={(a) => a.number}
-          />
+          <div className="accounts-table">
+            <DataTable
+              caption={t('accounts.caption')}
+              columns={columns}
+              rows={list.data.items}
+              rowKey={(a) => a.number}
+            />
+          </div>
           <Pagination page={page} perPage={PER_PAGE} total={list.data.total} onPage={setPage} />
         </>
       )}

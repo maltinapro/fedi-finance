@@ -97,6 +97,8 @@ des Epics.
   der Rahmen aus dem Steuerprofil) und sendet `POST /api/v1/accounts/import`. Die Meldung nennt neu angelegte und bereits
   vorhandene Konten; ein zweiter Rahmen führt zu 409, ein fehlender Rahmen im Steuerprofil zu einem Fehler am Feld.
 - Tests: `src/pages/accounting/Accounting.test.tsx` (Mock-API).
+- **Layout:** Kontonummer, Kontenrahmen und Status brechen ab 840 px nicht um (`.accounts-table` in `styles.css`), zwischen 840 und 1199 px sind die Zellabstände kleiner, die Aktionen stehen erst ab 1200 px nebeneinander; so läuft die Tabelle in keiner Breite horizontal über (im Browser geprüft: hell/dunkel, 320–1440 px, de/en). Unter 840 px wird jede Zeile zur Karte.
+- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, Reader nur lesend); die Seite ist Teil der Screenshot-Matrix.
 
 ## Stammdaten (E04-12, E04-13)
 

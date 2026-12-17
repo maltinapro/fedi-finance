@@ -873,6 +873,28 @@ fieldset.list-tools {
   gap: var(--space-1);
 }
 
+/* Chart of accounts: number, chart and status stay on one line; the actions only on wide screens, so the table never overflows. */
+@media (min-width: 840px) {
+  .accounts-table td:nth-child(1),
+  .accounts-table td:nth-child(4),
+  .accounts-table td:nth-child(5) {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 840px) and (max-width: 1199.98px) {
+  .accounts-table th,
+  .accounts-table td {
+    padding-inline: var(--space-2);
+  }
+}
+
+@media (min-width: 1200px) {
+  .accounts-table .row-actions {
+    flex-wrap: nowrap;
+  }
+}
+
 .history-current {
   color: var(--muted);
 }
