@@ -61,6 +61,18 @@ pub fn router(state: AppState) -> Router {
             get(crate::articles::article_history),
         )
         .route(
+            "/accounts",
+            get(crate::accounts::list_accounts).post(crate::accounts::create_account),
+        )
+        .route(
+            "/accounts/import",
+            axum::routing::post(crate::accounts::import_chart),
+        )
+        .route(
+            "/accounts/{number}",
+            get(crate::accounts::get_account).put(crate::accounts::update_account),
+        )
+        .route(
             "/vat-checks",
             get(crate::vat::vat_check_history).post(crate::vat::check_vat_id),
         )

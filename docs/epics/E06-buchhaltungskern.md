@@ -1,6 +1,6 @@
 # E06 – Buchhaltungskern & Rechnungen
 
-**Phase:** 1 · **Abhängig von:** E04 · **Status:** offen
+**Phase:** 1 · **Abhängig von:** E04 · **Status:** in Arbeit
 
 ## Ziel
 Doppelte Buchführung als Kern (auch für EÜR nutzbar), Kontenrahmen, Buchungsjournal, Ausgangs- und Eingangsrechnungen, Umsatzsteuer – unveränderbar nach Festschreibung.
@@ -12,7 +12,8 @@ Doppelte Buchführung als Kern (auch für EÜR nutzbar), Kontenrahmen, Buchungsj
 - Rechnung erstellen → buchen → Journal/Konto/Saldenliste sichtbar; Festschreibung verhindert Änderungen; Storno funktioniert.
 
 ## Issues
-- [ ] **E06-01 Kontenrahmen** – SKR03/SKR04 als Daten, Konten-Verwaltung, Kontoarten. AK: Import + Tests.
+- [x] **E06-01 Kontenrahmen** – SKR03/SKR04 als Daten, Konten-Verwaltung, Kontoarten. AK: Import + Tests.
+  *Umgesetzt:* SKR03/SKR04 als eingebettete CSV-Daten (`domain/data/`, kuratierter Auszug der Standardrahmen, von der Steuerberatung zu prüfen, [#45](https://github.com/maltinapro/fedi-finance/issues/45)), Kontoarten `asset`/`liability`/`equity`/`revenue`/`expense`/`statistical` mit Normalseite, Tabelle `accounts` (Migration `0013`; Konten werden nie gelöscht, Nummer/Herkunft unveränderlich per Trigger), `GET|POST /api/v1/accounts`, `GET|PUT /api/v1/accounts/{number}`, `POST /api/v1/accounts/import` (wiederholbar, kein Mischen von SKR03 und SKR04, Standard aus dem Steuerprofil) mit Audit-Log; Rechte `bookings.read`/`bookings.write`; siehe [backend.md](../backend.md#kontenrahmen-e06-01). Nicht enthalten: CSV-Import eigener Konten, Prüfung des Erlöskontos der Artikel (`ArticleData.revenue_account`) gegen den Kontenrahmen und Personenkonten (Debitoren/Kreditoren) – diese folgen mit E06-05/E06-06/E06-07; die Sperre der Kontoart-Änderung bei bebuchten Konten folgt mit E06-02; die Oberfläche folgt mit der Buchhaltungs-UI.
 - [ ] **E06-02 Buchungs-Engine** – Buchungssatz (Soll/Haben, Dezimalarithmetik), Validierung, Mehrfachbuchung, Geschäftsjahr/Perioden. AK: Property-Tests (Soll = Haben).
 - [ ] **E06-03 Festschreibung & Storno** – Append-only, Storno-/Korrekturbuchung, Periodensperre. AK: Update auf festgeschriebene Buchung unmöglich (DB-Constraint + Tests).
 - [ ] **E06-04 Nummernkreise** – Lückenlos, je Belegart/Jahr, nebenläufigkeitssicher. AK: Lasttest ohne Lücken.

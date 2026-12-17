@@ -6,7 +6,7 @@ use utoipa::{
     openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
 };
 
-use crate::{articles, company, error, partners, routes, users};
+use crate::{accounts, articles, company, error, partners, routes, users};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -46,6 +46,11 @@ use crate::{articles, company, error, partners, routes, users};
         articles::get_article,
         articles::update_article,
         articles::article_history,
+        accounts::list_accounts,
+        accounts::create_account,
+        accounts::get_account,
+        accounts::update_account,
+        accounts::import_chart,
         crate::import::import_partners_csv,
         crate::import::export_partners_csv,
         crate::import::import_pdfcraft,
@@ -121,6 +126,13 @@ use crate::{articles, company, error, partners, routes, users};
         articles::Article,
         articles::ArticleData,
         articles::ArticlePage,
+        accounts::Account,
+        accounts::AccountKind,
+        accounts::AccountPage,
+        accounts::NewAccount,
+        accounts::AccountUpdate,
+        accounts::ImportChart,
+        accounts::ChartImported,
         crate::vat::VatCheckRequest,
         crate::vat::VatCheckResult,
         crate::vat::Outcome,
@@ -166,6 +178,7 @@ use crate::{articles, company, error, partners, routes, users};
         (name = "company", description = "The company's own master data, versioned (reading: masterdata.read, writing: settings.manage)"),
         (name = "partners", description = "Business partners, versioned (reading: masterdata.read, writing: masterdata.write)"),
         (name = "articles", description = "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)"),
+        (name = "accounts", description = "Chart of accounts: SKR03/SKR04 as data, account management and types (reading: bookings.read, writing: bookings.write)"),
         (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
         (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
         (name = "notifications", description = "Notifications of the signed-in user"),
