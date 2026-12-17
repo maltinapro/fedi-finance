@@ -31,7 +31,7 @@ x-api-env: &api-env
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: fedifinance
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fedifinance-federation}
