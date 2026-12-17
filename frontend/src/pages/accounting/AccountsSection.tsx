@@ -14,6 +14,7 @@ import { Banner, Button, Chip, EmptyState, FilterChip, Snackbar } from '../../de
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { Pagination } from '../../ui/Pagination.tsx'
+import { HelpLink } from '../../ui/HelpLink.tsx'
 import { SelectField } from '../../ui/SelectField.tsx'
 import { TextField } from '../../ui/TextField.tsx'
 import { describeError } from '../masterdata/formSupport.ts'
@@ -159,7 +160,9 @@ export function AccountsSection() {
   return (
     <>
       <h2>{t('accounts.title')}</h2>
-      <p className="page-lead">{t('accounts.lead')}</p>
+      <p className="page-lead">
+        {t('accounts.lead')} <HelpLink topic="accounts.why" label={t('accounts.title')} />
+      </p>
       {importing && (
         <ImportChartCard
           onClose={() => setImporting(false)}
@@ -187,6 +190,7 @@ export function AccountsSection() {
         <SelectField
           label={t('field.accountType')}
           name="type-filter"
+          help="accounts.types"
           placeholder={t('accounts.allTypes')}
           options={ACCOUNT_KINDS.map((value) => ({ value, label: t(`accounts.type.${value}`) }))}
           value={kind}

@@ -72,6 +72,7 @@ export function AccountForm({ account, readOnly, onSaved, onCancel }: Props) {
             <TextField
               label={t('field.accountNumber')}
               name="number"
+              help="accounts.number"
               required
               inputMode="numeric"
               disabled={account !== null}
@@ -83,6 +84,7 @@ export function AccountForm({ account, readOnly, onSaved, onCancel }: Props) {
             <TextField
               label={t('field.name')}
               name="name"
+              help="accounts.name"
               required
               maxLength={MAX_NAME}
               value={name}
@@ -92,6 +94,7 @@ export function AccountForm({ account, readOnly, onSaved, onCancel }: Props) {
             <SelectField
               label={t('field.accountType')}
               name="type"
+              help="accounts.type"
               required
               placeholder={t('form.choose')}
               options={ACCOUNT_KINDS.map((value) => ({
@@ -107,6 +110,7 @@ export function AccountForm({ account, readOnly, onSaved, onCancel }: Props) {
             <CheckboxField
               label={t('accounts.activeLabel')}
               name="active"
+              help="accounts.status"
               checked={active}
               onChange={setActive}
             />

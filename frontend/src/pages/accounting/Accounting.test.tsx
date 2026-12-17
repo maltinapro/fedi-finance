@@ -108,16 +108,16 @@ describe('Accounting', () => {
     renderPage(<Accounting />)
     await screen.findByText('Bank')
     fireEvent.click(screen.getByText('Konto anlegen'))
-    fireEvent.change(await screen.findByLabelText(/Kontonummer/), { target: { value: '12' } })
+    fireEvent.change(await screen.findByLabelText(/^Kontonummer/), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText(/^Bezeichnung|^Name/), {
       target: { value: 'Sparkasse' },
     })
-    fireEvent.change(screen.getByLabelText(/Kontoart/), { target: { value: 'asset' } })
+    fireEvent.change(screen.getByLabelText(/^Kontoart/), { target: { value: 'asset' } })
     fireEvent.click(screen.getByText('Speichern'))
     expect((await screen.findAllByText('4 bis 8 Ziffern erforderlich')).length).toBeGreaterThan(0)
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
 
-    fireEvent.change(screen.getByLabelText(/Kontonummer/), { target: { value: '12000' } })
+    fireEvent.change(screen.getByLabelText(/^Kontonummer/), { target: { value: '12000' } })
     fireEvent.click(screen.getByText('Speichern'))
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
@@ -135,9 +135,9 @@ describe('Accounting', () => {
     })
     renderPage(<Accounting />)
     fireEvent.click(await screen.findByText('Konto anlegen', { selector: 'button' }))
-    fireEvent.change(await screen.findByLabelText(/Kontonummer/), { target: { value: '1200' } })
-    fireEvent.change(screen.getByLabelText(/Name|Bezeichnung/), { target: { value: 'Bank' } })
-    fireEvent.change(screen.getByLabelText(/Kontoart/), { target: { value: 'asset' } })
+    fireEvent.change(await screen.findByLabelText(/^Kontonummer/), { target: { value: '1200' } })
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Bank' } })
+    fireEvent.change(screen.getByLabelText(/^Kontoart/), { target: { value: 'asset' } })
     fireEvent.click(screen.getByText('Speichern'))
     expect((await screen.findAllByText('Konto existiert bereits')).length).toBeGreaterThan(0)
   })
@@ -153,7 +153,7 @@ describe('Accounting', () => {
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten: 1200 Bank' }))
-    const number = (await screen.findByLabelText(/Kontonummer/)) as HTMLInputElement
+    const number = (await screen.findByLabelText(/^Kontonummer/)) as HTMLInputElement
     expect(number.disabled).toBe(true)
   })
 

@@ -48,6 +48,7 @@ export const MORE_ENTRIES: readonly MoreEntry[] = [
     path: '/more/company',
   },
   { key: 'export', label: 'more.export', permissions: ['exports.create'] },
+  { key: 'manual', label: 'more.manual', permissions: [], path: '/help' },
 ]
 
 export function visible<T extends { permissions: Permission[] }>(

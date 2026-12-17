@@ -5,6 +5,7 @@ import { importChart, type ChartImported, type ChartOfAccounts } from '../../api
 import { ApiError } from '../../api/errors.ts'
 import { Banner, Button, Card } from '../../design'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
+import { HelpLink } from '../../ui/HelpLink.tsx'
 import { SelectField } from '../../ui/SelectField.tsx'
 import { CHARTS_OF_ACCOUNTS } from '../masterdata/companyDraft.ts'
 import { describeError } from '../masterdata/formSupport.ts'
@@ -31,13 +32,17 @@ export function ImportChartCard({ onImported, onClose }: Props) {
 
   return (
     <Card heading={t('accounts.import.title')}>
-      <p>{t('accounts.import.text')}</p>
+      <p>
+        {t('accounts.import.text')}{' '}
+        <HelpLink topic="accounts.import" label={t('accounts.import.title')} />
+      </p>
       {mutation.isError && !fieldError && (
         <Banner tone="error">{describeError(mutation.error, t)}</Banner>
       )}
       <SelectField
         label={t('field.chartOfAccounts')}
         name="chart"
+        help="accounts.chart"
         placeholder={t('accounts.import.fromCompany')}
         options={CHARTS_OF_ACCOUNTS.map((value) => ({ value, label: t(`chart.${value}`) }))}
         value={chart}

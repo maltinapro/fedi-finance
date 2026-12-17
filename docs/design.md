@@ -74,6 +74,7 @@ Tabs in der oberen Leiste (≥ 840 px). Maximal fünf Ziele:
 | **Unveränderlichkeits-Hinweis** | Bei festgeschriebenen Belegen: Banner mit Schloss-Icon, Hash (gekürzt, kopierbar), Archivdatum; Aktionen *Stornieren* / *Gutschrift erstellen*, nie *Bearbeiten*. |
 | **Setup-Stepper** | Wie der Stepper des PDFCraft-Editors (`Stepper.tsx`): Kreise (32 px) mit Verbindungslinien, jeder Schritt in einer Zonenfarbe (`zone-sender`, `-recipient`, `-details`, `-items`, `primary`); erledigt = Container-Farbe mit Haken, aktuell = Zonenfarbe mit Halo, gesperrt = neutral. < 600 px nur Kreise, Titel steht darüber. |
 | **Merkmalstabelle** | Abgeleitete Werte (z. B. „Daraus abgeleitet“) als zweispaltige Tabelle (Merkmal als Zeilenkopf, Wert) mit Zebra-Streifen in einer gerundeten Umrandung; Ja/Nein als Chip mit Haken bzw. Kreuz. |
+| **Hilfe-Link „?“** | Runder 24-px-Knopf mit Umrandung (`outline`, Text `on-surface-variant`) rechts neben dem Feldnamen (`HelpLink`); Hover/Fokus in `primary`; öffnet den zugehörigen Handbuchabschnitt in einem neuen Tab. Handbuchseiten: max. 760 px Textbreite, Zitatblock *In einfachen Worten* mit `primary`-Balken auf `surface-container`, Tabellen scrollen in ihrem Kasten. |
 | **Dateiauswahl** | Gestrichelte Fläche mit tonalem Pill-Button „Datei auswählen“, Dateiname bzw. „Keine Datei ausgewählt“ und Hinweis „oder hierher ziehen“ (nur Desktop); das native `input[type=file]` liegt transparent darüber (Label, Fokus, Drag & Drop bleiben nativ). |
 
 ### 2.3 Belegeditor

@@ -30,4 +30,43 @@ test.describe('chart of accounts', () => {
     await expect(page.getByRole('button', { name: 'Konto anlegen' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Kontenrahmen importieren' })).toHaveCount(0)
   })
+
+  test('the name field is as high as the other inputs and each field links to the manual', async ({
+    page,
+    context,
+  }) => {
+    await loginAs(page, 'owner', '/accounting')
+    await page.getByRole('button', { name: 'Konto anlegen' }).click()
+    const heights = await page.evaluate(() =>
+      ['input', 'select'].flatMap((tag) =>
+        Array.from(document.querySelectorAll(`form ${tag}`)).map(
+          (element) => element.getBoundingClientRect().height,
+        ),
+      ),
+    )
+    expect(heights.length).toBeGreaterThan(2)
+    for (const height of heights) expect(height).toBeLessThan(64)
+
+    const helpLink = page.getByRole('link', { name: 'Handbuch öffnen: Name' })
+    await expect(helpLink).toHaveAttribute('href', '/help/accounts#name')
+    const opened = context.waitForEvent('page')
+    await helpLink.click()
+    const manual = await opened
+    await manual.waitForLoadState()
+    await expect(manual.locator('#name')).toBeInViewport()
+    await expect(manual.locator('#name')).toContainText('Name')
+    await expect(manual.locator('#name + blockquote')).toContainText('In einfachen Worten')
+  })
+
+  test('the manual has no horizontal overflow and follows the language', async ({ page }) => {
+    await loginAs(page, 'reader', '/help/accounts')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Konten')
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      )
+      expect(overflow).toBeLessThanOrEqual(0)
+    }
+  })
 })

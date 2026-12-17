@@ -516,6 +516,8 @@ a.ui-menu-item {
 /* Forms */
 .field {
   display: grid;
+  /* Without this the rows stretch when a neighbour in the grid is taller (e.g. a field with a hint) and the input grows. */
+  align-content: start;
   gap: var(--space-1);
   min-width: 0;
 }
@@ -1228,4 +1230,130 @@ fieldset.list-tools {
   max-width: 100%;
   max-height: 120px;
   object-fit: contain;
+}
+
+/* Field labels with the "?" that opens the manual */
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.field-check-row .help-link {
+  flex: none;
+}
+
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--input-border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: var(--type-label-m);
+  font-weight: var(--weight-label);
+  line-height: 1;
+  text-decoration: none;
+}
+
+.help-link:hover,
+.help-link:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.page-lead .help-link {
+  vertical-align: middle;
+}
+
+/* Manual pages: readable measure, wide tables scroll inside their box */
+.manual {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 760px;
+}
+
+.manual-crumbs {
+  margin: 0 0 var(--space-3);
+}
+
+.manual-crumbs a,
+.manual-toc a,
+.manual-body a {
+  color: var(--link);
+}
+
+.manual-toc ol {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-6);
+}
+
+.manual-toc summary {
+  cursor: pointer;
+  font-weight: var(--weight-label);
+}
+
+.manual-body {
+  min-width: 0;
+}
+
+.manual-body h2,
+.manual-body h3 {
+  scroll-margin-top: var(--space-6);
+}
+
+.manual-body h2 {
+  margin-top: var(--space-8);
+}
+
+.manual-body :target {
+  background: var(--surface2);
+  outline: none;
+}
+
+.manual-body blockquote {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--radius-s);
+  background: var(--surface2);
+}
+
+.manual-body blockquote p {
+  margin: 0;
+}
+
+.manual-anchor {
+  margin-left: var(--space-2);
+  color: var(--muted);
+  font-weight: var(--weight-body);
+  text-decoration: none;
+  opacity: 0;
+}
+
+.manual-body h2:hover .manual-anchor,
+.manual-body h3:hover .manual-anchor {
+  opacity: 1;
+}
+
+.manual-table {
+  overflow-x: auto;
+  margin: var(--space-3) 0;
+}
+
+.manual-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.manual-table th,
+.manual-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  vertical-align: top;
 }

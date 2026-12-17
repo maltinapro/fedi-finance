@@ -97,8 +97,26 @@ des Epics.
   der Rahmen aus dem Steuerprofil) und sendet `POST /api/v1/accounts/import`. Die Meldung nennt neu angelegte und bereits
   vorhandene Konten; ein zweiter Rahmen führt zu 409, ein fehlender Rahmen im Steuerprofil zu einem Fehler am Feld.
 - Tests: `src/pages/accounting/Accounting.test.tsx` (Mock-API).
+- **Formularfelder:** `.field` richtet seinen Inhalt oben aus (`align-content: start`); sonst streckt das Raster die Zeile eines Feldes auf die Höhe des Nachbarn mit Hinweistext und das Eingabefeld wird zu hoch.
 - **Layout:** Kontonummer, Kontenrahmen und Status brechen ab 840 px nicht um (`.accounts-table` in `styles.css`), zwischen 840 und 1199 px sind die Zellabstände kleiner, die Aktionen stehen erst ab 1200 px nebeneinander; so läuft die Tabelle in keiner Breite horizontal über (im Browser geprüft: hell/dunkel, 320–1440 px, de/en). Unter 840 px wird jede Zeile zur Karte.
-- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, Reader nur lesend); die Seite ist Teil der Screenshot-Matrix.
+- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, Reader nur lesend, Namensfeld nicht überhoch, „?"-Link öffnet den Handbuchabschnitt, Handbuch ohne Überlauf); die Seite ist Teil der Screenshot-Matrix.
+
+## Handbuch und Hilfe-Links
+
+Das Handbuch liegt als Markdown in `frontend/manual/{de,en}/<kapitel>.md` (Vorbild: PDFCraft) und wird in der App unter
+**`/help`** (Eintrag *Handbuch* unter *Mehr*) und **`/help/<kapitel>#<abschnitt>`** angezeigt (`src/pages/help/`, `marked`,
+Sprache = Oberflächensprache). Aufbau jedes Abschnitts: Überschrift mit Anker `{#id}`, Zitatblock *In einfachen Worten*
+(einfache Sprache), *Im Detail* und *Rechtsgrundlage* mit zitierten Paragraphen; jedes Formularfeld hat einen eigenen
+Abschnitt. Die Gesetzesangaben sind sinngemäß und von der Steuerberatung zu prüfen ([#45](https://github.com/maltinapro/fedi-finance/issues/45)).
+
+- **„?"-Link:** `HelpLink` (`src/ui/HelpLink.tsx`) steht neben dem Feldnamen (`help`-Prop von `TextField`, `SelectField`,
+  `CheckboxField`) und öffnet den Abschnitt in einem neuen Tab, damit ein halb ausgefülltes Formular nicht verloren geht.
+  Die Zuordnung Thema → Kapitel/Abschnitt steht in `src/lib/help.ts` (`HELP_TOPICS`).
+- **Pflege:** Mit jeder neuen oder geänderten Funktion wird das Handbuch in beiden Sprachen mitgeführt (AGENTS.md).
+  `src/pages/help/manual.test.ts` prüft, dass jedes Thema als Überschrift-ID existiert, beide Sprachen dieselben IDs haben
+  und jeder Abschnitt seinen Einstieg in einfacher Sprache hat.
+- **Anmeldung:** Der Anker bleibt beim Login-Redirect erhalten (`RequireAuth` reicht den Hash als Rückkehrziel weiter).
+- Kapitel: `accounts` (Konten und Kontenplan, E06-01).
 
 ## Stammdaten (E04-12, E04-13)
 
