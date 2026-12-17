@@ -315,6 +315,18 @@ impl Instance {
         panic!("the expected company data never arrived");
     }
 
+    /// Waits until the audit log contains the expected entry (the profile can be visible first).
+    async fn audit_when(&self, done: impl Fn(&[(String, Value)]) -> bool) {
+        for _ in 0..100 {
+            let entries = self.audited().await;
+            if done(&entries) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the expected audit entry never arrived");
+    }
+
     /// Changes the company of this instance through the API.
     async fn change_company(&self, data: Value) {
         let (status, body) = self.api("PUT", "/api/v1/company", Some(data)).await;
@@ -501,17 +513,15 @@ async fn a_change_of_the_company_arrives_at_the_partners() {
         assert!(company["email"].is_null(), "{company}");
         assert_eq!(company["phone"], "+49 89 123456");
         assert!(company["tax_number"].is_null(), "{company}");
-        assert!(
-            partner
-                .audited()
-                .await
-                .iter()
-                .any(
-                    |(action, payload)| action == "federation.partner_company_stored"
+        partner
+            .audit_when(|entries| {
+                entries.iter().any(|(action, payload)| {
+                    action == "federation.partner_company_stored"
                         && payload["source"] == "update"
                         && payload["version"] == 2
-                )
-        );
+                })
+            })
+            .await;
     }
 
     // A save that changes nothing creates no version and sends nothing.
