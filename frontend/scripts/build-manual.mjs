@@ -147,11 +147,15 @@ function walk(tokens, visit, parents = []) {
 }
 
 // Text of rendered inline HTML (marked escapes literal < and >, so any left over belong to tags and are dropped)
-const plainText = (html) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/[<>]/g, '')
-    .trim()
+const plainText = (html) => {
+  let text = html
+  let previous
+  do {
+    previous = text
+    text = text.replace(/<[^>]*>/g, '')
+  } while (text !== previous)
+  return text.replace(/[<>]/g, '').trim()
+}
 
 // Keeps "§ 19", "19 %" and "1.000 €" on one line (non-breaking space)
 const keepTogether = (text) =>
