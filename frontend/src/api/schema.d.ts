@@ -62,6 +62,71 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/accounts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the accounts, ordered by number. */
+    get: operations['list_accounts']
+    put?: never
+    /** Creates an account. */
+    post: operations['create_account']
+    /**
+     * Deletes the whole chart of accounts (imported and own accounts) so that another chart can be imported, for example
+     *     after importing SKR 04 by mistake. Only possible while no account is used in a posting; afterwards accounts are
+     *     only deactivated (GoBD). The change is audited.
+     */
+    delete: operations['reset_chart']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/accounts/import': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Imports a bundled standard chart (SKR03 or SKR04): adds the accounts that do not exist yet and leaves existing
+     *     accounts as they are, so the import can be repeated. The two standard charts are never mixed. The bundled charts
+     *     are a selection of the accounts a small business uses; further accounts are created with `POST /accounts`.
+     */
+    post: operations['import_chart']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/accounts/{number}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** One account. */
+    get: operations['get_account']
+    /**
+     * Changes name, type and active flag of an account (saving unchanged data changes nothing). The number cannot be
+     *     changed and accounts cannot be deleted: deactivate an account that is no longer needed.
+     */
+    put: operations['update_account']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/articles': {
     parameters: {
       query?: never
@@ -1084,6 +1149,53 @@ export interface paths {
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    /** @description An account of the chart of accounts. */
+    Account: {
+      /** @description Inactive accounts are hidden from lists and selections; they are never deleted. */
+      active: boolean
+      chart?: components['schemas']['ChartOfAccounts'] | null
+      /** Format: date-time */
+      created_at: string
+      /** @description Who created the account (`user:<id>`). */
+      created_by: string
+      /** @example Bank */
+      name: string
+      /**
+       * @description Account number, 4 to 8 digits; leading zeros are significant.
+       * @example 1200
+       */
+      number: string
+      type: components['schemas']['AccountKind']
+      /** Format: date-time */
+      updated_at: string
+      /** @description Who changed the account last (`user:<id>`). */
+      updated_by: string
+    }
+    /**
+     * @description The kind of an account (Kontoart).
+     * @enum {string}
+     */
+    AccountKind: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense' | 'statistical'
+    /** @description One page of accounts. */
+    AccountPage: {
+      items: components['schemas']['Account'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching accounts over all pages.
+       */
+      total: number
+    }
+    /** @description The changeable data of an account. The number, the standard chart and the creator stay as they are. */
+    AccountUpdate: {
+      /** @description `false` deactivates the account. */
+      active: boolean
+      name: string
+      type: components['schemas']['AccountKind']
+    }
     /** @description Request to add a partner by the domain of its FediFinance instance. */
     AddFederatedPartner: {
       /** @description The partner buys from the company. */
@@ -1226,11 +1338,33 @@ export interface components {
      * @enum {string}
      */
     Bookkeeping: 'double_entry' | 'cash_basis'
+    /** @description Result of the import of a standard chart. */
+    ChartImported: {
+      /**
+       * Format: int64
+       * @description Accounts that were added.
+       */
+      added: number
+      chart: components['schemas']['ChartOfAccounts']
+      /**
+       * Format: int64
+       * @description Accounts of the chart that already existed and were left as they are.
+       */
+      skipped: number
+    }
     /**
      * @description Chart of accounts (Kontenrahmen) of the bookkeeping, used from E06 on.
      * @enum {string}
      */
     ChartOfAccounts: 'skr03' | 'skr04'
+    /** @description Result of resetting the chart of accounts. */
+    ChartReset: {
+      /**
+       * Format: int64
+       * @description Accounts that were deleted.
+       */
+      deleted: number
+    }
     /** @description A version of the company. */
     Company: components['schemas']['VersionMeta'] &
       components['schemas']['CompanyData'] & {
@@ -1630,6 +1764,10 @@ export interface components {
      * @enum {string}
      */
     ImageType: 'image/png' | 'image/jpeg'
+    /** @description Which standard chart to import. */
+    ImportChart: {
+      chart?: components['schemas']['ChartOfAccounts'] | null
+    }
     /** @description Result of an import or its preview. */
     ImportReport: {
       /** Format: int32 */
@@ -1681,6 +1819,17 @@ export interface components {
       /** @description Stable user id (the `sub` claim). */
       subject: string
       username?: string | null
+    }
+    /** @description A new account. */
+    NewAccount: {
+      /** @example Sparkasse */
+      name: string
+      /**
+       * @description Account number, 4 to 8 digits; it cannot be changed later.
+       * @example 12000
+       */
+      number: string
+      type: components['schemas']['AccountKind']
     }
     /** @description An attachment of an invoice to send. */
     NewAttachment: {
@@ -2332,6 +2481,344 @@ export interface operations {
       }
       /** @description The company is not configured yet, or the federation is not enabled */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_accounts: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Search term: the beginning of the number or a part of the name. */
+        search?: string
+        /** @description Only accounts of this type. */
+        type?: components['schemas']['AccountKind']
+        /** @description Include inactive accounts (default `false`). */
+        include_inactive?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of accounts */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AccountPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_account: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewAccount']
+      }
+    }
+    responses: {
+      /** @description The account was created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Account']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description An account with this number exists already */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reset_chart: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description All accounts were deleted */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChartReset']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Accounts are used in postings and cannot be deleted */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  import_chart: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImportChart']
+      }
+    }
+    responses: {
+      /** @description The standard chart was imported */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChartImported']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Accounts of the other standard chart exist */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description No chart given and none set in the tax profile of the company */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  get_account: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Account number */
+        number: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The account */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Account']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The account does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  update_account: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Account number */
+        number: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AccountUpdate']
+      }
+    }
+    responses: {
+      /** @description The account after the change */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Account']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The account does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values */
+      422: {
         headers: {
           [name: string]: unknown
         }

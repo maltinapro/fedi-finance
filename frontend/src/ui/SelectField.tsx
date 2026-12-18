@@ -1,5 +1,7 @@
 import { useId, type SelectHTMLAttributes } from 'react'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { HelpTopic } from '../lib/help.ts'
+import { HelpLink } from './HelpLink.tsx'
 
 interface Props extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id' | 'onChange'> {
   label: string
@@ -8,6 +10,8 @@ interface Props extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id' | 'on
   onChange: (value: string) => void
   error?: string
   hint?: string
+  /** Manual section; shows a "?" next to the label. */
+  help?: HelpTopic
   /** Adds an empty first option with this text (e.g. "Please choose"). */
   placeholder?: string
 }
@@ -20,6 +24,7 @@ export function SelectField({
   onChange,
   error,
   hint,
+  help,
   placeholder,
   required,
   name,
@@ -32,10 +37,13 @@ export function SelectField({
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ')
   return (
     <div className={`field${error ? ' field-invalid' : ''}`}>
-      <label htmlFor={id}>
-        {label}
-        {required && <span className="field-required"> ({t('form.required')})</span>}
-      </label>
+      <div className="field-label">
+        <label htmlFor={id}>
+          {label}
+          {required && <span className="field-required"> ({t('form.required')})</span>}
+        </label>
+        {help && <HelpLink topic={help} label={label} />}
+      </div>
       <select
         {...props}
         id={id}

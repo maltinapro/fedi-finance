@@ -1,0 +1,104 @@
+0027;asset;EDV-Software
+0035;asset;Geschäfts- oder Firmenwert
+0200;asset;Technische Anlagen und Maschinen
+0320;asset;PKW
+0350;asset;LKW
+0400;asset;Betriebsausstattung
+0410;asset;Geschäftsausstattung
+0420;asset;Büroeinrichtung
+0440;asset;Werkzeuge
+0480;asset;Geringwertige Wirtschaftsgüter
+0485;asset;Wirtschaftsgüter (Sammelposten)
+0630;liability;Verbindlichkeiten gegenüber Kreditinstituten
+0800;equity;Gezeichnetes Kapital
+0840;equity;Kapitalrücklage
+0860;equity;Gewinnvortrag vor Verwendung
+0868;equity;Verlustvortrag vor Verwendung
+0970;liability;Sonstige Rückstellungen
+1000;asset;Kasse
+1200;asset;Bank
+1400;asset;Forderungen aus Lieferungen und Leistungen
+1500;asset;Sonstige Vermögensgegenstände
+1570;asset;Abziehbare Vorsteuer
+1571;asset;Abziehbare Vorsteuer 7 %
+1574;asset;Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb 19 %
+1576;asset;Abziehbare Vorsteuer 19 %
+1577;asset;Abziehbare Vorsteuer nach § 13b UStG 19 %
+1590;asset;Durchlaufende Posten
+1600;liability;Verbindlichkeiten aus Lieferungen und Leistungen
+1700;liability;Sonstige Verbindlichkeiten
+1740;liability;Verbindlichkeiten aus Lohn und Gehalt
+1741;liability;Verbindlichkeiten aus Lohn- und Kirchensteuer
+1742;liability;Verbindlichkeiten im Rahmen der sozialen Sicherheit
+1770;liability;Umsatzsteuer
+1771;liability;Umsatzsteuer 7 %
+1776;liability;Umsatzsteuer 19 %
+1780;liability;Umsatzsteuer-Vorauszahlungen
+1787;liability;Umsatzsteuer nach § 13b UStG 19 %
+1790;liability;Umsatzsteuer Vorjahr
+1800;equity;Privatentnahmen allgemein
+1890;equity;Privateinlagen
+2100;expense;Zinsen und ähnliche Aufwendungen
+2150;expense;Aufwendungen aus der Währungsumrechnung
+2200;expense;Körperschaftsteuer
+2208;expense;Solidaritätszuschlag
+2650;revenue;Sonstige Zinsen und ähnliche Erträge
+2660;revenue;Erträge aus der Währungsumrechnung
+2705;revenue;Sonstige Erträge betrieblich und regelmäßig
+3100;expense;Fremdleistungen
+3200;expense;Wareneingang
+3300;expense;Wareneingang 7 % Vorsteuer
+3400;expense;Wareneingang 19 % Vorsteuer
+3425;expense;Innergemeinschaftlicher Erwerb 19 % Vorsteuer und 19 % Umsatzsteuer
+3730;expense;Erhaltene Skonti
+3736;expense;Erhaltene Skonti 19 % Vorsteuer
+3970;asset;Bestand Roh-, Hilfs- und Betriebsstoffe
+3980;asset;Bestand Waren
+4100;expense;Löhne und Gehälter
+4120;expense;Gehälter
+4130;expense;Gesetzliche soziale Aufwendungen
+4210;expense;Miete
+4240;expense;Gas, Strom, Wasser
+4250;expense;Reinigung
+4300;expense;Nicht abziehbare Vorsteuer
+4320;expense;Gewerbesteuer
+4360;expense;Versicherungen
+4380;expense;Beiträge
+4500;expense;Fahrzeugkosten
+4520;expense;Kfz-Versicherungen
+4530;expense;Laufende Kfz-Betriebskosten
+4540;expense;Kfz-Reparaturen
+4600;expense;Werbekosten
+4650;expense;Bewirtungskosten
+4654;expense;Nicht abzugsfähige Bewirtungskosten
+4660;expense;Reisekosten Arbeitnehmer
+4670;expense;Reisekosten Unternehmer
+4800;expense;Reparaturen und Instandhaltungen von technischen Anlagen und Maschinen
+4830;expense;Abschreibungen auf Sachanlagen
+4855;expense;Sofortabschreibung geringwertiger Wirtschaftsgüter
+4900;expense;Sonstige betriebliche Aufwendungen
+4910;expense;Porto
+4920;expense;Telefon
+4930;expense;Bürobedarf
+4940;expense;Zeitschriften, Bücher
+4950;expense;Rechts- und Beratungskosten
+4957;expense;Abschluss- und Prüfungskosten
+4970;expense;Nebenkosten des Geldverkehrs
+8100;revenue;Steuerfreie Umsätze § 4 Nr. 8 ff. UStG
+8120;revenue;Steuerfreie Umsätze § 4 Nr. 1a UStG
+8125;revenue;Steuerfreie innergemeinschaftliche Lieferungen § 4 Nr. 1b UStG
+8195;revenue;Erlöse als Kleinunternehmer nach § 19 Abs. 1 UStG
+8200;revenue;Erlöse
+8300;revenue;Erlöse 7 % Umsatzsteuer
+8337;revenue;Erlöse aus Leistungen, für die der Leistungsempfänger die Umsatzsteuer nach § 13b UStG schuldet
+8400;revenue;Erlöse 19 % Umsatzsteuer
+8600;revenue;Sonstige Erlöse betrieblich und regelmäßig
+8700;revenue;Erlösschmälerungen
+8720;revenue;Erlösschmälerungen 19 % Umsatzsteuer
+8730;revenue;Gewährte Skonti
+8736;revenue;Gewährte Skonti 19 % Umsatzsteuer
+8820;revenue;Erlöse aus Verkäufen Sachanlagevermögen 19 % Umsatzsteuer
+9000;statistical;Saldenvorträge Sachkonten
+9008;statistical;Saldenvorträge Debitoren
+9009;statistical;Saldenvorträge Kreditoren
+9090;statistical;Summenvortragskonto

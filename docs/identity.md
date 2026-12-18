@@ -130,7 +130,7 @@ sich Rollen oder Rechte, ändert sich diese Tabelle im selben PR.
 | `documents.write` (Entwürfe) | ✔ | ✔ | ✔ | | | | |
 | `documents.release` (Beleg ausstellen/senden) | ✔ | ✔ | | | | | |
 | `bookings.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
-| `bookings.write` (Buchen, Stornieren) | ✔ | ✔ | | | | | |
+| `bookings.write` (Buchen, Stornieren, Konten pflegen) | ✔ | ✔ | | | | | |
 | `reports.read` | ✔ | ✔ | | ✔ | ✔ | ✔ | |
 | `tax.submit` (z. B. UStVA, E21) | ✔ | ✔ | | | | | |
 | `exports.create` (DATEV, Archiv) | ✔ | ✔ | | | ✔ | ✔ | |

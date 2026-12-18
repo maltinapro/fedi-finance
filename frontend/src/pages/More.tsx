@@ -5,7 +5,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { MORE_ENTRIES, visible } from '../nav.ts'
 
 export function More() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { can } = useAccess()
   const entries = visible(MORE_ENTRIES, can)
   return (
@@ -20,7 +20,9 @@ export function More() {
         <ul className="more-list">
           {entries.map((entry) => (
             <li key={entry.key}>
-              {entry.path ? (
+              {entry.staticHref ? (
+                <a href={entry.staticHref(locale)}>{t(entry.label)}</a>
+              ) : entry.path ? (
                 <Link to={entry.path}>{t(entry.label)}</Link>
               ) : (
                 <>

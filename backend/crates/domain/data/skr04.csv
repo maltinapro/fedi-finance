@@ -1,0 +1,101 @@
+0135;asset;EDV-Software
+0150;asset;Geschäfts- oder Firmenwert
+0400;asset;Technische Anlagen und Maschinen
+0520;asset;PKW
+0540;asset;LKW
+0635;asset;Geschäftsausstattung
+0650;asset;Büroeinrichtung
+0670;asset;Geringwertige Wirtschaftsgüter
+0675;asset;Wirtschaftsgüter (Sammelposten)
+1000;asset;Roh-, Hilfs- und Betriebsstoffe (Bestand)
+1140;asset;Waren (Bestand)
+1200;asset;Forderungen aus Lieferungen und Leistungen
+1300;asset;Sonstige Vermögensgegenstände
+1370;asset;Durchlaufende Posten
+1400;asset;Abziehbare Vorsteuer
+1401;asset;Abziehbare Vorsteuer 7 %
+1404;asset;Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb 19 %
+1406;asset;Abziehbare Vorsteuer 19 %
+1407;asset;Abziehbare Vorsteuer nach § 13b UStG 19 %
+1600;asset;Kasse
+1800;asset;Bank
+2100;equity;Privatentnahmen allgemein
+2180;equity;Privateinlagen
+2900;equity;Gezeichnetes Kapital
+2920;equity;Kapitalrücklage
+2970;equity;Gewinnvortrag vor Verwendung
+2978;equity;Verlustvortrag vor Verwendung
+3070;liability;Sonstige Rückstellungen
+3150;liability;Verbindlichkeiten gegenüber Kreditinstituten
+3300;liability;Verbindlichkeiten aus Lieferungen und Leistungen
+3500;liability;Sonstige Verbindlichkeiten
+3720;liability;Verbindlichkeiten aus Lohn und Gehalt
+3730;liability;Verbindlichkeiten aus Lohn- und Kirchensteuer
+3740;liability;Verbindlichkeiten im Rahmen der sozialen Sicherheit
+3800;liability;Umsatzsteuer
+3801;liability;Umsatzsteuer 7 %
+3806;liability;Umsatzsteuer 19 %
+3820;liability;Umsatzsteuer-Vorauszahlungen
+3837;liability;Umsatzsteuer nach § 13b UStG 19 %
+3841;liability;Umsatzsteuer Vorjahr
+4100;revenue;Steuerfreie Umsätze § 4 Nr. 8 ff. UStG
+4120;revenue;Steuerfreie Umsätze § 4 Nr. 1a UStG
+4125;revenue;Steuerfreie innergemeinschaftliche Lieferungen § 4 Nr. 1b UStG
+4185;revenue;Erlöse als Kleinunternehmer nach § 19 Abs. 1 UStG
+4200;revenue;Erlöse
+4300;revenue;Erlöse 7 % Umsatzsteuer
+4337;revenue;Erlöse aus Leistungen, für die der Leistungsempfänger die Umsatzsteuer nach § 13b UStG schuldet
+4400;revenue;Erlöse 19 % Umsatzsteuer
+4700;revenue;Erlösschmälerungen
+4720;revenue;Erlösschmälerungen 19 % Umsatzsteuer
+4730;revenue;Gewährte Skonti
+4736;revenue;Gewährte Skonti 19 % Umsatzsteuer
+4830;revenue;Sonstige betriebliche Erträge
+4840;revenue;Erträge aus der Währungsumrechnung
+4849;revenue;Erlöse aus Verkäufen Sachanlagevermögen 19 % Umsatzsteuer
+5200;expense;Wareneingang
+5300;expense;Wareneingang 7 % Vorsteuer
+5400;expense;Wareneingang 19 % Vorsteuer
+5425;expense;Innergemeinschaftlicher Erwerb 19 % Vorsteuer und 19 % Umsatzsteuer
+5730;expense;Erhaltene Skonti
+5736;expense;Erhaltene Skonti 19 % Vorsteuer
+5900;expense;Fremdleistungen
+6000;expense;Löhne und Gehälter
+6020;expense;Gehälter
+6110;expense;Gesetzliche soziale Aufwendungen
+6200;expense;Abschreibungen auf immaterielle Vermögensgegenstände
+6220;expense;Abschreibungen auf Sachanlagen
+6260;expense;Sofortabschreibung geringwertiger Wirtschaftsgüter
+6300;expense;Sonstige betriebliche Aufwendungen
+6310;expense;Miete
+6320;expense;Heizung
+6325;expense;Gas, Strom, Wasser
+6330;expense;Reinigung
+6400;expense;Versicherungen
+6420;expense;Beiträge
+6500;expense;Fahrzeugkosten
+6520;expense;Kfz-Versicherungen
+6530;expense;Laufende Kfz-Betriebskosten
+6540;expense;Kfz-Reparaturen
+6600;expense;Werbekosten
+6640;expense;Bewirtungskosten
+6644;expense;Nicht abzugsfähige Bewirtungskosten
+6650;expense;Reisekosten Arbeitnehmer
+6670;expense;Reisekosten Unternehmer
+6800;expense;Porto
+6805;expense;Telefon
+6815;expense;Bürobedarf
+6820;expense;Zeitschriften, Bücher
+6825;expense;Rechts- und Beratungskosten
+6827;expense;Abschluss- und Prüfungskosten
+6855;expense;Nebenkosten des Geldverkehrs
+6880;expense;Aufwendungen aus der Währungsumrechnung
+7100;revenue;Sonstige Zinsen und ähnliche Erträge
+7300;expense;Zinsen und ähnliche Aufwendungen
+7600;expense;Körperschaftsteuer
+7608;expense;Solidaritätszuschlag
+7610;expense;Gewerbesteuer
+9000;statistical;Saldenvorträge Sachkonten
+9008;statistical;Saldenvorträge Debitoren
+9009;statistical;Saldenvorträge Kreditoren
+9090;statistical;Summenvortragskonto

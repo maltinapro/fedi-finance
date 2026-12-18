@@ -8,10 +8,13 @@
     "node": ">=24"
   },
   "scripts": {
+    "predev": "node scripts/build-manual.mjs",
     "dev": "vite",
     "dev:partner": "DEV_INSTANCE=partner vite --bypass-lock",
+    "prebuild": "node scripts/build-manual.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "pretest": "node scripts/build-manual.mjs",
     "test": "vitest run",
     "api:generate": "npx --yes --package typescript@5.9.3 --package openapi-typescript@7.13.0 openapi-typescript ../backend/openapi.json -o src/api/schema.d.ts && prettier --write src/api/schema.d.ts",
     "lint": "oxlint && prettier --check .",
@@ -19,7 +22,8 @@
     "e2e": "playwright test",
     "screenshots": "playwright test -c playwright.screenshots.config.ts",
     "typecheck:e2e": "tsc -p e2e",
-    "design:drift": "node scripts/design-drift.mjs"
+    "design:drift": "node scripts/design-drift.mjs",
+    "manual": "node scripts/build-manual.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",
@@ -41,6 +45,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "jsdom": "^31.0.1",
+    "marked": "^18.4.2",
     "oxlint": "^1.94.0",
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",

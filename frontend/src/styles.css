@@ -516,6 +516,8 @@ a.ui-menu-item {
 /* Forms */
 .field {
   display: grid;
+  /* Without this the rows stretch when a neighbour in the grid is taller (e.g. a field with a hint) and the input grows. */
+  align-content: start;
   gap: var(--space-1);
   min-width: 0;
 }
@@ -873,6 +875,28 @@ fieldset.list-tools {
   gap: var(--space-1);
 }
 
+/* Chart of accounts: number, chart and status stay on one line; the actions only on wide screens, so the table never overflows. */
+@media (min-width: 840px) {
+  .accounts-table td:nth-child(1),
+  .accounts-table td:nth-child(4),
+  .accounts-table td:nth-child(5) {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 840px) and (max-width: 1199.98px) {
+  .accounts-table th,
+  .accounts-table td {
+    padding-inline: var(--space-2);
+  }
+}
+
+@media (min-width: 1200px) {
+  .accounts-table .row-actions {
+    flex-wrap: nowrap;
+  }
+}
+
 .history-current {
   color: var(--muted);
 }
@@ -1206,4 +1230,42 @@ fieldset.list-tools {
   max-width: 100%;
   max-height: 120px;
   object-fit: contain;
+}
+
+/* Field labels with the "?" that opens the manual */
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.field-check-row .help-link {
+  flex: none;
+}
+
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--input-border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: var(--type-label-m);
+  font-weight: var(--weight-label);
+  line-height: 1;
+  text-decoration: none;
+}
+
+.help-link:hover,
+.help-link:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.page-lead .help-link {
+  vertical-align: middle;
 }

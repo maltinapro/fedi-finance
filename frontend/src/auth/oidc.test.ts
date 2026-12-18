@@ -4,6 +4,7 @@ import { ACCESS_TOKEN_RENEW_BEFORE_EXPIRY_SECONDS, safeReturnTo } from './oidc.t
 describe('safeReturnTo', () => {
   it('keeps same-origin paths', () => {
     expect(safeReturnTo('/documents?x=1')).toBe('/documents?x=1')
+    expect(safeReturnTo('/help/accounts#name')).toBe('/help/accounts#name')
   })
 
   it('falls back to the start page for everything else', () => {

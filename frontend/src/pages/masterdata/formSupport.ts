@@ -57,6 +57,8 @@ const LABELS: Record<string, MessageKey> = {
   onboarding_completed: 'field.onboardingCompleted',
   address: 'field.address',
   register: 'field.register',
+  type: 'field.accountType',
+  chart: 'field.chartOfAccounts',
 }
 
 const ITEM_LABELS: Record<string, MessageKey> = {

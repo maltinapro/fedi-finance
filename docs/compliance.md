@@ -11,7 +11,7 @@
 | Vollständigkeit | Fortlaufende Nummernkreise ohne Lücken, Prüfungen auf fehlende Belege |
 | Richtigkeit | Validierungen (Soll = Haben, Steuer, Pflichtangaben nach UStG) |
 | Zeitgerechte Buchung | Buchungs- und Belegdatum getrennt, Warnungen bei Rückdatierung, Periodensperre |
-| Ordnung | Kontenrahmen (SKR03/SKR04), Journal- und Kontensicht |
+| Ordnung | Kontenrahmen (SKR03/SKR04, E06-01: [backend.md](backend.md#kontenrahmen-e06-01)), Journal- und Kontensicht |
 | Unveränderbarkeit | Festschreibung; append-only; Storno statt Änderung; Hashwerte der Dokumente; Änderungsprotokoll |
 | Verfahrensdokumentation | Generierte Dokumentation je Instanz (Verfahren, Rollen, IKS, Datensicherung) |
 | Datenzugriff (Z1–Z3) | Export im Format der Betriebsprüfung (Beschreibungsstandard/`index.xml`), Prüferrolle (read-only) |
