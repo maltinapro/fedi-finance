@@ -32,7 +32,7 @@ gemeinsamen Paket mit.
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
 | `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
-| `src/pages/accounting/` | Buchhaltung (E06): `Accounting` (Seite), `AccountsSection` (Kontenplan), `AccountForm`, `ImportChartCard` (Import SKR 03/04); Client `src/api/accounts.ts` |
+| `src/pages/accounting/` | Buchhaltung (E06): `Accounting` (Seite), `AccountsSection` (Kontenplan), `AccountForm`, `ImportChartCard` (Import SKR 03/04), `ResetChartCard` (Kontenplan zurücksetzen); Client `src/api/accounts.ts` |
 | `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `FederatedPartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `CompanyImagesCard` (Logo & Unterschrift), `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
@@ -91,15 +91,19 @@ des Epics.
   *Eigenes Konto*), Status. Ohne Konten erklärt ein Leerzustand, wie man den Kontenplan anlegt.
 - **Anlegen/Bearbeiten (`bookings.write`):** `AccountForm` prüft die Nummer clientseitig (4–8 Ziffern) und zeigt
   Serverfehler (z. B. Nummer vergeben) am Feld. Die Nummer ist nach dem Anlegen gesperrt; ohne `bookings.write` ist das
-  Formular schreibgeschützt. Konten werden nie gelöscht: *Deaktivieren*/*Aktivieren* sendet `PUT /api/v1/accounts/{number}`
+  Formular schreibgeschützt. Einzelne Konten werden nie gelöscht: *Deaktivieren*/*Aktivieren* sendet `PUT /api/v1/accounts/{number}`
   mit `active`.
 - **Import (`bookings.write`):** *Kontenrahmen importieren* öffnet `ImportChartCard` (SKR 03, SKR 04 oder, ohne Auswahl,
   der Rahmen aus dem Steuerprofil) und sendet `POST /api/v1/accounts/import`. Die Meldung nennt neu angelegte und bereits
   vorhandene Konten; ein zweiter Rahmen führt zu 409, ein fehlender Rahmen im Steuerprofil zu einem Fehler am Feld.
+- **Zurücksetzen (`bookings.write`):** *Kontenplan zurücksetzen* öffnet `ResetChartCard` mit der Anzahl der Konten (`GET
+  /api/v1/accounts?per_page=1&include_inactive=true`) und sendet nach *Alle Konten löschen* `DELETE /api/v1/accounts`; die Meldung
+  nennt die gelöschten Konten, danach lässt sich ein anderer Rahmen importieren. Sind Konten bebucht, antwortet der Server mit 409
+  und die Karte erklärt das auf Deutsch/Englisch (`describeResetError`). „?"-Thema `accounts-reset`.
 - Tests: `src/pages/accounting/Accounting.test.tsx` (Mock-API).
 - **Formularfelder:** `.field` richtet seinen Inhalt oben aus (`align-content: start`); sonst streckt das Raster die Zeile eines Feldes auf die Höhe des Nachbarn mit Hinweistext und das Eingabefeld wird zu hoch.
 - **Layout:** Kontonummer, Kontenrahmen und Status brechen ab 840 px nicht um (`.accounts-table` in `styles.css`), zwischen 840 und 1199 px sind die Zellabstände kleiner, die Aktionen stehen erst ab 1200 px nebeneinander; so läuft die Tabelle in keiner Breite horizontal über (im Browser geprüft: hell/dunkel, 320–1440 px, de/en). Unter 840 px wird jede Zeile zur Karte.
-- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, Reader nur lesend, Namensfeld nicht überhoch, „?"-Link öffnet den Handbuchabschnitt, statisches Handbuch ohne Überlauf); die Seite ist Teil der Screenshot-Matrix.
+- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, SKR 04 importieren → zurücksetzen → SKR 03 importieren, Reader nur lesend, Namensfeld nicht überhoch, „?"-Link öffnet den Handbuchabschnitt, statisches Handbuch ohne Überlauf); die Seite ist Teil der Screenshot-Matrix.
 
 ## Handbuch und Hilfe-Links
 

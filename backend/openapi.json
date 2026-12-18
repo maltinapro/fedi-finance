@@ -329,6 +329,60 @@
             "bearer": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Deletes the whole chart of accounts (imported and own accounts) so that another chart can be imported, for example\nafter importing SKR 04 by mistake. Only possible while no account is used in a posting; afterwards accounts are\nonly deactivated (GoBD). The change is audited.",
+        "operationId": "reset_chart",
+        "responses": {
+          "200": {
+            "description": "All accounts were deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartReset"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission bookings.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Accounts are used in postings and cannot be deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/accounts/import": {
@@ -6204,6 +6258,21 @@
           "skr03",
           "skr04"
         ]
+      },
+      "ChartReset": {
+        "type": "object",
+        "description": "Result of resetting the chart of accounts.",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accounts that were deleted.",
+            "minimum": 0
+          }
+        }
       },
       "Company": {
         "allOf": [

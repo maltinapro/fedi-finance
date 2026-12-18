@@ -13,6 +13,12 @@ export function describeAccountError(error: unknown, t: Translate): string {
   return describeError(error, t)
 }
 
+/** Reset failure: 409 = accounts are used in postings and cannot be deleted. */
+export function describeResetError(error: unknown, t: Translate): string {
+  if (error instanceof ApiError && error.status === 409) return t('accounts.reset.inUse')
+  return describeAccountError(error, t)
+}
+
 /** Import failure: 409 = accounts of the other standard chart exist (the server names it, e.g. "SKR04"). */
 export function describeImportError(error: unknown, t: Translate): string {
   if (error instanceof ApiError && error.status === 409) {

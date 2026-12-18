@@ -283,8 +283,16 @@ Der Kontenrahmen ([E06-01](epics/E06-buchhaltungskern.md)) besteht aus Daten und
   Seite des Normalsaldos (Soll für `asset`/`expense`, Haben für `liability`/`equity`/`revenue`).
 - **Kontonummern** sind Text aus 4 bis 8 Ziffern (führende Nullen zählen, `0400` ≠ `400`), Name 1 bis 200 Zeichen.
 - **Tabelle `accounts`** (Migration `0013`): Primärschlüssel ist die Nummer; `chart` (`skr03`/`skr04`) nennt den Standardrahmen, aus dem
-  das Konto stammt (`NULL` = selbst angelegt), `active` blendet ein Konto aus. Konten werden nie gelöscht (GoBD): Trigger verbieten
-  `DELETE`, `TRUNCATE` und jede Änderung von Nummer, Herkunft und Anlage; änderbar sind Name, Kontoart und `active`.
+  das Konto stammt (`NULL` = selbst angelegt), `active` blendet ein Konto aus. Einzelne Konten werden nie gelöscht (GoBD): Trigger verbieten
+  `TRUNCATE` und jede Änderung von Nummer, Herkunft und Anlage; änderbar sind Name, Kontoart und `active`. `DELETE` erlaubt der Trigger
+  nur im Zurücksetzen (Migration `0014`, siehe unten).
+- **Zurücksetzen (`DELETE /api/v1/accounts`):** löscht den gesamten Kontenplan, damit ein anderer Standardrahmen importiert werden kann
+  (z. B. nach einem versehentlichen SKR-04-Import), aber **nur solange kein Konto bebucht ist**: sonst `409`. Eine Umrechnung
+  zwischen SKR 03 und SKR 04 gibt es bewusst nicht, weil die Rahmen nicht Konto für Konto vergleichbar sind. Technisch setzt
+  `Accounts::reset` in einer Transaktion (Advisory-Lock wie der Import) das transaktionslokale `fedifinance.account_reset = 'on'`;
+  der Trigger `accounts_guard()` lässt `DELETE` nur damit zu **und** wenn `accounts_in_use()` falsch liefert. Die Funktion liefert
+  bis E06-02 immer `false`; die Migration der Buchungs-Engine **muss** sie durch eine Prüfung gegen die Buchungstabelle ersetzen
+  (`CREATE OR REPLACE FUNCTION`), sonst verwaisen Buchungen. Das Audit-Log erhält `account.chart_reset` (Anzahl, betroffene Rahmen).
 - **Import (`POST /api/v1/accounts/import`):** fügt die fehlenden Konten eines Standardrahmens in einer Transaktion hinzu und
   lässt vorhandene Konten unverändert, sodass der Import wiederholbar ist (`added`, `skipped`). Fehlt `chart`, gilt der Kontenrahmen
   des Steuerprofils der Firma (E04-02), sonst `422`. SKR03 und SKR04 werden nie gemischt: Sind Konten des anderen Rahmens vorhanden,
@@ -297,9 +305,10 @@ Der Kontenrahmen ([E06-01](epics/E06-buchhaltungskern.md)) besteht aus Daten und
 | `GET /api/v1/accounts/{number}` | `bookings.read` | ein Konto (`404`) |
 | `PUT /api/v1/accounts/{number}` `{name, type, active}` | `bookings.write` | Name, Kontoart und Aktiv-Flag ändern; unveränderte Daten ändern nichts; Löschen gibt es nicht |
 | `POST /api/v1/accounts/import` `{chart?}` | `bookings.write` | Standardkontenrahmen importieren (`200`, `409` anderer Rahmen vorhanden, `422` ohne Rahmen) |
+| `DELETE /api/v1/accounts` | `bookings.write` | gesamten Kontenplan löschen (`200` `{deleted}`, `409` wenn Konten bebucht sind) |
 
 Das Audit-Log erhält `account.created`, `account.updated` (Zustand vorher/nachher; Konten sind keine Personendaten) und
-`account.chart_imported` (Rahmen, Zähler). Die Kontoart darf geändert werden, solange nichts auf das Konto gebucht ist; ab E06-02
+`account.chart_imported` (Rahmen, Zähler) und `account.chart_reset` (Anzahl, Rahmen). Die Kontoart darf geändert werden, solange nichts auf das Konto gebucht ist; ab E06-02
 sperrt die Buchungs-Engine die Änderung für bebuchte Konten.
 
 ## Hintergrundjobs

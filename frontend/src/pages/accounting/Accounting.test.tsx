@@ -45,6 +45,10 @@ function api(items: unknown[] = [bank, own]) {
       calls.push({ method: 'PUT', body: o.body, params: o.params })
       return { body: bank }
     },
+    'DELETE /api/v1/accounts': () => {
+      calls.push({ method: 'RESET' })
+      return { body: { deleted: 2 } }
+    },
     'POST /api/v1/accounts/import': (o) => {
       calls.push({ method: 'IMPORT', body: o.body })
       return { body: { chart: 'skr04', added: 12, skipped: 3 } }
@@ -155,6 +159,38 @@ describe('Accounting', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten: 1200 Bank' }))
     const number = (await screen.findByLabelText(/^Kontonummer/)) as HTMLInputElement
     expect(number.disabled).toBe(true)
+  })
+
+  it('resets the chart after showing how many accounts are deleted', async () => {
+    renderPage(<Accounting />)
+    await screen.findByText('Bank')
+    fireEvent.click(screen.getByText('Kontenplan zurücksetzen'))
+    expect(await screen.findByText(/Löscht alle 2 Konten/)).toBeTruthy()
+    fireEvent.click(screen.getByText('Alle Konten löschen'))
+    expect(await screen.findByText(/Kontenplan zurückgesetzt: 2 Konten gelöscht/)).toBeTruthy()
+    expect(calls.some((c) => c.method === 'RESET')).toBe(true)
+  })
+
+  it('explains in German why the reset is refused once accounts are in use', async () => {
+    state.client = fakeClient({
+      'GET /api/v1/accounts': () => ({
+        body: { items: [bank], total: 1, page: 1, per_page: 50 },
+      }),
+      'DELETE /api/v1/accounts': problem(409),
+    })
+    renderPage(<Accounting />)
+    await screen.findByText('Bank')
+    fireEvent.click(screen.getByText('Kontenplan zurücksetzen'))
+    await screen.findByText(/Löscht alle 1 Konten/)
+    fireEvent.click(screen.getByText('Alle Konten löschen'))
+    expect(await screen.findByText(/weil Konten bereits bebucht sind/)).toBeTruthy()
+  })
+
+  it('does not offer the reset without the permission to post', async () => {
+    state.permissions = ['bookings.read']
+    renderPage(<Accounting />)
+    await screen.findByText('Bank')
+    expect(screen.queryByText('Kontenplan zurücksetzen')).toBeNull()
   })
 
   it('imports the standard chart and reports the result', async () => {

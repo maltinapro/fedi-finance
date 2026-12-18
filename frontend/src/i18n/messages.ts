@@ -191,7 +191,7 @@ const de = {
   'articles.revenueAccountHint': 'Nur Ziffern, z. B. 8400.',
   'accounts.title': 'Kontenplan',
   'accounts.lead':
-    'Konten werden nie gelöscht, sondern deaktiviert; die Nummer lässt sich nach dem Anlegen nicht mehr ändern.',
+    'Einzelne Konten werden nie gelöscht, sondern deaktiviert; die Nummer lässt sich nach dem Anlegen nicht mehr ändern. Nur solange nichts gebucht wurde, lässt sich der ganze Kontenplan zurücksetzen.',
   'accounts.search': 'Konto suchen (Nummer oder Name)',
   'accounts.allTypes': 'Alle Kontoarten',
   'accounts.showInactive': 'Inaktive anzeigen',
@@ -231,6 +231,17 @@ const de = {
   'accounts.import.done': '{chart} importiert: {added} neu, {skipped} bereits vorhanden.',
   'accounts.import.chartRequired':
     'Bitte einen Kontenrahmen wählen: Das Steuerprofil des Unternehmens enthält keinen.',
+  'accounts.reset.open': 'Kontenplan zurücksetzen',
+  'accounts.reset.title': 'Kontenplan zurücksetzen',
+  'accounts.reset.text':
+    'Löscht alle {count} Konten (Standardkonten und eigene), damit Sie einen anderen Kontenrahmen importieren können, zum Beispiel nach einem versehentlichen Import. Das geht nur, solange noch nichts gebucht wurde.',
+  'accounts.reset.empty': 'Es sind keine Konten vorhanden, die gelöscht werden könnten.',
+  'accounts.reset.run': 'Alle Konten löschen',
+  'accounts.reset.running': 'Wird gelöscht …',
+  'accounts.reset.done':
+    'Kontenplan zurückgesetzt: {deleted} Konten gelöscht. Sie können jetzt einen Kontenrahmen importieren.',
+  'accounts.reset.inUse':
+    'Der Kontenplan kann nicht zurückgesetzt werden, weil Konten bereits bebucht sind. Konten lassen sich dann nur noch deaktivieren.',
   'accounts.error.exists': 'Ein Konto mit dieser Nummer existiert bereits.',
   'accounts.error.notFound': 'Das Konto existiert nicht mehr.',
   'accounts.error.otherChart':
@@ -818,7 +829,7 @@ const en: Record<MessageKey, string> = {
   'articles.revenueAccountHint': 'Digits only, e.g. 8400.',
   'accounts.title': 'Chart of accounts',
   'accounts.lead':
-    'Accounts are never deleted, only deactivated; the number cannot be changed after creation.',
+    'Single accounts are never deleted, only deactivated; the number cannot be changed after creation. Only while nothing has been posted can the whole chart be reset.',
   'accounts.search': 'Search accounts (number or name)',
   'accounts.allTypes': 'All account types',
   'accounts.showInactive': 'Show inactive',
@@ -857,6 +868,17 @@ const en: Record<MessageKey, string> = {
   'accounts.import.done': '{chart} imported: {added} new, {skipped} already present.',
   'accounts.import.chartRequired':
     'Please choose a chart: the tax profile of the company has none.',
+  'accounts.reset.open': 'Reset chart of accounts',
+  'accounts.reset.title': 'Reset the chart of accounts',
+  'accounts.reset.text':
+    'Deletes all {count} accounts (standard and own accounts) so that you can import another chart, for example after importing one by mistake. This is only possible while nothing has been posted.',
+  'accounts.reset.empty': 'There are no accounts that could be deleted.',
+  'accounts.reset.run': 'Delete all accounts',
+  'accounts.reset.running': 'Deleting …',
+  'accounts.reset.done':
+    'Chart of accounts reset: {deleted} accounts deleted. You can import a chart now.',
+  'accounts.reset.inUse':
+    'The chart of accounts cannot be reset because accounts already have postings. They can then only be deactivated.',
   'accounts.error.exists': 'An account with this number exists already.',
   'accounts.error.notFound': 'The account does not exist any more.',
   'accounts.error.otherChart':

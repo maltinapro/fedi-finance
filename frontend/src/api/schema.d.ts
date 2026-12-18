@@ -74,7 +74,12 @@ export interface paths {
     put?: never
     /** Creates an account. */
     post: operations['create_account']
-    delete?: never
+    /**
+     * Deletes the whole chart of accounts (imported and own accounts) so that another chart can be imported, for example
+     *     after importing SKR 04 by mistake. Only possible while no account is used in a posting; afterwards accounts are
+     *     only deactivated (GoBD). The change is audited.
+     */
+    delete: operations['reset_chart']
     options?: never
     head?: never
     patch?: never
@@ -1352,6 +1357,14 @@ export interface components {
      * @enum {string}
      */
     ChartOfAccounts: 'skr03' | 'skr04'
+    /** @description Result of resetting the chart of accounts. */
+    ChartReset: {
+      /**
+       * Format: int64
+       * @description Accounts that were deleted.
+       */
+      deleted: number
+    }
     /** @description A version of the company. */
     Company: components['schemas']['VersionMeta'] &
       components['schemas']['CompanyData'] & {
@@ -2586,6 +2599,53 @@ export interface operations {
       }
       /** @description Invalid values */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reset_chart: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description All accounts were deleted */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChartReset']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Accounts are used in postings and cannot be deleted */
+      409: {
         headers: {
           [name: string]: unknown
         }

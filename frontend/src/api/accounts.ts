@@ -10,6 +10,7 @@ export type AccountPage = Schemas['AccountPage']
 export type NewAccount = Schemas['NewAccount']
 export type AccountUpdate = Schemas['AccountUpdate']
 export type ChartImported = Schemas['ChartImported']
+export type ChartReset = Schemas['ChartReset']
 export type ChartOfAccounts = Schemas['ChartOfAccounts']
 
 /** Every kind of account, in the order of a balance sheet followed by the income statement. */
@@ -54,4 +55,9 @@ export async function updateAccount(client: ApiClient, number: string, body: Acc
 /** Imports a standard chart; without `chart` the one of the company's tax profile is used. */
 export async function importChart(client: ApiClient, chart: ChartOfAccounts | null) {
   return unwrap(await client.POST('/api/v1/accounts/import', { body: { chart } }))
+}
+
+/** Deletes all accounts, e.g. to switch to the other standard chart; refused (409) once postings exist. */
+export async function resetChart(client: ApiClient) {
+  return unwrap(await client.DELETE('/api/v1/accounts'))
 }

@@ -24,11 +24,40 @@ test.describe('chart of accounts', () => {
     }
   })
 
+  test('a wrongly imported chart is reset and the other chart is imported', async ({ page }) => {
+    await loginAs(page, 'owner', '/accounting')
+    const reset = async () => {
+      await page.getByRole('button', { name: 'Kontenplan zurücksetzen' }).click()
+      const confirm = page.getByRole('button', { name: 'Alle Konten löschen' })
+      if (await confirm.isEnabled()) {
+        await confirm.click()
+        await expect(page.getByText(/Kontenplan zurückgesetzt: \d+ Konten gelöscht/)).toBeVisible()
+      } else {
+        await page.getByRole('button', { name: 'Abbrechen' }).click()
+      }
+    }
+    const importChart = async (label: string) => {
+      await page.getByRole('button', { name: 'Kontenrahmen importieren' }).click()
+      await page.getByLabel('Kontenrahmen', { exact: true }).selectOption({ label })
+      await page.getByRole('button', { name: 'Importieren', exact: true }).click()
+      await expect(page.getByText(new RegExp(`${label} importiert: \\d+ neu`))).toBeVisible()
+    }
+    await reset()
+    await importChart('SKR 04')
+    await expect(page.getByRole('cell', { name: 'SKR 04' }).first()).toBeVisible()
+    await reset()
+    await expect(page.getByText('Noch keine Konten')).toBeVisible()
+    await importChart('SKR 03')
+    await expect(page.getByRole('cell', { name: 'SKR 03' }).first()).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'SKR 04' })).toHaveCount(0)
+  })
+
   test('the reader can look but not change', async ({ page }) => {
     await loginAs(page, 'reader', '/accounting')
     await expect(page.getByRole('heading', { name: 'Kontenplan' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Konto anlegen' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Kontenrahmen importieren' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Kontenplan zurücksetzen' })).toHaveCount(0)
   })
 
   test('the name field is as high as the other inputs and each field links to the manual', async ({

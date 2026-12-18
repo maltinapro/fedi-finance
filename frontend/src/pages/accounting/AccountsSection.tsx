@@ -20,6 +20,7 @@ import { TextField } from '../../ui/TextField.tsx'
 import { describeAccountError } from './accountErrors.ts'
 import { AccountForm } from './AccountForm.tsx'
 import { ImportChartCard } from './ImportChartCard.tsx'
+import { ResetChartCard } from './ResetChartCard.tsx'
 
 const PER_PAGE = 50
 const SEARCH_DELAY_MS = 300
@@ -28,7 +29,7 @@ type View = { type: 'list' } | { type: 'form'; account: Account | null }
 
 /**
  * The chart of accounts (E06-01): searchable, filterable, paginated table with create/edit form, deactivate/
- * reactivate (accounts are never deleted) and the import of SKR 03/04. Writes need `bookings.write`.
+ * reactivate (accounts are only deleted by resetting the whole chart while nothing is posted) and the import of SKR 03/04. Writes need `bookings.write`.
  */
 export function AccountsSection() {
   const { t } = useI18n()
@@ -38,6 +39,7 @@ export function AccountsSection() {
   const queryClient = useQueryClient()
   const [view, setView] = useState<View>({ type: 'list' })
   const [importing, setImporting] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<AccountKind | ''>('')
@@ -179,6 +181,16 @@ export function AccountsSection() {
           }}
         />
       )}
+      {resetting && (
+        <ResetChartCard
+          onClose={() => setResetting(false)}
+          onReset={(result) => {
+            void queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+            setResetting(false)
+            setNotice(t('accounts.reset.done', { deleted: result.deleted }))
+          }}
+        />
+      )}
       <div className="list-tools">
         <TextField
           label={t('accounts.search')}
@@ -215,6 +227,9 @@ export function AccountsSection() {
             </Button>
             <Button variant="tonal" onClick={() => setImporting(true)}>
               {t('accounts.import.open')}
+            </Button>
+            <Button variant="text" onClick={() => setResetting(true)}>
+              {t('accounts.reset.open')}
             </Button>
           </>
         )}

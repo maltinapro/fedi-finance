@@ -158,13 +158,13 @@ Welchen Rahmen Sie nehmen, entscheidet meist die Steuerberatung. Wer neu beginnt
 
 - Aktive Konten erscheinen in Auswahllisten und im Kontenplan. Inaktive Konten blenden Sie über **Inaktive anzeigen** ein.
 - Deaktivieren und Aktivieren lässt sich jederzeit umkehren.
-- Es gibt keine Löschfunktion und das ist Absicht (siehe [Unveränderbarkeit](topic:accounts-immutability)).
+- Einzelne Konten lassen sich nicht löschen, das ist Absicht (siehe [Unveränderbarkeit](topic:accounts-immutability)).
 
 **Rechtsgrundlage:** § 146 Abs. 4 AO und § 239 Abs. 3 HGB: Eintragungen und Aufzeichnungen dürfen nicht so verändert werden, dass der ursprüngliche Inhalt nicht mehr feststellbar ist. Ein gelöschtes Konto würde Buchungen ihre Zuordnung nehmen. § 257 HGB und § 147 AO: Aufbewahrungspflicht für Bücher und Aufzeichnungen.
 
 ## Konten importieren {#accounts-import}
 
-> **In einfachen Worten:** Statt jedes Konto von Hand anzulegen, übernehmen Sie mit einem Klick die Standardkonten von SKR 03 oder SKR 04. Sie können den Import gefahrlos wiederholen: Was schon da ist, bleibt, nur Fehlendes kommt dazu.
+> **In einfachen Worten:** Statt jedes Konto von Hand anzulegen, übernehmen Sie mit einem Klick die Standardkonten von SKR 03 oder SKR 04. Sie können den Import gefahrlos wiederholen: Was schon da ist, bleibt, nur Fehlendes kommt dazu. Falsch importiert? Siehe [Kontenplan zurücksetzen](topic:accounts-reset).
 
 **Im Detail.** Auf der Seite **Buchhaltung** startet die Schaltfläche **Kontenrahmen importieren** den Import.
 
@@ -178,13 +178,29 @@ Wer die Berechtigung zum Buchen nicht hat, sieht den Kontenplan nur zum Lesen un
 
 **Rechtsgrundlage:** § 239 Abs. 2 HGB und § 146 Abs. 1 AO (vollständige, richtige, zeitgerechte und geordnete Aufzeichnung); die Nachvollziehbarkeit der Änderung stützt § 146 Abs. 4 AO.
 
+## Kontenplan zurücksetzen {#accounts-reset}
+
+> **In einfachen Worten:** Haben Sie versehentlich den falschen Kontenrahmen importiert, zum Beispiel SKR 04 statt SKR 03? Solange Sie noch nichts gebucht haben, löschen Sie den ganzen Kontenplan mit einem Klick und importieren den richtigen. Sobald gebucht wurde, geht das nicht mehr.
+
+**Im Detail.** Auf der Seite **Buchhaltung** öffnet die Schaltfläche **Kontenplan zurücksetzen** eine Bestätigung, die nennt, wie viele Konten gelöscht werden.
+
+1. Prüfen Sie die Anzahl und bestätigen Sie mit **Alle Konten löschen**.
+2. FediFinance löscht alle Konten, auch selbst angelegte und inaktive, in einer einzigen Transaktion.
+3. Importieren Sie danach den gewünschten Kontenrahmen (siehe [Konten importieren](topic:accounts-import)).
+
+Eine Umstellung von SKR 03 auf SKR 04 durch automatisches Umrechnen der Konten gibt es bewusst nicht: Die beiden Rahmen sind nicht Konto für Konto vergleichbar (zum Beispiel liegen Bank und Erlöse in unterschiedlichen Nummernkreisen), eine Zuordnung wäre fehleranfällig. Wer noch nichts gebucht hat, braucht sie auch nicht.
+
+Sobald Buchungen auf Konten vorhanden sind, lehnt FediFinance das Zurücksetzen ab (Hinweis „Konten bereits bebucht“); Konten lassen sich dann nur deaktivieren (siehe [Unveränderbarkeit](topic:accounts-immutability)). Das Zurücksetzen wird im Änderungsprotokoll festgehalten (Anzahl und betroffene Kontenrahmen). Es erfordert die Berechtigung zum Buchen.
+
+**Rechtsgrundlage:** § 146 Abs. 4 AO und § 239 Abs. 3 HGB (keine unkenntlichen Änderungen): Vor der ersten Buchung liegt noch keine Aufzeichnung vor, die verändert würde; danach bleiben Konten erhalten. § 257 HGB und § 147 AO (Aufbewahrung). Diese Einordnung ist noch nicht von einem Steuerberater geprüft (#45).
+
 ## Unveränderbarkeit und Löschen (GoBD) {#accounts-immutability}
 
 > **In einfachen Worten:** Buchhaltung ist wie ein Tagebuch in Tinte: Man darf etwas ergänzen und berichtigen, aber nichts spurlos ausradieren. Deshalb löscht FediFinance keine Konten und ändert die Nummer nicht.
 
 **Im Detail.** Die Grundsätze zur ordnungsmäßigen Führung und Aufbewahrung von Büchern in elektronischer Form (GoBD) verlangen, dass Buchungen und ihre Stammdaten nachvollziehbar und unveränderbar sind. In FediFinance gilt für Konten:
 
-- Konten werden nicht gelöscht, nur deaktiviert.
+- Konten werden nicht gelöscht, nur deaktiviert. Einzige Ausnahme: Solange noch nichts gebucht wurde, lässt sich der gesamte Kontenplan zurücksetzen (siehe [Kontenplan zurücksetzen](topic:accounts-reset)).
 - Nummer und Herkunft (Standardkontenrahmen oder selbst angelegt) sind nach dem Anlegen fest.
 - Name, Kontoart und Status lassen sich ändern. Änderungen stehen im Änderungsprotokoll.
 - Fehler in Buchungen berichtigen Sie später mit Stornobuchungen, nicht durch Überschreiben.

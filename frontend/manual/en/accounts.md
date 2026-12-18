@@ -158,13 +158,13 @@ Which framework you take is usually decided by your tax advisor. If you are star
 
 - Active accounts appear in selection lists and in the chart of accounts. Show inactive accounts with **Show inactive**.
 - Deactivating and activating can be reversed at any time.
-- There is no delete function, and that is on purpose (see [Immutability](topic:accounts-immutability)).
+- Single accounts cannot be deleted, and that is on purpose (see [Immutability](topic:accounts-immutability)).
 
 **Legal basis:** § 146 (4) AO and § 239 (3) HGB: entries and records may not be changed so that their original content can no longer be determined. A deleted account would take away the assignment of entries. § 257 HGB and § 147 AO: retention duty for books and records.
 
 ## Importing accounts {#accounts-import}
 
-> **In plain words:** Instead of creating every account by hand, you take over the standard accounts of SKR 03 or SKR 04 with one click. You can safely repeat the import: what is already there stays, only missing accounts are added.
+> **In plain words:** Instead of creating every account by hand, you take over the standard accounts of SKR 03 or SKR 04 with one click. You can safely repeat the import: what is already there stays, only missing accounts are added. Imported the wrong chart? See [Resetting the chart of accounts](topic:accounts-reset).
 
 **In detail.** On the **Accounting** page, the **Import chart of accounts** button starts the import.
 
@@ -178,13 +178,29 @@ If you do not have the permission to post, you see the chart of accounts read-on
 
 **Legal basis:** § 239 (2) HGB and § 146 (1) AO (complete, correct, timely and orderly records); § 146 (4) AO supports the traceability of the change.
 
+## Resetting the chart of accounts {#accounts-reset}
+
+> **In plain words:** Did you import the wrong chart by mistake, for example SKR 04 instead of SKR 03? As long as you have not posted anything, you delete the whole chart of accounts with one click and import the right one. Once something has been posted, this is no longer possible.
+
+**In detail.** On the **Accounting** page, the **Reset chart of accounts** button opens a confirmation that states how many accounts will be deleted.
+
+1. Check the number and confirm with **Delete all accounts**.
+2. FediFinance deletes all accounts, including self-created and inactive ones, in a single transaction.
+3. Then import the chart you want (see [Importing accounts](topic:accounts-import)).
+
+Converting from SKR 03 to SKR 04 by automatically mapping the accounts is deliberately not offered: the two frameworks cannot be compared account by account (for example, bank and revenue accounts are in different number ranges), so a mapping would be error-prone. If nothing has been posted yet, you do not need it.
+
+As soon as entries exist on accounts, FediFinance refuses the reset (notice "accounts already have postings"); accounts can then only be deactivated (see [Immutability](topic:accounts-immutability)). The reset is recorded in the change log (number and affected charts). It requires the permission to post.
+
+**Legal basis:** § 146 (4) AO and § 239 (3) HGB (no changes that hide the original): before the first posting there is no record that would be changed; afterwards accounts are kept. § 257 HGB and § 147 AO (retention). This classification has not yet been reviewed by a tax advisor (#45).
+
 ## Immutability and deletion (GoBD) {#accounts-immutability}
 
 > **In plain words:** Bookkeeping is like a diary in ink: you may add and correct, but not erase without a trace. That is why FediFinance does not delete accounts and does not change the number.
 
 **In detail.** The principles for the proper keeping and retention of books in electronic form (GoBD) require that entries and their master data are traceable and unalterable. In FediFinance, for accounts:
 
-- Accounts are not deleted, only deactivated.
+- Accounts are not deleted, only deactivated. The only exception: as long as nothing has been posted, the whole chart can be reset (see [Resetting the chart of accounts](topic:accounts-reset)).
 - Number and origin (standard framework or self-created) are fixed after creation.
 - Name, type and status can be changed. Changes appear in the change log.
 - Mistakes in entries are corrected later with reversal entries, not by overwriting.
