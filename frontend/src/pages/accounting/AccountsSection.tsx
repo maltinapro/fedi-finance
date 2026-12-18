@@ -161,7 +161,7 @@ export function AccountsSection() {
     <>
       <h2>{t('accounts.title')}</h2>
       <p className="page-lead">
-        {t('accounts.lead')} <HelpLink topic="accounts.why" label={t('accounts.title')} />
+        {t('accounts.lead')} <HelpLink topic="why-accounts" label={t('accounts.title')} />
       </p>
       {importing && (
         <ImportChartCard
@@ -190,7 +190,7 @@ export function AccountsSection() {
         <SelectField
           label={t('field.accountType')}
           name="type-filter"
-          help="accounts.types"
+          help="account-types"
           placeholder={t('accounts.allTypes')}
           options={ACCOUNT_KINDS.map((value) => ({ value, label: t(`accounts.type.${value}`) }))}
           value={kind}

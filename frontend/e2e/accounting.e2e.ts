@@ -47,26 +47,31 @@ test.describe('chart of accounts', () => {
     expect(heights.length).toBeGreaterThan(2)
     for (const height of heights) expect(height).toBeLessThan(64)
 
-    const helpLink = page.getByRole('link', { name: 'Handbuch öffnen: Name' })
-    await expect(helpLink).toHaveAttribute('href', '/help/accounts#name')
+    const helpLink = page.getByRole('link', { name: 'Hilfe zu „Name“ (neuer Tab)' })
+    await expect(helpLink).toHaveAttribute('href', '/handbuch/accounts/#account-name')
     const opened = context.waitForEvent('page')
     await helpLink.click()
     const manual = await opened
     await manual.waitForLoadState()
-    await expect(manual.locator('#name')).toBeInViewport()
-    await expect(manual.locator('#name')).toContainText('Name')
-    await expect(manual.locator('#name + blockquote')).toContainText('In einfachen Worten')
+    await expect(manual.locator('#account-name')).toBeInViewport()
+    await expect(manual.locator('#account-name')).toContainText('Name')
+    await expect(manual.locator('#account-name + blockquote')).toContainText('In einfachen Worten')
   })
 
-  test('the manual has no horizontal overflow and follows the language', async ({ page }) => {
-    await loginAs(page, 'reader', '/help/accounts')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Konten')
-    for (const width of [320, 390, 768, 1024, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - window.innerWidth,
-      )
-      expect(overflow).toBeLessThanOrEqual(0)
+  test('the static manual has no horizontal overflow in both languages', async ({ page }) => {
+    for (const [path, title] of [
+      ['/handbuch/accounts/', 'Konten und Kontenplan'],
+      ['/en/manual/accounts/', 'Accounts and chart of accounts'],
+    ]) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+      for (const width of [320, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        )
+        expect(overflow).toBeLessThanOrEqual(0)
+      }
     }
   })
 })

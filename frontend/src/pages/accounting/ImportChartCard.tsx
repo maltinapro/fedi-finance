@@ -34,7 +34,7 @@ export function ImportChartCard({ onImported, onClose }: Props) {
     <Card heading={t('accounts.import.title')}>
       <p>
         {t('accounts.import.text')}{' '}
-        <HelpLink topic="accounts.import" label={t('accounts.import.title')} />
+        <HelpLink topic="accounts-import" label={t('accounts.import.title')} />
       </p>
       {mutation.isError && !fieldError && (
         <Banner tone="error">{describeError(mutation.error, t)}</Banner>
@@ -42,7 +42,7 @@ export function ImportChartCard({ onImported, onClose }: Props) {
       <SelectField
         label={t('field.chartOfAccounts')}
         name="chart"
-        help="accounts.chart"
+        help="account-chart"
         placeholder={t('accounts.import.fromCompany')}
         options={CHARTS_OF_ACCOUNTS.map((value) => ({ value, label: t(`chart.${value}`) }))}
         value={chart}

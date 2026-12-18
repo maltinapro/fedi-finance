@@ -19,13 +19,6 @@ import { Placeholder } from './pages/Placeholder.tsx'
 import { Setup } from './pages/Setup.tsx'
 import { NotFound, SignedOut } from './pages/Status.tsx'
 
-const HelpIndex = lazy(() =>
-  import('./pages/help/Help.tsx').then((m) => ({ default: m.HelpIndex })),
-)
-const HelpChapter = lazy(() =>
-  import('./pages/help/Help.tsx').then((m) => ({ default: m.HelpChapter })),
-)
-
 // Only referenced in development, so the production build drops the catalog.
 const Catalog = import.meta.env.DEV ? lazy(() => import('./pages/Catalog.tsx')) : null
 
@@ -61,22 +54,6 @@ export function AppRoutes() {
         <Route path="more" element={<More />} />
         <Route path="more/company" element={<Company />} />
         <Route path="setup" element={<Setup />} />
-        <Route
-          path="help"
-          element={
-            <Suspense fallback={null}>
-              <HelpIndex />
-            </Suspense>
-          }
-        />
-        <Route
-          path="help/:chapter"
-          element={
-            <Suspense fallback={null}>
-              <HelpChapter />
-            </Suspense>
-          }
-        />
         {Catalog && (
           <Route
             path="dev/catalog"

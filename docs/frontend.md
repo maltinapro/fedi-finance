@@ -99,22 +99,31 @@ des Epics.
 - Tests: `src/pages/accounting/Accounting.test.tsx` (Mock-API).
 - **Formularfelder:** `.field` richtet seinen Inhalt oben aus (`align-content: start`); sonst streckt das Raster die Zeile eines Feldes auf die Höhe des Nachbarn mit Hinweistext und das Eingabefeld wird zu hoch.
 - **Layout:** Kontonummer, Kontenrahmen und Status brechen ab 840 px nicht um (`.accounts-table` in `styles.css`), zwischen 840 und 1199 px sind die Zellabstände kleiner, die Aktionen stehen erst ab 1200 px nebeneinander; so läuft die Tabelle in keiner Breite horizontal über (im Browser geprüft: hell/dunkel, 320–1440 px, de/en). Unter 840 px wird jede Zeile zur Karte.
-- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, Reader nur lesend, Namensfeld nicht überhoch, „?"-Link öffnet den Handbuchabschnitt, Handbuch ohne Überlauf); die Seite ist Teil der Screenshot-Matrix.
+- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, Reader nur lesend, Namensfeld nicht überhoch, „?"-Link öffnet den Handbuchabschnitt, statisches Handbuch ohne Überlauf); die Seite ist Teil der Screenshot-Matrix.
 
 ## Handbuch und Hilfe-Links
 
-Das Handbuch liegt als Markdown in `frontend/manual/{de,en}/<kapitel>.md` (Vorbild: PDFCraft) und wird in der App unter
-**`/help`** (Eintrag *Handbuch* unter *Mehr*) und **`/help/<kapitel>#<abschnitt>`** angezeigt (`src/pages/help/`, `marked`,
-Sprache = Oberflächensprache). Aufbau jedes Abschnitts: Überschrift mit Anker `{#id}`, Zitatblock *In einfachen Worten*
-(einfache Sprache), *Im Detail* und *Rechtsgrundlage* mit zitierten Paragraphen; jedes Formularfeld hat einen eigenen
-Abschnitt. Die Gesetzesangaben sind sinngemäß und von der Steuerberatung zu prüfen ([#45](https://github.com/maltinapro/fedi-finance/issues/45)).
+Das Handbuch wird **wie bei PDFCraft** gebaut: Markdown mit Front Matter in `frontend/manual/{de,en}/<kapitel>.md`,
+`frontend/scripts/build-manual.mjs` (`marked`) erzeugt daraus statische Seiten unter **`/handbuch/<kapitel>/`** (Deutsch) und
+**`/en/manual/<kapitel>/`** (Englisch) sowie `manual/topics.generated.json` (Thema → URL je Sprache). Der Build läuft vor
+`npm run dev`, `npm run build` und `npm test` (`predev`/`prebuild`/`pretest`, auch einzeln mit `npm run manual`); die erzeugten Dateien
+sind git-ignoriert. `vite.config.ts` nimmt die Seiten als Rollup-Eingänge auf, `nginx.conf` liefert sie ohne SPA-Fallback aus. Der Eintrag
+*Handbuch* unter *Mehr* ist ein normaler Link auf die statische Seite (`staticHref` in `src/nav.ts`).
 
+- **Front Matter:** `title`, `description` (höchstens 170 Zeichen), `slug` (= Dateiname), `counterpart` (gleicher Slug in der anderen
+  Sprache), `order`, `updated`, optional `legal` (Rechtshinweis) und `review` (Hinweis „noch nicht von der Steuerberatung geprüft“,
+  [#45](https://github.com/maltinapro/fedi-finance/issues/45)). Jede Sprache braucht ein `index.md` mit `order: 1`.
+- **Abschnitte:** `##`/`###` tragen einen Anker `{#id}` (englisch, kebab-case, in beiden Sprachen gleich, eindeutig im ganzen Handbuch).
+  Aufbau: Zitatblock *In einfachen Worten* (einfache Sprache), *Im Detail*, *Rechtsgrundlage* mit zitierten Paragraphen; jedes
+  Formularfeld hat einen eigenen Abschnitt. Links: `topic:<id>`, `chapter:<slug>`, `#<id>` oder erlaubte externe Hosts; Bilder und
+  rohes HTML sind nicht erlaubt (Ausnahme `<cite>` im Zitatblock). Jede Verletzung lässt den Build fehlschlagen.
 - **„?"-Link:** `HelpLink` (`src/ui/HelpLink.tsx`) steht neben dem Feldnamen (`help`-Prop von `TextField`, `SelectField`,
   `CheckboxField`) und öffnet den Abschnitt in einem neuen Tab, damit ein halb ausgefülltes Formular nicht verloren geht.
-  Die Zuordnung Thema → Kapitel/Abschnitt steht in `src/lib/help.ts` (`HELP_TOPICS`).
+  Die Themen stehen als flache kebab-case-Liste in `src/lib/help.ts` (`HELP_TOPICS`); `src/lib/manual.ts` löst sie über
+  `topics.generated.json` zur URL auf. Der Build bricht ab, wenn ein Thema keinen Abschnitt hat.
 - **Pflege:** Mit jeder neuen oder geänderten Funktion wird das Handbuch in beiden Sprachen mitgeführt (AGENTS.md).
-  `src/pages/help/manual.test.ts` prüft, dass jedes Thema als Überschrift-ID existiert, beide Sprachen dieselben IDs haben
-  und jeder Abschnitt seinen Einstieg in einfacher Sprache hat.
+  `src/lib/manual.test.ts` prüft zusätzlich, dass beide Sprachen dieselben Kapitel haben, jeder Abschnitt seinen Einstieg in einfacher
+  Sprache hat und die Kapitel Paragraphen zitieren.
 - **Anmeldung:** Der Anker bleibt beim Login-Redirect erhalten (`RequireAuth` reicht den Hash als Rückkehrziel weiter).
 - Kapitel: `accounts` (Konten und Kontenplan, E06-01).
 

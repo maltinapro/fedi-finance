@@ -40,8 +40,14 @@ describe('navigation by permission', () => {
     )
     expect(entries.map((entry) => [entry.key, entry.path])).toEqual([
       ['company', '/more/company'],
-      ['manual', '/help'],
+      ['manual', undefined],
     ])
+  })
+
+  it('links the manual to the static pages in the language of the interface', () => {
+    const manual = MORE_ENTRIES.find((entry) => entry.key === 'manual')
+    expect(manual?.staticHref?.('de')).toBe('/handbuch/')
+    expect(manual?.staticHref?.('en')).toBe('/en/manual/')
   })
 
   it('has a label in both languages for every destination', () => {

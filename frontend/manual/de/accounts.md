@@ -1,10 +1,17 @@
-# Konten und Kontenplan
+---
+title: Konten und Kontenplan
+description: Wozu ein Unternehmen Konten braucht, wie der Kontenplan (SKR 03, SKR 04) aufgebaut ist und was Sie in den Feldern eintragen.
+slug: accounts
+counterpart: accounts
+order: 2
+updated: 2026-12-18
+legal: true
+review: true
+---
 
-Dieses Kapitel erklärt, wozu ein Unternehmen Konten braucht, wie der Kontenplan in FediFinance aufgebaut ist und was Sie in den Feldern unter **Buchhaltung** eintragen. Jeder Abschnitt beginnt mit einer kurzen Erklärung in einfachen Worten; danach folgen die fachlichen Einzelheiten und die Rechtsgrundlage.
+Dieses Kapitel erklärt, wozu ein Unternehmen Konten braucht, wie der Kontenplan in FediFinance aufgebaut ist und was Sie in den Feldern unter **Buchhaltung** eintragen. Jeder Abschnitt beginnt mit einer kurzen Erklärung in einfachen Worten; danach folgen die fachlichen Einzelheiten und die Rechtsgrundlage. Die Paragraphen stammen aus dem deutschen Recht (HGB = Handelsgesetzbuch, AO = Abgabenordnung).
 
-> **Hinweis:** Die Gesetzesangaben sind sinngemäß wiedergegeben und noch nicht von einer Steuerberatung geprüft. Sie ersetzen keine Rechts- oder Steuerberatung.
-
-## Wozu braucht man Konten? {#why}
+## Wozu braucht man Konten? {#why-accounts}
 
 > **In einfachen Worten:** Ein Konto ist eine Schublade für gleichartige Geldbewegungen: eine für das Bankguthaben, eine für Büromaterial, eine für Ihre Verkaufserlöse. Wer jede Zahlung in die passende Schublade legt, sieht am Jahresende, wo das Geld herkam, wo es hinging und was übrig ist.
 
@@ -23,7 +30,7 @@ Ohne Konten gäbe es nur eine Liste von Zahlungen. Mit Konten lassen sich die Fr
 
 > **In einfachen Worten:** Jede Buchung berührt immer zwei Konten, und beide Seiten sind gleich hoch. Zahlt ein Kunde eine Rechnung, wächst das Bankkonto, und gleichzeitig sinkt, was der Kunde noch schuldet. So fällt jeder Fehler auf, weil die Summen nicht mehr ausgeglichen sind.
 
-**Im Detail.** Eine Buchung nennt ein Konto im **Soll** (links) und ein Konto im **Haben** (rechts) mit demselben Betrag. Ob ein Konto im Soll oder im Haben zunimmt, hängt von seiner Kontoart ab (siehe [Kontoarten](#types)):
+**Im Detail.** Eine Buchung nennt ein Konto im **Soll** (links) und ein Konto im **Haben** (rechts) mit demselben Betrag. Ob ein Konto im Soll oder im Haben zunimmt, hängt von seiner Kontoart ab (siehe [Kontoarten](topic:account-types)):
 
 | Kontoart                     | Zunahme im | Normalsaldo |
 | ---------------------------- | ---------- | ----------- |
@@ -39,7 +46,7 @@ FediFinance bucht ab dem nächsten Ausbauschritt (E06-02). Dieses Kapitel beschr
 - § 239 Abs. 2 HGB und § 146 Abs. 1 AO: Eintragungen müssen vollständig, richtig, zeitgerecht und geordnet erfolgen.
 - § 246 Abs. 1 HGB: Der Jahresabschluss muss alle Vermögensgegenstände, Schulden, Aufwendungen und Erträge enthalten.
 
-## Kontenplan und Kontenrahmen (SKR 03, SKR 04) {#plan}
+## Kontenplan und Kontenrahmen (SKR 03, SKR 04) {#chart-of-accounts}
 
 > **In einfachen Worten:** Der Kontenplan ist das Inhaltsverzeichnis Ihrer Buchhaltung: die Liste aller Schubladen mit Nummer und Name. Damit Sie nicht bei null anfangen, gibt es fertige Vorlagen, die Standardkontenrahmen SKR 03 und SKR 04. Steuerberatungen und Buchhaltungsprogramme kennen sie alle.
 
@@ -48,11 +55,11 @@ FediFinance bucht ab dem nächsten Ausbauschritt (E06-02). Dieses Kapitel beschr
 - **SKR 03** ist nach dem Ablauf im Betrieb gegliedert (Prozessgliederung). Klassen unter anderem: 0 Anlage- und Kapitalkonten, 1 Finanz- und Privatkonten, 3 Wareneingang, 4 Betriebliche Aufwendungen, 8 Erlöse, 9 Vortrags- und statistische Konten.
 - **SKR 04** folgt dem Aufbau des Jahresabschlusses (Abschlussgliederung). Klassen unter anderem: 0 Anlagevermögen, 1 Umlaufvermögen, 2 Eigenkapital, 3 Fremdkapital, 4 Betriebliche Erträge, 6 Betriebliche Aufwendungen, 9 Vortrags- und statistische Konten.
 
-Die mit FediFinance gelieferten Dateien sind ein **Auszug** der Konten, die ein kleines Unternehmen im Alltag braucht, nicht der vollständige Rahmen. Weitere Konten legen Sie selbst an (siehe [Kontonummer](#number)). Die Zuordnung der Konten ist noch nicht von einer Steuerberatung geprüft.
+Die mit FediFinance gelieferten Dateien sind ein **Auszug** der Konten, die ein kleines Unternehmen im Alltag braucht, nicht der vollständige Rahmen. Weitere Konten legen Sie selbst an (siehe [Kontonummer](topic:account-number)). Die Zuordnung der Konten ist noch nicht von einer Steuerberatung geprüft.
 
 **Rechtsgrundlage:** Das Gesetz schreibt keinen bestimmten Kontenrahmen vor. Es verlangt eine geordnete, nachvollziehbare Buchführung (§ 238 Abs. 1 HGB, § 145 Abs. 1 AO). Die Gliederung von Bilanz und GuV regeln § 266 und § 275 HGB; der Kontenplan muss diese Aufstellung ermöglichen.
 
-## Kontoarten {#types}
+## Kontoarten {#account-types}
 
 > **In einfachen Worten:** Die Kontoart sagt, _was_ ein Konto abbildet: etwas, das Sie besitzen, etwas, das Sie schulden, das Eigenkapital, Einnahmen oder Ausgaben. Danach richtet sich, wo das Konto im Jahresabschluss erscheint.
 
@@ -96,7 +103,7 @@ Statistische Konten (Klasse 9) sind weder Teil der Bilanz noch der GuV.
 
 Die Kontoart eines Kontos können Sie nachträglich ändern, solange noch nichts darauf gebucht wurde. Sobald Buchungen existieren (ab E06-02), sperrt FediFinance die Änderung.
 
-## Feld: Kontonummer {#number}
+## Feld: Kontonummer {#account-number}
 
 > **In einfachen Worten:** Die Nummer ist der Name des Kontos für Computer und Steuerberatung, zum Beispiel 1200 für die Bank. Sie ist eindeutig und lässt sich nach dem Anlegen nicht mehr ändern, damit alte Buchungen immer auf dasselbe Konto zeigen.
 
@@ -104,12 +111,12 @@ Die Kontoart eines Kontos können Sie nachträglich ändern, solange noch nichts
 
 - 4 bis 8 Ziffern. Führende Nullen zählen: `0400` ist nicht `400`.
 - Die Nummer wird nur einmal vergeben. Gibt es sie schon, meldet FediFinance einen Konflikt.
-- Wählen Sie eigene Konten im Nummernbereich der passenden Kontenklasse (siehe [Kontenplan](#plan)) und lassen Sie Lücken, damit später Konten dazwischen passen.
-- Nach dem Speichern ist die Nummer fest. Wollen Sie eine andere, legen Sie ein neues Konto an und deaktivieren das alte (siehe [Status](#status)).
+- Wählen Sie eigene Konten im Nummernbereich der passenden Kontenklasse (siehe [Kontenplan](topic:chart-of-accounts)) und lassen Sie Lücken, damit später Konten dazwischen passen.
+- Nach dem Speichern ist die Nummer fest. Wollen Sie eine andere, legen Sie ein neues Konto an und deaktivieren das alte (siehe [Status](topic:account-status)).
 
 **Rechtsgrundlage:** § 239 Abs. 2 HGB, § 146 Abs. 1 AO (geordnete, nachvollziehbare Aufzeichnung); § 146 Abs. 4 AO (ein Eintrag darf nicht so verändert werden, dass der ursprüngliche Inhalt nicht mehr feststellbar ist). Eine nachträglich geänderte Nummer würde genau das bewirken.
 
-## Feld: Name {#name}
+## Feld: Name {#account-name}
 
 > **In einfachen Worten:** Der Name sagt in ein paar Worten, was auf das Konto gehört, zum Beispiel „Bürobedarf“ oder „Erlöse 19 % Umsatzsteuer“. Er ist für Menschen da, die in der Buchhaltung lesen.
 
@@ -121,15 +128,15 @@ Die Kontoart eines Kontos können Sie nachträglich ändern, solange noch nichts
 
 **Rechtsgrundlage:** § 145 Abs. 1 AO und § 238 Abs. 1 HGB: Die Buchführung muss für einen sachverständigen Dritten verständlich sein; klare Kontonamen tragen dazu bei.
 
-## Feld: Kontoart {#type}
+## Feld: Kontoart {#account-type}
 
 > **In einfachen Worten:** Hier wählen Sie, ob das Konto etwas Besessenes, etwas Geschuldetes, Eigenkapital, eine Einnahme oder eine Ausgabe abbildet. Die Wahl bestimmt, in welchem Teil von Bilanz oder GuV das Konto landet.
 
-**Im Detail.** Pflichtfeld. Die sechs möglichen Werte stehen im Abschnitt [Kontoarten](#types). Bei Konten aus einem Standardkontenrahmen ist die Kontoart bereits richtig gesetzt. Bei eigenen Konten richtet sie sich danach, in welcher Kontenklasse die Nummer liegt: Eine Nummer der Klasse 4 im SKR 03 ist ein Aufwandskonto, eine der Klasse 8 ein Ertragskonto.
+**Im Detail.** Pflichtfeld. Die sechs möglichen Werte stehen im Abschnitt [Kontoarten](topic:account-types). Bei Konten aus einem Standardkontenrahmen ist die Kontoart bereits richtig gesetzt. Bei eigenen Konten richtet sie sich danach, in welcher Kontenklasse die Nummer liegt: Eine Nummer der Klasse 4 im SKR 03 ist ein Aufwandskonto, eine der Klasse 8 ein Ertragskonto.
 
 **Rechtsgrundlage:** § 266 und § 275 HGB (Gliederung von Bilanz und GuV).
 
-## Feld: Kontenrahmen {#chart}
+## Feld: Kontenrahmen {#account-chart}
 
 > **In einfachen Worten:** Hier wählen Sie die Vorlage (SKR 03 oder SKR 04), aus der FediFinance die Standardkonten übernimmt. Lassen Sie das Feld leer, nimmt FediFinance die Vorlage, die in den Unternehmensdaten steht.
 
@@ -141,9 +148,9 @@ Die Kontoart eines Kontos können Sie nachträglich ändern, solange noch nichts
 
 Welchen Rahmen Sie nehmen, entscheidet meist die Steuerberatung. Wer neu beginnt und die Buchführung später übergeben will, fragt dort am besten vorab.
 
-**Rechtsgrundlage:** Kein Gesetz schreibt SKR 03 oder SKR 04 vor (siehe [Kontenplan](#plan)); nötig ist eine geordnete Buchführung (§ 238 Abs. 1 HGB, § 145 AO).
+**Rechtsgrundlage:** Kein Gesetz schreibt SKR 03 oder SKR 04 vor (siehe [Kontenplan](topic:chart-of-accounts)); nötig ist eine geordnete Buchführung (§ 238 Abs. 1 HGB, § 145 AO).
 
-## Feld: Konto ist aktiv (Status) {#status}
+## Feld: Konto ist aktiv (Status) {#account-status}
 
 > **In einfachen Worten:** Ein Konto wird nie gelöscht, nur ausgeblendet. Wenn Sie ein Konto nicht mehr brauchen, schalten Sie es auf „inaktiv“. Alte Buchungen bleiben dann lesbar.
 
@@ -151,17 +158,17 @@ Welchen Rahmen Sie nehmen, entscheidet meist die Steuerberatung. Wer neu beginnt
 
 - Aktive Konten erscheinen in Auswahllisten und im Kontenplan. Inaktive Konten blenden Sie über **Inaktive anzeigen** ein.
 - Deaktivieren und Aktivieren lässt sich jederzeit umkehren.
-- Es gibt keine Löschfunktion und das ist Absicht (siehe [Unveränderbarkeit](#immutability)).
+- Es gibt keine Löschfunktion und das ist Absicht (siehe [Unveränderbarkeit](topic:accounts-immutability)).
 
 **Rechtsgrundlage:** § 146 Abs. 4 AO und § 239 Abs. 3 HGB: Eintragungen und Aufzeichnungen dürfen nicht so verändert werden, dass der ursprüngliche Inhalt nicht mehr feststellbar ist. Ein gelöschtes Konto würde Buchungen ihre Zuordnung nehmen. § 257 HGB und § 147 AO: Aufbewahrungspflicht für Bücher und Aufzeichnungen.
 
-## Konten importieren {#import}
+## Konten importieren {#accounts-import}
 
 > **In einfachen Worten:** Statt jedes Konto von Hand anzulegen, übernehmen Sie mit einem Klick die Standardkonten von SKR 03 oder SKR 04. Sie können den Import gefahrlos wiederholen: Was schon da ist, bleibt, nur Fehlendes kommt dazu.
 
 **Im Detail.** Auf der Seite **Buchhaltung** startet die Schaltfläche **Kontenrahmen importieren** den Import.
 
-1. Wählen Sie den Kontenrahmen oder lassen Sie das Feld leer (dann gilt das Steuerprofil, siehe [Kontenrahmen](#chart)).
+1. Wählen Sie den Kontenrahmen oder lassen Sie das Feld leer (dann gilt das Steuerprofil, siehe [Kontenrahmen](topic:account-chart)).
 2. Bestätigen Sie mit **Importieren**.
 3. FediFinance meldet, wie viele Konten neu sind und wie viele schon vorhanden waren („104 neu, 0 bereits vorhanden“).
 
@@ -171,7 +178,7 @@ Wer die Berechtigung zum Buchen nicht hat, sieht den Kontenplan nur zum Lesen un
 
 **Rechtsgrundlage:** § 239 Abs. 2 HGB und § 146 Abs. 1 AO (vollständige, richtige, zeitgerechte und geordnete Aufzeichnung); die Nachvollziehbarkeit der Änderung stützt § 146 Abs. 4 AO.
 
-## Unveränderbarkeit und Löschen (GoBD) {#immutability}
+## Unveränderbarkeit und Löschen (GoBD) {#accounts-immutability}
 
 > **In einfachen Worten:** Buchhaltung ist wie ein Tagebuch in Tinte: Man darf etwas ergänzen und berichtigen, aber nichts spurlos ausradieren. Deshalb löscht FediFinance keine Konten und ändert die Nummer nicht.
 
@@ -184,7 +191,7 @@ Wer die Berechtigung zum Buchen nicht hat, sieht den Kontenplan nur zum Lesen un
 
 **Rechtsgrundlage:** § 146 Abs. 4 AO, § 239 Abs. 3 HGB, GoBD (BMF-Schreiben zu den Grundsätzen zur ordnungsmäßigen Führung und Aufbewahrung von Büchern, Aufzeichnungen und Unterlagen in elektronischer Form).
 
-## Rechtsgrundlagen im Überblick {#legal}
+## Rechtsgrundlagen im Überblick {#accounts-legal}
 
 > **In einfachen Worten:** Eine Übersicht der Vorschriften, auf die sich dieses Kapitel stützt, damit Sie sie nachlesen können.
 

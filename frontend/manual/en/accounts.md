@@ -1,10 +1,17 @@
-# Accounts and the chart of accounts
+---
+title: Accounts and chart of accounts
+description: Why a company needs accounts, how the chart of accounts (SKR 03, SKR 04) is built and what to enter in the fields.
+slug: accounts
+counterpart: accounts
+order: 2
+updated: 2026-12-18
+legal: true
+review: true
+---
 
-This chapter explains why a business needs accounts, how the chart of accounts in FediFinance is built, and what to enter in the fields under **Accounting**. Every section starts with a short explanation in plain words, followed by the technical details and the legal basis.
+This chapter explains why a business needs accounts, how the chart of accounts in FediFinance is built, and what to enter in the fields under **Accounting**. Every section starts with a short explanation in plain words, followed by the technical details and the legal basis. The section numbers refer to German law (HGB = Commercial Code, AO = Fiscal Code).
 
-> **Note:** The statutes are paraphrased and have not yet been reviewed by a tax advisor. They are not legal or tax advice. The section numbers refer to German law (HGB = Commercial Code, AO = Fiscal Code).
-
-## Why do you need accounts? {#why}
+## Why do you need accounts? {#why-accounts}
 
 > **In plain words:** An account is a drawer for similar money movements: one for the bank balance, one for office supplies, one for your sales revenue. If every payment goes into the right drawer, at the end of the year you can see where the money came from, where it went and what is left.
 
@@ -23,7 +30,7 @@ Without accounts you would only have a list of payments. With accounts you can a
 
 > **In plain words:** Every entry always touches two accounts, and both sides are equal. When a customer pays an invoice, the bank account grows and at the same time what the customer still owes shrinks. That way every mistake shows up, because the totals no longer balance.
 
-**In detail.** An entry names one account on the **debit** side (left) and one account on the **credit** side (right) with the same amount. Whether an account increases on the debit or the credit side depends on its account type (see [Account types](#types)):
+**In detail.** An entry names one account on the **debit** side (left) and one account on the **credit** side (right) with the same amount. Whether an account increases on the debit or the credit side depends on its account type (see [Account types](topic:account-types)):
 
 | Account type               | Increases on | Normal balance |
 | -------------------------- | ------------ | -------------- |
@@ -39,7 +46,7 @@ FediFinance will post entries from the next development step (E06-02). For now t
 - § 239 (2) HGB and § 146 (1) AO: entries must be complete, correct, timely and orderly.
 - § 246 (1) HGB: the annual financial statements must contain all assets, liabilities, expenses and revenue.
 
-## Chart of accounts and account frameworks (SKR 03, SKR 04) {#plan}
+## Chart of accounts and account frameworks (SKR 03, SKR 04) {#chart-of-accounts}
 
 > **In plain words:** The chart of accounts is the table of contents of your books: the list of all drawers with number and name. So that you do not start from scratch, there are ready-made templates, the standard account frameworks SKR 03 and SKR 04. Tax advisors and accounting programs all know them.
 
@@ -48,11 +55,11 @@ FediFinance will post entries from the next development step (E06-02). For now t
 - **SKR 03** is organised by the flow in the business (process structure). Classes include: 0 fixed assets and capital, 1 financial and private accounts, 3 goods received, 4 operating expenses, 8 revenue, 9 carry-forward and statistical accounts.
 - **SKR 04** follows the layout of the annual financial statements. Classes include: 0 fixed assets, 1 current assets, 2 equity, 3 liabilities, 4 operating revenue, 6 operating expenses, 9 carry-forward and statistical accounts.
 
-The files shipped with FediFinance are an **excerpt** of the accounts a small business needs day to day, not the full framework. You create further accounts yourself (see [Account number](#number)). A tax advisor has not yet reviewed the assignment of the accounts.
+The files shipped with FediFinance are an **excerpt** of the accounts a small business needs day to day, not the full framework. You create further accounts yourself (see [Account number](topic:account-number)). A tax advisor has not yet reviewed the assignment of the accounts.
 
 **Legal basis:** The law does not prescribe a particular framework. It requires orderly, traceable bookkeeping (§ 238 (1) HGB, § 145 (1) AO). The structure of the balance sheet and the P&L is set by § 266 and § 275 HGB; the chart of accounts must make that statement possible.
 
-## Account types {#types}
+## Account types {#account-types}
 
 > **In plain words:** The account type says _what_ an account represents: something you own, something you owe, equity, income or expenses. It determines where the account appears in the annual statements.
 
@@ -96,7 +103,7 @@ Statistical accounts (class 9) are part of neither the balance sheet nor the P&L
 
 You can change the account type later as long as nothing has been posted to the account. Once entries exist (from E06-02), FediFinance will block the change.
 
-## Field: Account number {#number}
+## Field: Account number {#account-number}
 
 > **In plain words:** The number is the account's name for computers and tax advisors, for example 1200 for the bank. It is unique and cannot be changed after creation, so that old entries always point to the same account.
 
@@ -104,12 +111,12 @@ You can change the account type later as long as nothing has been posted to the 
 
 - 4 to 8 digits. Leading zeros count: `0400` is not `400`.
 - A number is used only once. If it already exists, FediFinance reports a conflict.
-- Choose your own accounts in the number range of the matching account class (see [Chart of accounts](#plan)) and leave gaps so that accounts can be added in between later.
-- After saving, the number is fixed. If you want a different one, create a new account and deactivate the old one (see [Status](#status)).
+- Choose your own accounts in the number range of the matching account class (see [Chart of accounts](topic:chart-of-accounts)) and leave gaps so that accounts can be added in between later.
+- After saving, the number is fixed. If you want a different one, create a new account and deactivate the old one (see [Status](topic:account-status)).
 
 **Legal basis:** § 239 (2) HGB, § 146 (1) AO (orderly, traceable records); § 146 (4) AO (an entry may not be changed so that its original content can no longer be determined). A changed number afterwards would do exactly that.
 
-## Field: Name {#name}
+## Field: Name {#account-name}
 
 > **In plain words:** The name says in a few words what belongs in the account, for example "Office supplies" or "Revenue 19 % VAT". It is there for people who read the books.
 
@@ -121,15 +128,15 @@ You can change the account type later as long as nothing has been posted to the 
 
 **Legal basis:** § 145 (1) AO and § 238 (1) HGB: the books must be understandable to a knowledgeable third party; clear account names help with that.
 
-## Field: Account type {#type}
+## Field: Account type {#account-type}
 
 > **In plain words:** Here you choose whether the account represents something owned, something owed, equity, income or an expense. The choice determines which part of the balance sheet or P&L the account ends up in.
 
-**In detail.** Required. The six possible values are listed in the section [Account types](#types). For accounts from a standard framework the type is already set correctly. For your own accounts it follows the account class of the number: a class 4 number in SKR 03 is an expense account, a class 8 number a revenue account.
+**In detail.** Required. The six possible values are listed in the section [Account types](topic:account-types). For accounts from a standard framework the type is already set correctly. For your own accounts it follows the account class of the number: a class 4 number in SKR 03 is an expense account, a class 8 number a revenue account.
 
 **Legal basis:** § 266 and § 275 HGB (structure of the balance sheet and the P&L).
 
-## Field: Chart of accounts {#chart}
+## Field: Chart of accounts {#account-chart}
 
 > **In plain words:** Here you choose the template (SKR 03 or SKR 04) from which FediFinance takes the standard accounts. If you leave the field empty, FediFinance uses the template stored in the company data.
 
@@ -141,9 +148,9 @@ You can change the account type later as long as nothing has been posted to the 
 
 Which framework you take is usually decided by your tax advisor. If you are starting out and plan to hand the books over later, ask there first.
 
-**Legal basis:** No statute prescribes SKR 03 or SKR 04 (see [Chart of accounts](#plan)); orderly bookkeeping is required (§ 238 (1) HGB, § 145 AO).
+**Legal basis:** No statute prescribes SKR 03 or SKR 04 (see [Chart of accounts](topic:chart-of-accounts)); orderly bookkeeping is required (§ 238 (1) HGB, § 145 AO).
 
-## Field: Account is active (status) {#status}
+## Field: Account is active (status) {#account-status}
 
 > **In plain words:** An account is never deleted, only hidden. When you no longer need an account, set it to "inactive". Old entries stay readable.
 
@@ -151,17 +158,17 @@ Which framework you take is usually decided by your tax advisor. If you are star
 
 - Active accounts appear in selection lists and in the chart of accounts. Show inactive accounts with **Show inactive**.
 - Deactivating and activating can be reversed at any time.
-- There is no delete function, and that is on purpose (see [Immutability](#immutability)).
+- There is no delete function, and that is on purpose (see [Immutability](topic:accounts-immutability)).
 
 **Legal basis:** § 146 (4) AO and § 239 (3) HGB: entries and records may not be changed so that their original content can no longer be determined. A deleted account would take away the assignment of entries. § 257 HGB and § 147 AO: retention duty for books and records.
 
-## Importing accounts {#import}
+## Importing accounts {#accounts-import}
 
 > **In plain words:** Instead of creating every account by hand, you take over the standard accounts of SKR 03 or SKR 04 with one click. You can safely repeat the import: what is already there stays, only missing accounts are added.
 
 **In detail.** On the **Accounting** page, the **Import chart of accounts** button starts the import.
 
-1. Choose the framework or leave the field empty (then the tax profile applies, see [Chart of accounts](#chart)).
+1. Choose the framework or leave the field empty (then the tax profile applies, see [Chart of accounts](topic:account-chart)).
 2. Confirm with **Import**.
 3. FediFinance reports how many accounts are new and how many already existed ("104 new, 0 already present").
 
@@ -171,7 +178,7 @@ If you do not have the permission to post, you see the chart of accounts read-on
 
 **Legal basis:** § 239 (2) HGB and § 146 (1) AO (complete, correct, timely and orderly records); § 146 (4) AO supports the traceability of the change.
 
-## Immutability and deletion (GoBD) {#immutability}
+## Immutability and deletion (GoBD) {#accounts-immutability}
 
 > **In plain words:** Bookkeeping is like a diary in ink: you may add and correct, but not erase without a trace. That is why FediFinance does not delete accounts and does not change the number.
 
@@ -184,7 +191,7 @@ If you do not have the permission to post, you see the chart of accounts read-on
 
 **Legal basis:** § 146 (4) AO, § 239 (3) HGB, GoBD (BMF letter on the principles for the proper keeping and retention of books, records and documents in electronic form).
 
-## Legal basis at a glance {#legal}
+## Legal basis at a glance {#accounts-legal}
 
 > **In plain words:** An overview of the provisions this chapter relies on, so that you can look them up.
 

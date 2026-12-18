@@ -7,3 +7,6 @@ test-results
 screenshots
 .auth
 e2e
+handbuch
+en/manual
+manual/topics.generated.json
