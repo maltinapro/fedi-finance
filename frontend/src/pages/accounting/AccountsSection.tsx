@@ -17,7 +17,7 @@ import { Pagination } from '../../ui/Pagination.tsx'
 import { HelpLink } from '../../ui/HelpLink.tsx'
 import { SelectField } from '../../ui/SelectField.tsx'
 import { TextField } from '../../ui/TextField.tsx'
-import { describeError } from '../masterdata/formSupport.ts'
+import { describeAccountError } from './accountErrors.ts'
 import { AccountForm } from './AccountForm.tsx'
 import { ImportChartCard } from './ImportChartCard.tsx'
 
@@ -219,7 +219,7 @@ export function AccountsSection() {
           </>
         )}
       </div>
-      {toggle.isError && <Banner tone="error">{describeError(toggle.error, t)}</Banner>}
+      {toggle.isError && <Banner tone="error">{describeAccountError(toggle.error, t)}</Banner>}
       {list.isPending ? (
         <EmptyState tone="loading" title={t('list.loading')} />
       ) : list.isError ? (

@@ -14,6 +14,7 @@ import { ErrorSummary } from '../../ui/ErrorSummary.tsx'
 import { SelectField } from '../../ui/SelectField.tsx'
 import { TextField } from '../../ui/TextField.tsx'
 import { issuesOf, useSaveForm } from '../masterdata/formSupport.ts'
+import { describeAccountError } from './accountErrors.ts'
 
 const NUMBER = /^[0-9]{4,8}$/
 const MAX_NAME = 200
@@ -49,6 +50,7 @@ export function AccountForm({ account, readOnly, onSaved, onCancel }: Props) {
         ? updateAccount(api, account.number, rest)
         : createAccount(api, { number: no, name: rest.name, type: rest.type }),
     onSaved,
+    describe: (error) => describeAccountError(error, t),
   })
   const { errors } = form
 

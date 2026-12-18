@@ -8,7 +8,7 @@ import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { HelpLink } from '../../ui/HelpLink.tsx'
 import { SelectField } from '../../ui/SelectField.tsx'
 import { CHARTS_OF_ACCOUNTS } from '../masterdata/companyDraft.ts'
-import { describeError } from '../masterdata/formSupport.ts'
+import { describeImportError } from './accountErrors.ts'
 
 interface Props {
   onImported: (result: ChartImported) => void
@@ -28,7 +28,9 @@ export function ImportChartCard({ onImported, onClose }: Props) {
     onSuccess: onImported,
   })
   const fieldError =
-    mutation.error instanceof ApiError ? mutation.error.fieldErrors().chart : undefined
+    mutation.error instanceof ApiError && mutation.error.fieldErrors().chart
+      ? t('accounts.import.chartRequired')
+      : undefined
 
   return (
     <Card heading={t('accounts.import.title')}>
@@ -37,7 +39,7 @@ export function ImportChartCard({ onImported, onClose }: Props) {
         <HelpLink topic="accounts-import" label={t('accounts.import.title')} />
       </p>
       {mutation.isError && !fieldError && (
-        <Banner tone="error">{describeError(mutation.error, t)}</Banner>
+        <Banner tone="error">{describeImportError(mutation.error, t)}</Banner>
       )}
       <SelectField
         label={t('field.chartOfAccounts')}

@@ -229,6 +229,14 @@ const de = {
   'accounts.import.run': 'Importieren',
   'accounts.import.running': 'Wird importiert …',
   'accounts.import.done': '{chart} importiert: {added} neu, {skipped} bereits vorhanden.',
+  'accounts.import.chartRequired':
+    'Bitte einen Kontenrahmen wählen: Das Steuerprofil des Unternehmens enthält keinen.',
+  'accounts.error.exists': 'Ein Konto mit dieser Nummer existiert bereits.',
+  'accounts.error.notFound': 'Das Konto existiert nicht mehr.',
+  'accounts.error.otherChart':
+    'Es gibt bereits Konten des Kontenrahmens {chart}. Standardkontenrahmen werden nicht gemischt.',
+  'accounts.error.otherChartAny':
+    'Es gibt bereits Konten eines anderen Standardkontenrahmens. Standardkontenrahmen werden nicht gemischt.',
   'field.accountNumber': 'Kontonummer',
   'field.accountType': 'Kontoart',
   'company.notConfigured':
@@ -847,6 +855,14 @@ const en: Record<MessageKey, string> = {
   'accounts.import.run': 'Import',
   'accounts.import.running': 'Importing …',
   'accounts.import.done': '{chart} imported: {added} new, {skipped} already present.',
+  'accounts.import.chartRequired':
+    'Please choose a chart: the tax profile of the company has none.',
+  'accounts.error.exists': 'An account with this number exists already.',
+  'accounts.error.notFound': 'The account does not exist any more.',
+  'accounts.error.otherChart':
+    'Accounts of the chart {chart} exist already. Standard charts are not mixed.',
+  'accounts.error.otherChartAny':
+    'Accounts of another standard chart exist already. Standard charts are not mixed.',
   'field.accountNumber': 'Account number',
   'field.accountType': 'Account type',
   'company.notConfigured': 'The company is not set up yet. Please fill in the details and save.',

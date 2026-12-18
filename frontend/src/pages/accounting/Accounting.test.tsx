@@ -176,6 +176,34 @@ describe('Accounting', () => {
     await screen.findByText('Bank')
     fireEvent.click(screen.getByText('Kontenrahmen importieren'))
     fireEvent.click(await screen.findByText('Importieren'))
-    expect(await screen.findByText('Problem')).toBeTruthy()
+    expect(
+      await screen.findByText(
+        'Es gibt bereits Konten eines anderen Standardkontenrahmens. Standardkontenrahmen werden nicht gemischt.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('translates the conflict message of the server and names the existing chart', async () => {
+    state.client = fakeClient({
+      'GET /api/v1/accounts': { body: { items: [bank], total: 1, page: 1, per_page: 50 } },
+      'POST /api/v1/accounts/import': {
+        status: 409,
+        body: {
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'accounts of the chart SKR04 exist already; the standard charts are not mixed',
+        },
+      },
+    })
+    renderPage(<Accounting />)
+    await screen.findByText('Bank')
+    fireEvent.click(screen.getByText('Kontenrahmen importieren'))
+    fireEvent.click(await screen.findByText('Importieren'))
+    expect(
+      await screen.findByText(
+        'Es gibt bereits Konten des Kontenrahmens SKR04. Standardkontenrahmen werden nicht gemischt.',
+      ),
+    ).toBeTruthy()
   })
 })
