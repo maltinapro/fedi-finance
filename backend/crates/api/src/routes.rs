@@ -62,7 +62,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/accounts",
-            get(crate::accounts::list_accounts).post(crate::accounts::create_account),
+            get(crate::accounts::list_accounts)
+                .post(crate::accounts::create_account)
+                .delete(crate::accounts::reset_chart),
         )
         .route(
             "/accounts/import",

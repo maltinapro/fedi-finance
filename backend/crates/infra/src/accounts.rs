@@ -62,6 +62,15 @@ pub enum ImportOutcome {
     OtherChart(StandardChart),
 }
 
+/// The outcome of resetting the chart of accounts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResetOutcome {
+    /// All accounts were deleted (the number can be 0 if there were none).
+    Deleted(u64),
+    /// Accounts are used in postings; they are never deleted then.
+    InUse,
+}
+
 /// Result of an update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Updated {
@@ -282,6 +291,42 @@ impl Accounts {
         .await?;
         tx.commit().await?;
         Ok(ImportOutcome::Imported { added, skipped })
+    }
+
+    /// Deletes all accounts so that another chart can be imported (for example after a wrong import). Only possible
+    /// while no account is used in a posting: the database trigger enforces this as well (migration `0014`).
+    pub async fn reset(&self, actor: &str) -> Result<ResetOutcome, InfraError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('accounts:import', 0))")
+            .execute(&mut *tx)
+            .await?;
+        let in_use: bool = sqlx::query_scalar("SELECT accounts_in_use()")
+            .fetch_one(&mut *tx)
+            .await?;
+        if in_use {
+            return Ok(ResetOutcome::InUse);
+        }
+        let charts: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT chart FROM accounts WHERE chart IS NOT NULL ORDER BY chart",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        sqlx::query("SELECT set_config('fedifinance.account_reset', 'on', true)")
+            .execute(&mut *tx)
+            .await?;
+        let deleted = sqlx::query("DELETE FROM accounts")
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        AuditLog::append_in(
+            &mut tx,
+            NewAuditEntry::new(actor, "account.chart_reset")
+                .entity("chart", "all")
+                .payload(json!({ "deleted": deleted, "charts": charts })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(ResetOutcome::Deleted(deleted))
     }
 }
 

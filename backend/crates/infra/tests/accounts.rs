@@ -1,6 +1,6 @@
 use fedifinance_domain::accounts::{AccountType, StandardChart};
 use fedifinance_infra::{
-    accounts::{AccountChange, AccountFilter, Accounts, ImportOutcome, Updated},
+    accounts::{AccountChange, AccountFilter, Accounts, ImportOutcome, ResetOutcome, Updated},
     audit::AuditLog,
     testing::TestDb,
 };
@@ -265,6 +265,87 @@ async fn accounts_cannot_be_deleted_or_renumbered() {
         .execute(&db.pool)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn the_chart_can_be_reset_while_no_account_is_in_use() {
+    let db = TestDb::start().await;
+    let accounts = Accounts::new(db.pool.clone());
+    accounts
+        .import_standard(StandardChart::Skr04, "owner")
+        .await
+        .unwrap();
+    accounts
+        .create("12000", "Sparkasse", AccountType::Asset, "owner")
+        .await
+        .unwrap();
+    let total = StandardChart::Skr04.accounts().len() as u64 + 1;
+
+    assert_eq!(
+        accounts.reset("owner").await.unwrap(),
+        ResetOutcome::Deleted(total)
+    );
+    let (_, left) = accounts
+        .list(&AccountFilter::default(), 1, 0)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+
+    // The other standard chart can be imported now.
+    assert!(matches!(
+        accounts
+            .import_standard(StandardChart::Skr03, "owner")
+            .await
+            .unwrap(),
+        ImportOutcome::Imported { skipped: 0, .. }
+    ));
+
+    // The reset is audited, a plain DELETE stays forbidden.
+    let log = AuditLog::new(db.pool.clone())
+        .read_after(0, 100)
+        .await
+        .unwrap();
+    let reset = log
+        .iter()
+        .find(|record| record.action == "account.chart_reset")
+        .unwrap();
+    assert_eq!(reset.payload["deleted"], total);
+    assert_eq!(reset.payload["charts"], serde_json::json!(["skr04"]));
+    assert!(
+        sqlx::query("DELETE FROM accounts")
+            .execute(&db.pool)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn the_reset_is_refused_while_accounts_are_in_use() {
+    let db = TestDb::start().await;
+    let accounts = Accounts::new(db.pool.clone());
+    accounts
+        .create("1200", "Bank", AccountType::Asset, "owner")
+        .await
+        .unwrap();
+    // Stands in for the postings of E06-02: they replace accounts_in_use() with a real check.
+    sqlx::query("CREATE OR REPLACE FUNCTION accounts_in_use() RETURNS boolean LANGUAGE sql AS $$ SELECT true $$")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    assert_eq!(accounts.reset("owner").await.unwrap(), ResetOutcome::InUse);
+    // The trigger refuses it even if the reset flag is set by someone else.
+    let mut tx = db.pool.begin().await.unwrap();
+    sqlx::query("SELECT set_config('fedifinance.account_reset', 'on', true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(
+        sqlx::query("DELETE FROM accounts")
+            .execute(&mut *tx)
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

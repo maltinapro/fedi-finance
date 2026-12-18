@@ -438,6 +438,57 @@ async fn a_standard_chart_is_imported_and_listed() {
 }
 
 #[tokio::test]
+async fn the_chart_is_reset_to_switch_to_the_other_standard_chart() {
+    let h = harness().await;
+    let owner = h.owner();
+    let clerk = h.token("c", &["clerk"]);
+
+    let (status, _) = h
+        .call(
+            "POST",
+            "/api/v1/accounts/import",
+            Some(&owner),
+            Some(json!({"chart": "skr04"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Without bookings.write nothing is deleted.
+    let (status, _) = h
+        .call("DELETE", "/api/v1/accounts", Some(&clerk), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = h.call("DELETE", "/api/v1/accounts", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, reset) = h
+        .call("DELETE", "/api/v1/accounts", Some(&owner), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reset}");
+    assert!(reset["deleted"].as_u64().unwrap() > 80);
+    let (_, page) = h.call("GET", "/api/v1/accounts", Some(&owner), None).await;
+    assert_eq!(page["total"], 0);
+
+    let (status, imported) = h
+        .call(
+            "POST",
+            "/api/v1/accounts/import",
+            Some(&owner),
+            Some(json!({"chart": "skr03"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{imported}");
+
+    let audit = h.audit().await;
+    assert!(
+        audit
+            .iter()
+            .any(|(_, action, payload)| action == "account.chart_reset"
+                && payload["charts"] == json!(["skr04"]))
+    );
+}
+
+#[tokio::test]
 async fn the_import_defaults_to_the_chart_of_the_company() {
     let h = harness().await;
     let owner = h.owner();

@@ -12,7 +12,9 @@ use fedifinance_domain::{
     auth::Permission,
 };
 use fedifinance_infra::{
-    accounts::{AccountChange, AccountFilter, Accounts, ImportOutcome, StoredAccount, Updated},
+    accounts::{
+        AccountChange, AccountFilter, Accounts, ImportOutcome, ResetOutcome, StoredAccount, Updated,
+    },
     masterdata::{COMPANY_ID, EntityType, MasterData},
 };
 use serde::{Deserialize, Serialize};
@@ -201,6 +203,13 @@ pub struct ChartImported {
     pub added: u64,
     /// Accounts of the chart that already existed and were left as they are.
     pub skipped: u64,
+}
+
+/// Result of resetting the chart of accounts.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ChartReset {
+    /// Accounts that were deleted.
+    pub deleted: u64,
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -458,5 +467,36 @@ pub async fn import_chart(
             "accounts of the chart {} exist already; the standard charts are not mixed",
             other.as_str().to_uppercase()
         ))),
+    }
+}
+
+/// Deletes the whole chart of accounts (imported and own accounts) so that another chart can be imported, for example
+/// after importing SKR 04 by mistake. Only possible while no account is used in a posting; afterwards accounts are
+/// only deactivated (GoBD). The change is audited.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/accounts",
+    tag = "accounts",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "All accounts were deleted", body = ChartReset),
+        (status = 401, description = "The access token is missing, invalid or expired",
+            body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "The permission bookings.write is missing",
+            body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Accounts are used in postings and cannot be deleted",
+            body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn reset_chart(
+    State(state): State<AppState>,
+    Authenticated(identity): Authenticated,
+) -> Result<Json<ChartReset>, ApiError> {
+    identity.require(Permission::BookingsWrite)?;
+    match Accounts::new(state.db).reset(&identity.actor()).await? {
+        ResetOutcome::Deleted(deleted) => Ok(Json(ChartReset { deleted })),
+        ResetOutcome::InUse => Err(ApiError::conflict(
+            "the accounts are used in postings and cannot be deleted",
+        )),
     }
 }
