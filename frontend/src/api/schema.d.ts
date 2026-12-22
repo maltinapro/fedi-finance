@@ -117,7 +117,8 @@ export interface paths {
     get: operations['get_account']
     /**
      * Changes name, type and active flag of an account (saving unchanged data changes nothing). The number cannot be
-     *     changed and accounts cannot be deleted: deactivate an account that is no longer needed.
+     *     changed and accounts cannot be deleted: deactivate an account that is no longer needed. The type of an account with
+     *     postings cannot be changed either.
      */
     put: operations['update_account']
     post?: never
@@ -679,6 +680,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/fiscal-year': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The fiscal year with its periods. */
+    get: operations['fiscal_year']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/import/pdfcraft': {
     parameters: {
       query?: never
@@ -893,6 +911,114 @@ export interface paths {
     get: operations['partner_history']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/posting-rules': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the rules: proposals first, then active rules, then rejected and retired ones. */
+    get: operations['list_posting_rules']
+    put?: never
+    /** Creates a rule; it applies from now on to new postings. */
+    post: operations['create_posting_rule']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/posting-rules/match': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The rule that applies to a booking with this text and counterparty, to suggest the accounts before posting. */
+    get: operations['match_posting_rule']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/posting-rules/{id}/approve': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Approves a proposal: it runs in the rule engine from now on and replaces an active rule with the same pattern. */
+    post: operations['approve_posting_rule']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/posting-rules/{id}/reject': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Rejects a proposal; the same pattern and accounts are not proposed again. */
+    post: operations['reject_posting_rule']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/posting-rules/{id}/retire': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Switches an active rule off. Rules are never deleted: postings refer to them. */
+    post: operations['retire_posting_rule']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/postings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Lists the journal, newest first. */
+    get: operations['list_postings']
+    put?: never
+    /**
+     * Posts an entry. Debit and credit must be equal; all accounts must exist and be active. The entry gets the next
+     *     number of its fiscal year and cannot be changed afterwards. The classification records which rule applied, and the
+     *     proposal model may propose a new rule, which needs approval.
+     */
+    post: operations['create_posting']
     delete?: never
     options?: never
     head?: never
@@ -1759,6 +1885,17 @@ export interface components {
       vat_id?: components['schemas']['Visibility']
       website?: components['schemas']['Visibility']
     }
+    /** @description A fiscal year of the company with its twelve monthly periods. */
+    FiscalYear: {
+      end: string
+      periods: components['schemas']['PeriodRange'][]
+      start: string
+      /**
+       * Format: int32
+       * @description Named after the calendar year in which it starts.
+       */
+      year: number
+    }
     /**
      * @description Media type of an uploaded image. Only raster formats: SVG could carry scripts.
      * @enum {string}
@@ -1844,6 +1981,54 @@ export interface components {
        * @example pdf
        */
       role: string
+    }
+    /** @description A new posting: at least one debit and one credit line with equal sums. */
+    NewPosting: {
+      /**
+       * @description Booking date (`YYYY-MM-DD`); it determines the fiscal year and period.
+       * @example 2026-03-31
+       */
+      booking_date: string
+      /**
+       * @description Business partner or payee, as free text; helps the classification.
+       * @example Telekom Deutschland GmbH
+       */
+      counterparty?: string | null
+      lines: components['schemas']['NewPostingLine'][]
+      /**
+       * @description Number of the voucher (Belegnummer); no posting without voucher.
+       * @example ER-2026-0042
+       */
+      reference: string
+      /**
+       * @description Booking text.
+       * @example Mobilfunk März
+       */
+      text: string
+    }
+    /** @description One line of a new posting. */
+    NewPostingLine: {
+      /**
+       * @description Number of an active account.
+       * @example 4920
+       */
+      account: string
+      /**
+       * @description Positive decimal amount with at most two decimal places, in the company's currency.
+       * @example 119.00
+       */
+      amount: string
+      side: components['schemas']['PostingSide']
+    }
+    /** @description A rule written by a person; it is active at once. */
+    NewPostingRule: {
+      credit_account: string
+      debit_account: string
+      /**
+       * @description 1 to 5 words; case, punctuation, numbers and filler words are ignored.
+       * @example Telekom
+       */
+      pattern: string
     }
     /** @description Parts of the backup that FediFinance does not take over. */
     NotImported: {
@@ -2047,6 +2232,144 @@ export interface components {
       /** @description Contacts of the backup become customers. */
       partners: components['schemas']['ImportReport']
     }
+    /** @description One period of a fiscal year. */
+    PeriodRange: {
+      /** @description Last day (`YYYY-MM-DD`). */
+      end: string
+      /** Format: int32 */
+      period: number
+      /** @description First day (`YYYY-MM-DD`). */
+      start: string
+    }
+    /** @description An entry of the journal. */
+    Posting: {
+      /** @description `YYYY-MM-DD`. */
+      booking_date: string
+      counterparty?: string | null
+      /** Format: date-time */
+      created_at: string
+      /** @description Who posted it (`user:<id>`). */
+      created_by: string
+      /**
+       * Format: int32
+       * @description The fiscal year, named after the calendar year in which it starts.
+       */
+      fiscal_year: number
+      /** Format: uuid */
+      id: string
+      lines: components['schemas']['PostingLine'][]
+      /**
+       * Format: int64
+       * @description Sequential number within the fiscal year, without gaps.
+       */
+      number: number
+      /**
+       * Format: int32
+       * @description Month within the fiscal year (1 to 12).
+       */
+      period: number
+      reference: string
+      /** @description Whether the entry uses the accounts of that rule; `false` is a correction the proposal model learns from. */
+      rule_followed?: boolean | null
+      /**
+       * Format: uuid
+       * @description The rule of the classification that applied when the entry was posted.
+       */
+      rule_id?: string | null
+      text: string
+    }
+    /** @description One line of a posting. */
+    PostingLine: {
+      account: string
+      /** @description Current name of the account. */
+      account_name: string
+      /**
+       * @description Decimal amount with two decimal places.
+       * @example 119.00
+       */
+      amount: string
+      side: components['schemas']['PostingSide']
+    }
+    /** @description One page of the journal. */
+    PostingPage: {
+      items: components['schemas']['Posting'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching postings over all pages.
+       */
+      total: number
+    }
+    /** @description A rule: postings whose counterparty or text contains the words of the pattern go to these accounts. */
+    PostingRule: {
+      /**
+       * Format: int64
+       * @description Postings the rule applied to that followed it.
+       */
+      applied: number
+      /**
+       * Format: int64
+       * @description Postings the rule applied to that were booked differently.
+       */
+      corrected: number
+      /** Format: date-time */
+      created_at: string
+      /** @description Who created it (`user:<id>`, or `system` for proposals). */
+      created_by: string
+      credit_account: string
+      credit_name: string
+      debit_account: string
+      debit_name: string
+      /** Format: date-time */
+      decided_at?: string | null
+      /** @description Who approved, rejected or retired it. */
+      decided_by?: string | null
+      /** Format: uuid */
+      id: string
+      origin: components['schemas']['RuleOrigin']
+      /**
+       * @description Normalised words that must occur next to each other.
+       * @example telekom
+       */
+      pattern: string
+      /**
+       * Format: uuid
+       * @description For a proposal: the active rule with the same pattern that approving it switches off.
+       */
+      replaces?: string | null
+      status: components['schemas']['RuleStatus']
+      /**
+       * Format: int32
+       * @description Learned rules: postings with the pattern and these accounts when the rule was proposed.
+       */
+      support: number
+      /**
+       * Format: int32
+       * @description Learned rules: all postings with the pattern when the rule was proposed.
+       */
+      total: number
+    }
+    /** @description One page of rules. */
+    PostingRulePage: {
+      items: components['schemas']['PostingRule'][]
+      /** Format: int32 */
+      page: number
+      /** Format: int32 */
+      per_page: number
+      /**
+       * Format: int64
+       * @description Total number of matching rules over all pages.
+       */
+      total: number
+    }
+    /**
+     * @description Debit (Soll) or credit (Haben).
+     * @enum {string}
+     */
+    PostingSide: 'debit' | 'credit'
     /** @description Error response body (RFC 9457). */
     Problem: {
       /** @description Explanation specific to this occurrence. */
@@ -2128,6 +2451,20 @@ export interface components {
     }
     /** @enum {string} */
     RowStatus: 'created' | 'duplicate' | 'error'
+    /** @description The rule that applies to a booking. */
+    RuleMatch: {
+      rule?: components['schemas']['PostingRule'] | null
+    }
+    /**
+     * @description Who wrote a rule.
+     * @enum {string}
+     */
+    RuleOrigin: 'manual' | 'learned'
+    /**
+     * @description The state of a rule.
+     * @enum {string}
+     */
+    RuleStatus: 'proposed' | 'active' | 'rejected' | 'retired'
     SendFallback: {
       /** @description 1 to 10 attachments, at least one `pdf`. */
       attachments: components['schemas']['NewAttachment'][]
@@ -2817,6 +3154,15 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem']
         }
       }
+      /** @description The type of an account with postings cannot be changed */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
       /** @description Invalid values */
       422: {
         headers: {
@@ -3209,7 +3555,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem']
         }
       }
-      /** @description Invalid values */
+      /** @description Invalid values, or a changed fiscal year start or currency after the first posting */
       422: {
         headers: {
           [name: string]: unknown
@@ -5275,6 +5621,65 @@ export interface operations {
       }
     }
   }
+  fiscal_year: {
+    parameters: {
+      query?: {
+        /** @description The fiscal year (default: the current one). */
+        year?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The fiscal year */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['FiscalYear']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not set up yet */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid year */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
   import_pdfcraft: {
     parameters: {
       query?: never
@@ -5948,6 +6353,467 @@ export interface operations {
       }
       /** @description The partner does not exist */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_posting_rules: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Only rules in this state. */
+        status?: components['schemas']['RuleStatus']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of rules */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostingRulePage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_posting_rule: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewPostingRule']
+      }
+    }
+    responses: {
+      /** @description The rule was created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostingRule']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description An active rule with this pattern exists */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values or unusable accounts */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  match_posting_rule: {
+    parameters: {
+      query: {
+        /** @description Booking text. */
+        text: string
+        /** @description Business partner or payee. */
+        counterparty?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The matching rule, if any */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RuleMatch']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  approve_posting_rule: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the rule */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The rule is active */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostingRule']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The rule does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The rule is not a proposal or its accounts are inactive */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  reject_posting_rule: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the rule */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The proposal is rejected */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostingRule']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The rule does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The rule is not a proposal */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  retire_posting_rule: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Id of the rule */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The rule is retired */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostingRule']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The rule does not exist */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The rule is not active */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  list_postings: {
+    parameters: {
+      query?: {
+        /** @description Page number, starting at 1 (default 1). */
+        page?: number
+        /** @description Items per page, 1 to 100 (default 25). */
+        per_page?: number
+        /** @description Only postings of this fiscal year. */
+        fiscal_year?: number
+        /** @description Only postings of this period (1 to 12). */
+        period?: number
+        /** @description Only postings with a line on this account. */
+        account?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of the journal */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostingPage']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.read is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid parameters */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+    }
+  }
+  create_posting: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewPosting']
+      }
+    }
+    responses: {
+      /** @description The entry was posted */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Posting']
+        }
+      }
+      /** @description The access token is missing, invalid or expired */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The permission bookings.write is missing */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description The company is not set up yet */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/problem+json': components['schemas']['Problem']
+        }
+      }
+      /** @description Invalid values, unbalanced lines or unusable accounts */
+      422: {
         headers: {
           [name: string]: unknown
         }

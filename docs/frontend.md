@@ -32,7 +32,7 @@ gemeinsamen Paket mit.
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
 | `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
-| `src/pages/accounting/` | Buchhaltung (E06): `Accounting` (Seite), `AccountsSection` (Kontenplan), `AccountForm`, `ImportChartCard` (Import SKR 03/04), `ResetChartCard` (Kontenplan zurücksetzen); Client `src/api/accounts.ts` |
+| `src/pages/accounting/` | Buchhaltung (E06): `Accounting` (Seite), `AccountsSection` (Kontenplan), `AccountForm`, `ImportChartCard` (Import SKR 03/04), `ResetChartCard` (Kontenplan zurücksetzen), `JournalSection`/`PostingForm` (Journal, Buchen), `RulesSection`/`RuleForm` (Buchungsregeln); Clients `src/api/accounts.ts`, `src/api/postings.ts` |
 | `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `FederatedPartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `CompanyImagesCard` (Logo & Unterschrift), `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
@@ -73,7 +73,7 @@ gemountete Datei (z. B. aus einer ConfigMap) ersetzt. Fehlt sie im Entwicklungsm
 | Start | immer |
 | Belege | `documents.read` |
 | Partner (Stammdaten: Kunden, Lieferanten, Artikel) | `masterdata.read` |
-| Buchhaltung (Kontenplan) | `bookings.read` oder `reports.read` (Kontenplan nur mit `bookings.read`) |
+| Buchhaltung (Kontenplan, Journal, Regeln) | `bookings.read` oder `reports.read` (Inhalte nur mit `bookings.read`) |
 | Mehr | immer; Einträge Benutzer & Rollen (`users.manage`), Unternehmen & Erscheinungsbild (`masterdata.read`, Route `/more/company`), Export (`exports.create`) |
 | Einrichtung (`/setup`, kein Navigationsziel) | `settings.manage`; erreichbar über die Weiterleitung nach dem Login sowie die Karten auf der Start- und der Unternehmensseite |
 
@@ -82,9 +82,20 @@ beiden Sprachen in `src/i18n/messages.ts`.
 
 ## Buchhaltung (E06)
 
-**`/accounting`** (`src/pages/accounting/`) zeigt den Kontenplan (E06-01) für alle mit `bookings.read`; wer nur `reports.read`
-hat, sieht den Leerzustand „Noch keine Buchungen". Journal, Auswertungen und Umsatzsteuer folgen mit den weiteren Issues
-des Epics.
+**`/accounting`** (`src/pages/accounting/`) hat für alle mit `bookings.read` die Reiter *Kontenplan* (E06-01, Standard),
+*Journal* und *Regeln* (E06-02), ausgewählt über `?tab=accounts|journal|rules`; der Reiter *Regeln* nennt die Zahl offener
+Vorschläge. Wer nur `reports.read` hat, sieht den Leerzustand „Noch keine Buchungen". Auswertungen und Umsatzsteuer folgen mit
+den weiteren Issues des Epics.
+
+- **Journal:** Auswahl von Geschäftsjahr (aktuelles + Folgejahr und neun Vorjahre) und Periode, Buchungen mit allen Zeilen,
+  Regelhinweis und Betrag; ohne Firmendaten ein Leerzustand mit Link zur Einrichtung.
+- **Buchen (`bookings.write`):** `PostingForm` mit Belegdaten und beliebig vielen Zeilen (`MoneyField`, Beträge als
+  Dezimalstrings), laufende Summen und Differenz, Prüfung vor dem Senden. Passt eine aktive Regel
+  (`GET /api/v1/posting-rules/match`, entprellt), bietet ein Hinweis *Vorschlag übernehmen* an; gebucht wird nur durch den
+  Menschen. Gebuchtes lässt sich nicht bearbeiten.
+- **Regeln:** Liste mit Herkunft, Belegen („3 von 3 Buchungen"), Status und Anwendung; *Freigeben*, *Ablehnen*,
+  *Abschalten* und *Neue Regel* nur mit `bookings.write`. „?"-Themen `posting-rules`, `learned-rules`, `rule-pattern`,
+  `rule-accounts` im Handbuchkapitel `postings`.
 
 - **Liste:** `GET /api/v1/accounts` (`src/api/accounts.ts`), Suche nach Nummer oder Name (entprellt), Auswahl der Kontoart,
   Filter *Inaktive anzeigen*, Seiten zu 50 Konten. Spalten: Kontonummer, Name, Kontoart, Kontenrahmen (SKR 03/04 oder
@@ -100,7 +111,7 @@ des Epics.
   /api/v1/accounts?per_page=1&include_inactive=true`) und sendet nach *Alle Konten löschen* `DELETE /api/v1/accounts`; die Meldung
   nennt die gelöschten Konten, danach lässt sich ein anderer Rahmen importieren. Sind Konten bebucht, antwortet der Server mit 409
   und die Karte erklärt das auf Deutsch/Englisch (`describeResetError`). „?"-Thema `accounts-reset`.
-- Tests: `src/pages/accounting/Accounting.test.tsx` (Mock-API).
+- Tests: `src/pages/accounting/Accounting.test.tsx`, `Journal.test.tsx` (Mock-API).
 - **Formularfelder:** `.field` richtet seinen Inhalt oben aus (`align-content: start`); sonst streckt das Raster die Zeile eines Feldes auf die Höhe des Nachbarn mit Hinweistext und das Eingabefeld wird zu hoch.
 - **Layout:** Kontonummer, Kontenrahmen und Status brechen ab 840 px nicht um (`.accounts-table` in `styles.css`), zwischen 840 und 1199 px sind die Zellabstände kleiner, die Aktionen stehen erst ab 1200 px nebeneinander; so läuft die Tabelle in keiner Breite horizontal über (im Browser geprüft: hell/dunkel, 320–1440 px, de/en). Unter 840 px wird jede Zeile zur Karte.
 - E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, SKR 04 importieren → zurücksetzen → SKR 03 importieren, Reader nur lesend, Namensfeld nicht überhoch, „?"-Link öffnet den Handbuchabschnitt, statisches Handbuch ohne Überlauf); die Seite ist Teil der Screenshot-Matrix.

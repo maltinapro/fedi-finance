@@ -12,6 +12,8 @@ const PAGES = {
   partners: '/partners',
   links: '/partners?tab=links',
   accounting: '/accounting',
+  journal: '/accounting?tab=journal',
+  rules: '/accounting?tab=rules',
   more: '/more',
   company: '/more/company',
   setup: '/setup',

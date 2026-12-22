@@ -680,7 +680,9 @@ a.ui-menu-item {
   color: var(--muted);
 }
 
-.field-error {
+/* The second selector beats the muted paragraph color of `.ui-card > p`. */
+.field-error,
+.ui-card > .field-error {
   color: var(--color-error);
 }
 
@@ -895,6 +897,54 @@ fieldset.list-tools {
   .accounts-table .row-actions {
     flex-wrap: nowrap;
   }
+}
+
+/* Journal and posting rules (E06-02). */
+.journal-detail {
+  display: block;
+  color: var(--muted);
+}
+
+.journal-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 840px) {
+  .journal-table td:nth-child(1),
+  .journal-table td:nth-child(2),
+  .journal-table td:nth-child(6) {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 840px) and (max-width: 1199.98px) {
+  .journal-table th,
+  .journal-table td,
+  .rules-table th,
+  .rules-table td {
+    padding-inline: var(--space-2);
+  }
+}
+
+.posting-line {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 840px) {
+  .posting-line {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .posting-line > .ui-button {
+    align-self: end;
+  }
+}
+
+.posting-totals {
+  font-variant-numeric: tabular-nums;
 }
 
 .history-current {

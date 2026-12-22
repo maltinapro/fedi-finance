@@ -120,3 +120,79 @@ for (const lang of ['de', 'en'] as const) {
     })
   }
 }
+
+// Journal and posting rules are only filled with bookings, which cannot be deleted again: serve them instead.
+const POSTING = {
+  id: '0b0f7f0e-6a1a-4f57-9a67-0d0c5f6b7a11',
+  fiscal_year: 2026,
+  period: 3,
+  number: 1,
+  booking_date: '2026-03-02',
+  reference: 'ER-2026-0000000001',
+  text: 'Miete Büroräume März',
+  counterparty: 'Immobilienverwaltungsgesellschaft Schulz mbH',
+  lines: [
+    { account: '4210', account_name: 'Miete', side: 'debit', amount: '1000000.00' },
+    { account: '1200', account_name: 'Bank', side: 'credit', amount: '1000000.00' },
+  ],
+  rule_followed: true,
+  created_by: 'e2e',
+  created_at: '2026-03-02T10:00:00Z',
+}
+
+const RULE = {
+  id: '5d2c1a90-3f4e-4b8a-8c2e-9a1b2c3d4e5f',
+  pattern: 'immobilienverwaltungsgesellschaft schulz',
+  debit_account: '4210',
+  debit_name: 'Miete',
+  credit_account: '1200',
+  credit_name: 'Bank',
+  origin: 'learned',
+  status: 'proposed',
+  support: 3,
+  total: 3,
+  applied: 0,
+  corrected: 0,
+  created_by: 'system',
+  created_at: '2026-03-02T10:00:00Z',
+}
+
+const pageOf = (item: unknown) => ({ items: [item], page: 1, per_page: 25, total: 1 })
+
+for (const width of [320, 390, 840, 1440]) {
+  test(`journal and posting rules fit at ${width} px`, async ({ page }) => {
+    await setPreferences(page, { lang: 'de', theme: 'light' })
+    await serveCompany(page)
+    await page.route('**/api/v1/fiscal-year*', (route) =>
+      route.fulfill({
+        json: { year: 2026, start: '2026-01-01', end: '2026-12-31', periods: [] },
+      }),
+    )
+    await page.route('**/api/v1/postings?*', (route) => route.fulfill({ json: pageOf(POSTING) }))
+    await page.route('**/api/v1/posting-rules?*', (route) => route.fulfill({ json: pageOf(RULE) }))
+    await page.setViewportSize({ width, height: 800 })
+    for (const [tab, table] of [
+      ['journal', '.journal-table'],
+      ['rules', '.rules-table'],
+    ]) {
+      await page.goto(`/accounting?tab=${tab}`)
+      await expect(page.locator(`${table} tbody tr`)).toHaveCount(1)
+      const metrics = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        // Details belong below their value; side by side they squeeze the words on narrow screens.
+        misplaced: [...document.querySelectorAll('.data-table td .journal-detail')].filter(
+          (detail) =>
+            Math.abs(
+              detail.getBoundingClientRect().left -
+                detail.parentElement!.getBoundingClientRect().left,
+            ) > 1,
+        ).length,
+      }))
+      expect(metrics.scrollWidth, `horizontal scroll on ${tab}`).toBeLessThanOrEqual(
+        metrics.clientWidth,
+      )
+      expect(metrics.misplaced, `details beside their value on ${tab}`).toBe(0)
+    }
+  })
+}

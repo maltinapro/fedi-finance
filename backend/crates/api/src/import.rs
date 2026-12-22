@@ -1220,9 +1220,16 @@ pub async fn import_pdfcraft(
                 }
             }
             let saved = master
-                .update(EntityType::Company, COMPANY_ID, &actor, true, |current| {
+                .update_company(&actor, |current, posted| {
                     // Overwriting keeps the current images unless the backup brings new ones.
                     company::keep_images(&mut data, current)?;
+                    // A backup has no fiscal year; after the first posting the currency is fixed as well.
+                    if let Some(current) = current.map(restore::<CompanyData>).transpose()? {
+                        data.fiscal_year_start_month = current.fiscal_year_start_month;
+                        if posted {
+                            data.currency = current.currency;
+                        }
+                    }
                     for (kind, image) in stored {
                         match kind {
                             branding::Kind::Logo => data.appearance.logo = Some(image),

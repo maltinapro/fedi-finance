@@ -13,6 +13,12 @@ export function describeAccountError(error: unknown, t: Translate): string {
   return describeError(error, t)
 }
 
+/** Update failure: 409 = the account has postings, so its type cannot be changed. */
+export function describeUpdateError(error: unknown, t: Translate): string {
+  if (error instanceof ApiError && error.status === 409) return t('accounts.error.typeLocked')
+  return describeAccountError(error, t)
+}
+
 /** Reset failure: 409 = accounts are used in postings and cannot be deleted. */
 export function describeResetError(error: unknown, t: Translate): string {
   if (error instanceof ApiError && error.status === 409) return t('accounts.reset.inUse')

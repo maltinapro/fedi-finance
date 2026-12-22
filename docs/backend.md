@@ -269,7 +269,7 @@ Freigaben (E08) folgen.
 
 ## Kontenrahmen (E06-01)
 
-Der Kontenrahmen ([E06-01](epics/E06-buchhaltungskern.md)) besteht aus Daten und Verwaltung; gebucht wird erst ab E06-02.
+Der Kontenrahmen ([E06-01](epics/E06-buchhaltungskern.md)) besteht aus Daten und Verwaltung; gebucht wird in der [Buchungs-Engine](#buchungs-engine-e06-02).
 
 - **Standardkontenrahmen als Daten:** `domain/data/skr03.csv` und `skr04.csv` (`Nummer;Kontoart;Name`, sortiert nach Nummer) werden
   per `include_str!` in die Binary eingebettet und von `fedifinance_domain::accounts::StandardChart::accounts()` einmalig gelesen.
@@ -290,9 +290,8 @@ Der Kontenrahmen ([E06-01](epics/E06-buchhaltungskern.md)) besteht aus Daten und
   (z. B. nach einem versehentlichen SKR-04-Import), aber **nur solange kein Konto bebucht ist**: sonst `409`. Eine Umrechnung
   zwischen SKR 03 und SKR 04 gibt es bewusst nicht, weil die Rahmen nicht Konto für Konto vergleichbar sind. Technisch setzt
   `Accounts::reset` in einer Transaktion (Advisory-Lock wie der Import) das transaktionslokale `fedifinance.account_reset = 'on'`;
-  der Trigger `accounts_guard()` lässt `DELETE` nur damit zu **und** wenn `accounts_in_use()` falsch liefert. Die Funktion liefert
-  bis E06-02 immer `false`; die Migration der Buchungs-Engine **muss** sie durch eine Prüfung gegen die Buchungstabelle ersetzen
-  (`CREATE OR REPLACE FUNCTION`), sonst verwaisen Buchungen. Das Audit-Log erhält `account.chart_reset` (Anzahl, betroffene Rahmen).
+  der Trigger `accounts_guard()` lässt `DELETE` nur damit zu **und** wenn `accounts_in_use()` falsch liefert. Seit Migration
+  `0015` prüft sie, ob Buchungszeilen existieren. Das Audit-Log erhält `account.chart_reset` (Anzahl, betroffene Rahmen).
 - **Import (`POST /api/v1/accounts/import`):** fügt die fehlenden Konten eines Standardrahmens in einer Transaktion hinzu und
   lässt vorhandene Konten unverändert, sodass der Import wiederholbar ist (`added`, `skipped`). Fehlt `chart`, gilt der Kontenrahmen
   des Steuerprofils der Firma (E04-02), sonst `422`. SKR03 und SKR04 werden nie gemischt: Sind Konten des anderen Rahmens vorhanden,
@@ -308,8 +307,59 @@ Der Kontenrahmen ([E06-01](epics/E06-buchhaltungskern.md)) besteht aus Daten und
 | `DELETE /api/v1/accounts` | `bookings.write` | gesamten Kontenplan löschen (`200` `{deleted}`, `409` wenn Konten bebucht sind) |
 
 Das Audit-Log erhält `account.created`, `account.updated` (Zustand vorher/nachher; Konten sind keine Personendaten) und
-`account.chart_imported` (Rahmen, Zähler) und `account.chart_reset` (Anzahl, Rahmen). Die Kontoart darf geändert werden, solange nichts auf das Konto gebucht ist; ab E06-02
-sperrt die Buchungs-Engine die Änderung für bebuchte Konten.
+`account.chart_imported` (Rahmen, Zähler) und `account.chart_reset` (Anzahl, Rahmen). Die Kontoart darf geändert werden, solange nichts auf das Konto gebucht ist; für bebuchte Konten
+antwortet die API `409` (Trigger `accounts_type_locked`).
+
+## Buchungs-Engine (E06-02)
+
+Doppelte Buchführung mit exakten Beträgen und eine **hybride Klassifikation** ([decisions.md](decisions.md)): Eine
+deterministische Regel-Engine führt nur geprüfte Regeln aus, ein statistisches Modell schlägt aus den Buchungen neue
+Regeln vor, die erst nach Freigabe wirken. Die Engine bucht nie selbst; der Mensch entscheidet.
+
+### Buchungen
+
+- **Beträge** sind Dezimalstrings (API) bzw. Cent als `i64` (`fedifinance_domain::posting::Amount`, > 0, höchstens
+  999.999.999.999,99); nie Fließkommazahlen.
+- **Prüfung** (`check_entry`): 2 bis 100 Zeilen, mindestens eine Soll- und eine Habenzeile, kein Konto auf beiden Seiten,
+  Soll = Haben (Property-Tests). Konten müssen aktiv sein; Belegnummer (≤ 64) und Buchungstext (≤ 200) sind Pflicht,
+  Geschäftspartner ist optional.
+- **Geschäftsjahr/Perioden:** aus dem Buchungsdatum und `fiscal_year_start_month` der Firma; das Jahr heißt nach dem
+  Kalenderjahr seines Beginns, Perioden 1–12. Ab der ersten Buchung sind Beginn des Geschäftsjahres und Währung gesperrt (`422`).
+  Die Periode wird in der Buchungstransaktion bestimmt, die dabei den Advisory-Lock der Firma geteilt hält; Änderungen an
+  der Firma halten ihn exklusiv und prüfen erst dann, ob schon gebucht wurde (`MasterData::update_company`).
+- **Journal** (Migration `0015`, Tabellen `journal_entries`, `journal_lines`): fortlaufende Nummer je Geschäftsjahr ohne
+  Lücken (Advisory-Lock), **append-only** (Trigger verbieten `UPDATE`, `DELETE`, `TRUNCATE`); ein verzögerter
+  Constraint-Trigger prüft beim Commit Zeilenzahl und Soll = Haben, sodass auch nachträgliche Zeilen scheitern. Korrekturen
+  sind Gegenbuchungen; die Storno-Funktion folgt mit E06-03. Jede Buchung steht im Audit-Log (`posting.created`).
+
+### Regeln und Vorschläge
+
+- **Regel:** Muster (1–5 Wörter), Soll- und Habenkonto. Status `proposed` → `active` → `retired` bzw. `proposed` →
+  `rejected`; der Inhalt ist unveränderlich (Trigger), je Muster höchstens eine aktive Regel. Manuell angelegte Regeln
+  sind sofort aktiv.
+- **Regel-Engine** (`classification::classify`): vergleicht die normalisierten Wörter (klein, ohne Zahlen, Monate,
+  Rechtsformen, Füllwörter) von Geschäftspartner und Buchungstext. Deterministisch: längstes Muster vor Treffer beim
+  Geschäftspartner, vor manuell statt gelernt, vor Alphabet. Zur Buchung werden `rule_id` und `rule_followed`
+  (Hauptkonten = Regelkonten) gespeichert, abweichende Buchungen sind die Korrekturen, aus denen gelernt wird.
+- **Vorschlagsmodell** (`classification::propose`): zählt Wort-N-Gramme (1–3) über ähnliche Buchungen (höchstens 2000).
+  Ein Vorschlag braucht ≥ 3 Buchungen mit denselben Hauptkonten (je Seite der größte Betrag) und ≥ 80 % aller Buchungen mit
+  dem Muster; er zeigt diese Belege (`support`/`total`). Gibt es schon eine Regel zum Muster, zählen nur Buchungen seit ihrer
+  Freigabe. Abgelehnte oder abgeschaltete Kombinationen werden nicht erneut vorgeschlagen. Das Modell ist bewusst ein
+  erklärbares Zählmodell ohne externe Dienste; ein Fehler beim Lernen bricht die Buchung nicht ab (Warnung im Log).
+- Es werden **keine Steuerregeln mitgeliefert**, solange sie nicht steuerlich geprüft sind
+  ([#45](https://github.com/maltinapro/fedi-finance/issues/45)); Steuerschlüssel folgen mit E06-05.
+
+| Endpunkt | Berechtigung | Inhalt |
+| --- | --- | --- |
+| `GET /api/v1/fiscal-year?year=` | `bookings.read` | Geschäftsjahr mit Perioden (Standard: aktuelles; `409` ohne Firma) |
+| `GET /api/v1/postings` | `bookings.read` | Journal, neueste Nummer zuerst; Filter `fiscal_year`, `period`, `account`; Pagination |
+| `POST /api/v1/postings` | `bookings.write` | buchen (`201`, `409` ohne Firma, `422` je Feld, z. B. `lines[0].account`) |
+| `GET /api/v1/posting-rules` | `bookings.read` | Regeln und Vorschläge, Filter `status` |
+| `POST /api/v1/posting-rules` | `bookings.write` | manuelle Regel (`201`, `409` Muster vergeben) |
+| `GET /api/v1/posting-rules/match?text=&counterparty=` | `bookings.read` | Regel, die die Engine anwenden würde |
+| `POST /api/v1/posting-rules/{id}/approve` \| `reject` \| `retire` | `bookings.write` | entscheiden (`404`, `409` falscher Status oder inaktives Konto); Freigabe schaltet die bisherige Regel des Musters ab |
+
+Das Audit-Log erhält außerdem `posting_rule.created`, `.proposed`, `.approved`, `.rejected` und `.retired`.
 
 ## Hintergrundjobs
 

@@ -161,6 +161,21 @@ describe('Accounting', () => {
     expect(number.disabled).toBe(true)
   })
 
+  it('explains that the kind of an account with postings is locked', async () => {
+    state.client = fakeClient({
+      'GET /api/v1/accounts': () => ({
+        body: { items: [bank], total: 1, page: 1, per_page: 50 },
+      }),
+      'PUT /api/v1/accounts/{number}': problem(409),
+    })
+    renderPage(<Accounting />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten: 1200 Bank' }))
+    fireEvent.change(await screen.findByLabelText(/^Kontoart/), { target: { value: 'expense' } })
+    fireEvent.click(screen.getByText('Speichern'))
+    expect(await screen.findByText(/Seine Kontoart lässt sich nicht mehr ändern/)).toBeTruthy()
+    expect(screen.queryByText(/existiert bereits/)).toBeNull()
+  })
+
   it('resets the chart after showing how many accounts are deleted', async () => {
     renderPage(<Accounting />)
     await screen.findByText('Bank')
