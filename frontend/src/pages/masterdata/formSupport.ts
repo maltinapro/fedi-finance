@@ -59,12 +59,24 @@ const LABELS: Record<string, MessageKey> = {
   register: 'field.register',
   type: 'field.accountType',
   chart: 'field.chartOfAccounts',
+  booking_date: 'field.bookingDate',
+  reference: 'field.voucherNumber',
+  counterparty: 'field.counterparty',
+  text: 'field.bookingText',
+  lines: 'field.postingLines',
+  account: 'field.account',
+  side: 'field.side',
+  amount: 'field.amount',
+  pattern: 'field.pattern',
+  debit_account: 'field.debitAccount',
+  credit_account: 'field.creditAccount',
 }
 
 const ITEM_LABELS: Record<string, MessageKey> = {
   contacts: 'field.contact',
   managing_directors: 'field.managingDirector',
   bank_accounts: 'field.bankAccount',
+  lines: 'field.postingLine',
 }
 
 const PATH = /^(\w+)\[(\d+)\](?:\.(\w+))?$/

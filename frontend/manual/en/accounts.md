@@ -4,7 +4,7 @@ description: Why a company needs accounts, how the chart of accounts (SKR 03, SK
 slug: accounts
 counterpart: accounts
 order: 2
-updated: 2026-12-18
+updated: 2026-12-22
 legal: true
 review: true
 ---
@@ -39,7 +39,7 @@ Without accounts you would only have a list of payments. With accounts you can a
 
 **Example (SKR 03).** A customer pays an invoice of €1,190 (€1,000 revenue and €190 VAT). For the invoice you debit _Receivables from goods and services_ (1400) with €1,190 against _Revenue 19 % VAT_ (8400) credited with €1,000 and _VAT 19 %_ (1776) credited with €190. For the payment you debit _Bank_ (1200) against _Receivables from goods and services_ (1400) credited, each with €1,190.
 
-FediFinance will post entries from the next development step (E06-02). For now this chapter only describes the chart of accounts itself.
+How you post in FediFinance is described in the chapter [Posting, journal and posting rules](topic:journal).
 
 **Legal basis:**
 
@@ -101,7 +101,7 @@ Shown in the profit and loss statement (§ 275 HGB). Increases on the debit side
 
 Statistical accounts (class 9) are part of neither the balance sheet nor the P&L.
 
-You can change the account type later as long as nothing has been posted to the account. Once entries exist (from E06-02), FediFinance will block the change.
+You can change the account type later as long as nothing has been posted to the account. Once entries exist, FediFinance blocks the change.
 
 ## Field: Account number {#account-number}
 
