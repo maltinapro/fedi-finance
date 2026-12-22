@@ -103,7 +103,7 @@ export function RulesSection() {
       key: 'origin',
       header: t('rules.col.origin'),
       cell: (r) => (
-        <>
+        <div>
           {t(`rules.origin.${r.origin}`)}
           {r.origin === 'learned' && (
             <span className="journal-detail">
@@ -113,17 +113,17 @@ export function RulesSection() {
           {r.status === 'proposed' && r.replaces && (
             <span className="journal-detail">{t('rules.replaces')}</span>
           )}
-        </>
+        </div>
       ),
     },
     {
       key: 'status',
       header: t('partners.col.status'),
       cell: (r) => (
-        <>
+        <div>
           <Chip kind="status">{t(`rules.status.${r.status}`)}</Chip>
           {r.decided_at && <span className="journal-detail">{formatDateTime(r.decided_at)}</span>}
-        </>
+        </div>
       ),
     },
     {

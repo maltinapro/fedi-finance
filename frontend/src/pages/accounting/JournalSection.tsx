@@ -113,7 +113,7 @@ export function JournalSection() {
       key: 'text',
       header: t('field.bookingText'),
       cell: (p) => (
-        <>
+        <div>
           {p.text}
           {p.counterparty && <span className="journal-detail">{p.counterparty}</span>}
           {p.rule_followed !== undefined && p.rule_followed !== null && (
@@ -121,7 +121,7 @@ export function JournalSection() {
               {t(p.rule_followed ? 'journal.byRule' : 'journal.againstRule')}
             </span>
           )}
-        </>
+        </div>
       ),
     },
     {

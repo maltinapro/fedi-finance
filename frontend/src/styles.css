@@ -680,7 +680,9 @@ a.ui-menu-item {
   color: var(--muted);
 }
 
-.field-error {
+/* The second selector beats the muted paragraph color of `.ui-card > p`. */
+.field-error,
+.ui-card > .field-error {
   color: var(--color-error);
 }
 
