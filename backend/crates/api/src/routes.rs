@@ -74,6 +74,32 @@ pub fn router(state: AppState) -> Router {
             "/accounts/{number}",
             get(crate::accounts::get_account).put(crate::accounts::update_account),
         )
+        .route("/fiscal-year", get(crate::postings::fiscal_year))
+        .route(
+            "/postings",
+            get(crate::postings::list_postings).post(crate::postings::create_posting),
+        )
+        .route(
+            "/posting-rules",
+            get(crate::posting_rules::list_posting_rules)
+                .post(crate::posting_rules::create_posting_rule),
+        )
+        .route(
+            "/posting-rules/match",
+            get(crate::posting_rules::match_posting_rule),
+        )
+        .route(
+            "/posting-rules/{id}/approve",
+            axum::routing::post(crate::posting_rules::approve_posting_rule),
+        )
+        .route(
+            "/posting-rules/{id}/reject",
+            axum::routing::post(crate::posting_rules::reject_posting_rule),
+        )
+        .route(
+            "/posting-rules/{id}/retire",
+            axum::routing::post(crate::posting_rules::retire_posting_rule),
+        )
         .route(
             "/vat-checks",
             get(crate::vat::vat_check_history).post(crate::vat::check_vat_id),

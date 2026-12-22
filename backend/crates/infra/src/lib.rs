@@ -14,6 +14,8 @@ pub mod federation_profiles;
 pub mod jobs;
 pub mod masterdata;
 pub mod notifications;
+pub mod posting_rules;
+pub mod postings;
 pub mod vat_checks;
 
 #[cfg(feature = "test-support")]

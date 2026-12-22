@@ -16,6 +16,8 @@ pub mod notifications;
 pub mod openapi;
 pub mod pagination;
 pub mod partners;
+pub mod posting_rules;
+pub mod postings;
 pub mod routes;
 pub mod server;
 pub mod storage;

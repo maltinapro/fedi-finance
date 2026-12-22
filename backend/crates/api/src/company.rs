@@ -8,7 +8,10 @@ use fedifinance_domain::{
         is_valid_bic, is_valid_currency, is_valid_hex_color, is_valid_vat_id, normalize_iban,
     },
 };
-use fedifinance_infra::masterdata::{COMPANY_ID, EntityType, MasterData, Snapshot, Version};
+use fedifinance_infra::{
+    masterdata::{COMPANY_ID, EntityType, MasterData, Snapshot, Version},
+    postings::Postings,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -591,7 +594,7 @@ pub async fn get_company(
             body = Problem, content_type = "application/problem+json"),
         (status = 403, description = "The permission settings.manage is missing",
             body = Problem, content_type = "application/problem+json"),
-        (status = 422, description = "Invalid values",
+        (status = 422, description = "Invalid values, or a changed fiscal year start or currency after the first posting",
             body = Problem, content_type = "application/problem+json"),
     )
 )]
@@ -602,6 +605,7 @@ pub async fn put_company(
 ) -> Result<Json<Company>, ApiError> {
     identity.require(Permission::SettingsManage)?;
     let mut data = validate(request)?;
+    let posted = Postings::new(state.db.clone()).any().await?;
     let saved = MasterData::new(state.db.clone())
         .update(
             EntityType::Company,
@@ -612,6 +616,9 @@ pub async fn put_company(
                 // Images are managed by their own endpoints; a form that does not know them must not remove them.
                 // Taken from the version read under the entity lock, so that a concurrent upload is not lost.
                 keep_images(&mut data, current)?;
+                if posted {
+                    check_locked_by_postings(&data, current)?;
+                }
                 snapshot(&data)
             },
         )
@@ -634,6 +641,25 @@ pub(crate) fn keep_images(
     data.appearance.logo = current.as_ref().and_then(|c| c.appearance.logo.clone());
     data.appearance.signature = current.and_then(|c| c.appearance.signature);
     Ok(())
+}
+
+/// Once something is posted, the fiscal year start and the currency are fixed: the entries are assigned to periods,
+/// and their amounts are in this currency (E06-02).
+fn check_locked_by_postings(data: &CompanyData, current: Option<&Version>) -> Result<(), ApiError> {
+    let Some(current) = current.map(restore::<CompanyData>).transpose()? else {
+        return Ok(());
+    };
+    let mut check = Check::default();
+    if data.fiscal_year_start_month != current.fiscal_year_start_month {
+        check.error(
+            "fiscal_year_start_month",
+            "cannot be changed after the first posting",
+        );
+    }
+    if data.currency != current.currency {
+        check.error("currency", "cannot be changed after the first posting");
+    }
+    check.finish()
 }
 
 /// All versions of the company, newest first.
