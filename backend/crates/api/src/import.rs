@@ -22,7 +22,6 @@ use fedifinance_domain::{
 use fedifinance_infra::{
     audit::AuditLog,
     masterdata::{COMPANY_ID, EntityType, MasterData},
-    postings::Postings,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1220,9 +1219,8 @@ pub async fn import_pdfcraft(
                     ));
                 }
             }
-            let posted = Postings::new(state.db.clone()).any().await?;
             let saved = master
-                .update(EntityType::Company, COMPANY_ID, &actor, true, |current| {
+                .update_company(&actor, |current, posted| {
                     // Overwriting keeps the current images unless the backup brings new ones.
                     company::keep_images(&mut data, current)?;
                     // A backup has no fiscal year; after the first posting the currency is fixed as well.

@@ -330,6 +330,8 @@ const de = {
     'Der Kontenplan kann nicht zurückgesetzt werden, weil Konten bereits bebucht sind. Konten lassen sich dann nur noch deaktivieren.',
   'accounts.error.exists': 'Ein Konto mit dieser Nummer existiert bereits.',
   'accounts.error.notFound': 'Das Konto existiert nicht mehr.',
+  'accounts.error.typeLocked':
+    'Auf dieses Konto wurde schon gebucht. Seine Kontoart lässt sich nicht mehr ändern.',
   'accounts.error.otherChart':
     'Es gibt bereits Konten des Kontenrahmens {chart}. Standardkontenrahmen werden nicht gemischt.',
   'accounts.error.otherChartAny':
@@ -1050,6 +1052,7 @@ const en: Record<MessageKey, string> = {
     'The chart of accounts cannot be reset because accounts already have postings. They can then only be deactivated.',
   'accounts.error.exists': 'An account with this number exists already.',
   'accounts.error.notFound': 'The account does not exist any more.',
+  'accounts.error.typeLocked': 'This account has postings. Its type can no longer be changed.',
   'accounts.error.otherChart':
     'Accounts of the chart {chart} exist already. Standard charts are not mixed.',
   'accounts.error.otherChartAny':

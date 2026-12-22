@@ -8,10 +8,7 @@ use fedifinance_domain::{
         is_valid_bic, is_valid_currency, is_valid_hex_color, is_valid_vat_id, normalize_iban,
     },
 };
-use fedifinance_infra::{
-    masterdata::{COMPANY_ID, EntityType, MasterData, Snapshot, Version},
-    postings::Postings,
-};
+use fedifinance_infra::masterdata::{COMPANY_ID, EntityType, MasterData, Snapshot, Version};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -605,23 +602,16 @@ pub async fn put_company(
 ) -> Result<Json<Company>, ApiError> {
     identity.require(Permission::SettingsManage)?;
     let mut data = validate(request)?;
-    let posted = Postings::new(state.db.clone()).any().await?;
     let saved = MasterData::new(state.db.clone())
-        .update(
-            EntityType::Company,
-            COMPANY_ID,
-            &identity.actor(),
-            true,
-            |current| {
-                // Images are managed by their own endpoints; a form that does not know them must not remove them.
-                // Taken from the version read under the entity lock, so that a concurrent upload is not lost.
-                keep_images(&mut data, current)?;
-                if posted {
-                    check_locked_by_postings(&data, current)?;
-                }
-                snapshot(&data)
-            },
-        )
+        .update_company(&identity.actor(), |current, posted| {
+            // Images are managed by their own endpoints; a form that does not know them must not remove them.
+            // Taken from the version read under the entity lock, so that a concurrent upload is not lost.
+            keep_images(&mut data, current)?;
+            if posted {
+                check_locked_by_postings(&data, current)?;
+            }
+            snapshot(&data)
+        })
         .await?
         .ok_or_else(|| ApiError::internal("the company was not created"))?;
     if saved.changed

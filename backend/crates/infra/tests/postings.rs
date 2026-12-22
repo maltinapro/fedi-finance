@@ -4,11 +4,12 @@
 use fedifinance_domain::{
     accounts::{AccountType, StandardChart},
     classification::Subject,
-    posting::{Line, Side, fiscal_period, parse_date},
+    posting::{Line, Side, parse_date},
 };
 use fedifinance_infra::{
     accounts::{AccountChange, Accounts, ResetOutcome, Updated},
     audit::AuditLog,
+    masterdata::{MasterData, Snapshot},
     posting_rules::{CreateRuleOutcome, DecideOutcome, Decision, PostingRules},
     postings::{EntryFilter, NewEntry, PostOutcome, Postings, StoredEntry},
     testing::TestDb,
@@ -35,10 +36,8 @@ fn line(account: &str, side: Side, cents: i64) -> Line {
 
 /// An expense paid from the bank account 1200.
 fn expense(date: &str, counterparty: &str, text: &str, account: &str) -> NewEntry {
-    let booking_date = parse_date(date).unwrap();
     NewEntry {
-        booking_date,
-        period: fiscal_period(booking_date, 1),
+        booking_date: parse_date(date).unwrap(),
         reference: "ER-1".to_owned(),
         text: text.to_owned(),
         counterparty: Some(counterparty.to_owned()),
@@ -54,6 +53,53 @@ async fn post(postings: &Postings, entry: &NewEntry) -> StoredEntry {
         PostOutcome::Posted(posted) => *posted,
         PostOutcome::UnusableAccounts(accounts) => panic!("unusable {accounts:?}"),
     }
+}
+
+#[tokio::test]
+async fn posting_waits_for_a_company_update_and_uses_its_fiscal_year() {
+    let (db, postings, _) = setup().await;
+    let company = MasterData::new(db.pool.clone());
+
+    // Holds the company lock like a company update that is not committed yet.
+    let mut update = db.pool.begin().await.unwrap();
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('company:00000000-0000-0000-0000-000000000000', 0))",
+    )
+    .execute(&mut *update)
+    .await
+    .unwrap();
+    let pending = tokio::spawn({
+        let postings = postings.clone();
+        async move { post(&postings, &expense("2026-03-15", "Post", "Porto", "4910")).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(!pending.is_finished(), "posting did not wait");
+    sqlx::query(
+        "INSERT INTO masterdata_versions (entity_type, entity_id, version, valid_from, changed_by, title, search, \
+         archived, data) VALUES ('company', '00000000-0000-0000-0000-000000000000', 1, now(), 'owner', 'Acme', \
+         'acme', false, '{\"fiscal_year_start_month\": 7}')",
+    )
+    .execute(&mut *update)
+    .await
+    .unwrap();
+    update.commit().await.unwrap();
+
+    let posted = pending.await.unwrap();
+    assert_eq!((posted.header.fiscal_year, posted.header.period), (2025, 9));
+
+    // The next company update knows that something is posted.
+    company
+        .update_company::<fedifinance_infra::InfraError, _>("owner", |current, posted| {
+            assert!(posted);
+            Ok(Snapshot {
+                title: "Acme".to_owned(),
+                search: "acme".to_owned(),
+                archived: false,
+                data: current.unwrap().data.clone(),
+            })
+        })
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

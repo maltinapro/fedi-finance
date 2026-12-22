@@ -5,20 +5,24 @@ use std::collections::HashMap;
 use fedifinance_domain::{
     audit::NewAuditEntry,
     classification::{Subject, classify},
-    posting::{FiscalPeriod, Line, format_cents, main_accounts},
+    posting::{Line, fiscal_period, format_cents, main_accounts},
 };
 use serde_json::json;
 use sqlx::{FromRow, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::{InfraError, audit::AuditLog, posting_rules::active_rules};
+use crate::{
+    InfraError,
+    audit::AuditLog,
+    masterdata::{COMPANY_ID, EntityType, lock_key},
+    posting_rules::active_rules,
+};
 
 /// An entry to post. The lines must already satisfy `fedifinance_domain::posting::check_entry`.
 #[derive(Debug, Clone)]
 pub struct NewEntry {
     pub booking_date: Date,
-    pub period: FiscalPeriod,
     pub reference: String,
     pub text: String,
     pub counterparty: Option<String>,
@@ -84,15 +88,6 @@ impl Postings {
         Self { pool }
     }
 
-    /// Whether anything has been posted.
-    pub async fn any(&self) -> Result<bool, InfraError> {
-        Ok(
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM journal_entries)")
-                .fetch_one(&self.pool)
-                .await?,
-        )
-    }
-
     /// Posts an entry: assigns the next number of the fiscal year, records the rule that applied and writes the audit
     /// log, all in one transaction.
     pub async fn post(&self, entry: &NewEntry, actor: &str) -> Result<PostOutcome, InfraError> {
@@ -102,6 +97,23 @@ impl Postings {
             ));
         };
         let mut tx = self.pool.begin().await?;
+        // Shared with other postings, exclusive for company updates: the fiscal year cannot change under this entry.
+        sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
+            .bind(lock_key(EntityType::Company, COMPANY_ID))
+            .execute(&mut *tx)
+            .await?;
+        let start_month: Option<i32> = sqlx::query_scalar(
+            "SELECT (data->>'fiscal_year_start_month')::int FROM masterdata_versions \
+             WHERE entity_type = $1 AND entity_id = $2 AND valid_to IS NULL",
+        )
+        .bind(EntityType::Company.as_str())
+        .bind(COMPANY_ID)
+        .fetch_optional(&mut *tx)
+        .await?
+        .flatten();
+        // Without company data (the API requires it) the fiscal year is the calendar year.
+        let start_month = start_month.and_then(|m| u8::try_from(m).ok()).unwrap_or(1);
+        let period = fiscal_period(entry.booking_date, start_month);
         let mut accounts: Vec<&str> = entry.lines.iter().map(|l| l.account.as_str()).collect();
         accounts.sort_unstable();
         accounts.dedup();
@@ -123,13 +135,13 @@ impl Postings {
 
         // Serialises the numbering of one fiscal year, so that the numbers have no gaps.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('postings:number', $1))")
-            .bind(i64::from(entry.period.year))
+            .bind(i64::from(period.year))
             .execute(&mut *tx)
             .await?;
         let number: i64 = sqlx::query_scalar(
             "SELECT coalesce(max(number), 0) + 1 FROM journal_entries WHERE fiscal_year = $1",
         )
-        .bind(entry.period.year)
+        .bind(period.year)
         .fetch_one(&mut *tx)
         .await?;
 
@@ -149,8 +161,8 @@ impl Postings {
              rule_followed, created_by, created_at",
         )
         .bind(id)
-        .bind(entry.period.year)
-        .bind(i32::from(entry.period.period))
+        .bind(period.year)
+        .bind(i32::from(period.period))
         .bind(number)
         .bind(entry.booking_date)
         .bind(&entry.reference)

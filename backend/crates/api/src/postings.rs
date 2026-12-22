@@ -332,7 +332,7 @@ pub async fn list_postings(
 }
 
 /// Checks the request and turns it into the entry to post; all violations are reported at once.
-fn validate(request: NewPosting, start_month: u8) -> Result<NewEntry, ApiError> {
+fn validate(request: NewPosting) -> Result<NewEntry, ApiError> {
     let mut check = Check::default();
     let mut reference = request.reference;
     let mut text = request.text;
@@ -378,7 +378,6 @@ fn validate(request: NewPosting, start_month: u8) -> Result<NewEntry, ApiError> 
     let date = date.ok_or_else(|| ApiError::internal("the date was not checked"))?;
     Ok(NewEntry {
         booking_date: date,
-        period: posting::fiscal_period(date, start_month),
         reference,
         text,
         counterparty,
@@ -413,8 +412,9 @@ pub async fn create_posting(
     ApiJson(request): ApiJson<NewPosting>,
 ) -> Result<(StatusCode, Json<Posting>), ApiError> {
     identity.require(Permission::BookingsWrite)?;
-    let start_month = fiscal_year_start(&state).await?;
-    let entry = validate(request, start_month)?;
+    // Answers 409 without a company; the period is assigned while posting.
+    fiscal_year_start(&state).await?;
+    let entry = validate(request)?;
     let posted = match Postings::new(state.db.clone())
         .post(&entry, &identity.actor())
         .await?

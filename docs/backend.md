@@ -325,6 +325,8 @@ Regeln vor, die erst nach Freigabe wirken. Die Engine bucht nie selbst; der Mens
   Geschäftspartner ist optional.
 - **Geschäftsjahr/Perioden:** aus dem Buchungsdatum und `fiscal_year_start_month` der Firma; das Jahr heißt nach dem
   Kalenderjahr seines Beginns, Perioden 1–12. Ab der ersten Buchung sind Beginn des Geschäftsjahres und Währung gesperrt (`422`).
+  Die Periode wird in der Buchungstransaktion bestimmt, die dabei den Advisory-Lock der Firma geteilt hält; Änderungen an
+  der Firma halten ihn exklusiv und prüfen erst dann, ob schon gebucht wurde (`MasterData::update_company`).
 - **Journal** (Migration `0015`, Tabellen `journal_entries`, `journal_lines`): fortlaufende Nummer je Geschäftsjahr ohne
   Lücken (Advisory-Lock), **append-only** (Trigger verbieten `UPDATE`, `DELETE`, `TRUNCATE`); ein verzögerter
   Constraint-Trigger prüft beim Commit Zeilenzahl und Soll = Haben, sodass auch nachträgliche Zeilen scheitern. Korrekturen
