@@ -44,7 +44,7 @@ Voraussetzungen: Rust (stable), Node.js ≥ 24, Docker mit Compose (auch für `c
 | `make check` | Alles wie in der CI |
 | `make fmt` | Code formatieren |
 
-Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173> (leitet `/api` an das Backend auf Port 8080 weiter; Anmeldung über Rauthy, Konfiguration in `frontend/public/config.json`, siehe [docs/frontend.md](docs/frontend.md)). Dienste der Dev-Umgebung: Rauthy <http://localhost:8081/auth/v1>, Mailpit <http://localhost:8025>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, S3-Konsole <http://localhost:9001/rustfs/console/index.html> (Login `fedifinance-admin`), Postgres `localhost:5432`.
+Das Frontend ist **nicht** Teil von `make dev`: es läuft separat mit `cd frontend && npm install && npm run dev` unter <http://localhost:5173> (leitet `/api` an das Backend auf Port 8080 weiter; Anmeldung über Rauthy, Konfiguration in `frontend/public/config.json`, siehe [docs/frontend.md](docs/frontend.md)). Das Handbuch (Deutsch/Englisch, `frontend/manual/`) ist als statische Seiten unter `/handbuch/` (Englisch `/en/manual/`) erreichbar, gebaut wie bei PDFCraft; die Felder verweisen per „?“ auf den passenden Abschnitt. Dienste der Dev-Umgebung: Rauthy <http://localhost:8081/auth/v1>, Mailpit <http://localhost:8025>, PDFCraft <http://localhost:3000>, S3 <http://localhost:9000>, S3-Konsole <http://localhost:9001/rustfs/console/index.html> (Login `fedifinance-admin`), Postgres `localhost:5432`.
 
 Struktur: `backend/` (Rust), `frontend/` (TypeScript/React), `deploy/` (Helm, Dev-Umgebung), `ai/`, `docs/`.
 

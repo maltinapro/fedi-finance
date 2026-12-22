@@ -10,6 +10,7 @@ import { Shell } from './components/Shell.tsx'
 import { ThemeProvider } from './components/ThemeProvider.tsx'
 import type { AppConfig } from './config.ts'
 import { I18nProvider } from './i18n/I18nProvider.tsx'
+import { Accounting } from './pages/accounting/Accounting.tsx'
 import { Company } from './pages/Company.tsx'
 import { Home } from './pages/Home.tsx'
 import { More } from './pages/More.tsx'
@@ -49,18 +50,7 @@ export function AppRoutes() {
           }
         />
         <Route path="partners" element={<Partners />} />
-        <Route
-          path="accounting"
-          element={
-            <Placeholder
-              permissions={['bookings.read', 'reports.read']}
-              icon="articles"
-              title="accounting.title"
-              emptyTitle="accounting.empty"
-              emptyText="accounting.emptyText"
-            />
-          }
-        />
+        <Route path="accounting" element={<Accounting />} />
         <Route path="more" element={<More />} />
         <Route path="more/company" element={<Company />} />
         <Route path="setup" element={<Setup />} />

@@ -1,7 +1,8 @@
 import type { Permission } from './auth/permissions.ts'
 import type { AppIconName } from './design'
 import type { ShellIconName } from './components/icons.tsx'
-import type { MessageKey } from './i18n/messages.ts'
+import type { Locale, MessageKey } from './i18n/messages.ts'
+import { manualHref } from './lib/manual.ts'
 
 export interface NavItem {
   path: string
@@ -36,6 +37,8 @@ export interface MoreEntry {
   permissions: Permission[]
   /** Route of the page; entries without one are announced as "coming soon". */
   path?: string
+  /** Static page outside the app (the generated manual), chosen by the language of the user interface. */
+  staticHref?: (locale: Locale) => string
 }
 
 /** Entries of the "More" page; entries without a `path` belong to modules that follow in later epics. */
@@ -48,6 +51,7 @@ export const MORE_ENTRIES: readonly MoreEntry[] = [
     path: '/more/company',
   },
   { key: 'export', label: 'more.export', permissions: ['exports.create'] },
+  { key: 'manual', label: 'more.manual', permissions: [], staticHref: manualHref },
 ]
 
 export function visible<T extends { permissions: Permission[] }>(

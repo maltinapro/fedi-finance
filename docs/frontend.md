@@ -32,6 +32,7 @@ gemeinsamen Paket mit.
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
 | `src/pages/` | Seiten (`Partners.tsx`, `Company.tsx`, …); `Catalog.tsx` (Komponentenkatalog) existiert nur in der Entwicklung |
 | `src/pages/setup/` | Einrichtungsassistent (E04-02): Schritte (`steps.tsx`), `StepForm`, Fortschrittsanzeige `SetupProgress`, Zustand und Weiterleitungslogik (`setupState.ts`) |
+| `src/pages/accounting/` | Buchhaltung (E06): `Accounting` (Seite), `AccountsSection` (Kontenplan), `AccountForm`, `ImportChartCard` (Import SKR 03/04), `ResetChartCard` (Kontenplan zurücksetzen); Client `src/api/accounts.ts` |
 | `src/pages/masterdata/` | Bausteine der Stammdaten: `MasterdataTab` (Liste), `PartnerForm`, `FederatedPartnerForm`, `ArticleForm`, `CompanyForm` (Feldgruppen in `companyFields.tsx`, auch vom Assistenten genutzt), `PartnerDetail`, `VatCheck`, `PartnerCsvCard`, `PdfcraftImportCard`, `CompanyImagesCard` (Logo & Unterschrift), `ImportReportView` (+ Hook `importFlow.ts`), `VersionHistory`, Formular-Hilfen (`formSupport.ts`) und Entwurfs-Typen (`*Draft.ts`) |
 | `src/nav.ts` | Navigationsziele und die Rechte, die sie sichtbar machen |
 | `public/` | `config.json` (Laufzeit-Konfiguration), Logo, `theme-init.js` |
@@ -72,12 +73,63 @@ gemountete Datei (z. B. aus einer ConfigMap) ersetzt. Fehlt sie im Entwicklungsm
 | Start | immer |
 | Belege | `documents.read` |
 | Partner (Stammdaten: Kunden, Lieferanten, Artikel) | `masterdata.read` |
-| Buchhaltung | `bookings.read` oder `reports.read` |
+| Buchhaltung (Kontenplan) | `bookings.read` oder `reports.read` (Kontenplan nur mit `bookings.read`) |
 | Mehr | immer; Einträge Benutzer & Rollen (`users.manage`), Unternehmen & Erscheinungsbild (`masterdata.read`, Route `/more/company`), Export (`exports.create`) |
 | Einrichtung (`/setup`, kein Navigationsziel) | `settings.manage`; erreichbar über die Weiterleitung nach dem Login sowie die Karten auf der Start- und der Unternehmensseite |
 
 Eine Seite ohne Recht zeigt „Kein Zugriff". Neue Ziele: in `src/nav.ts` eintragen, Route in `src/App.tsx`, Texte in
 beiden Sprachen in `src/i18n/messages.ts`.
+
+## Buchhaltung (E06)
+
+**`/accounting`** (`src/pages/accounting/`) zeigt den Kontenplan (E06-01) für alle mit `bookings.read`; wer nur `reports.read`
+hat, sieht den Leerzustand „Noch keine Buchungen". Journal, Auswertungen und Umsatzsteuer folgen mit den weiteren Issues
+des Epics.
+
+- **Liste:** `GET /api/v1/accounts` (`src/api/accounts.ts`), Suche nach Nummer oder Name (entprellt), Auswahl der Kontoart,
+  Filter *Inaktive anzeigen*, Seiten zu 50 Konten. Spalten: Kontonummer, Name, Kontoart, Kontenrahmen (SKR 03/04 oder
+  *Eigenes Konto*), Status. Ohne Konten erklärt ein Leerzustand, wie man den Kontenplan anlegt.
+- **Anlegen/Bearbeiten (`bookings.write`):** `AccountForm` prüft die Nummer clientseitig (4–8 Ziffern) und zeigt
+  Serverfehler (z. B. Nummer vergeben) am Feld. Die Nummer ist nach dem Anlegen gesperrt; ohne `bookings.write` ist das
+  Formular schreibgeschützt. Einzelne Konten werden nie gelöscht: *Deaktivieren*/*Aktivieren* sendet `PUT /api/v1/accounts/{number}`
+  mit `active`.
+- **Import (`bookings.write`):** *Kontenrahmen importieren* öffnet `ImportChartCard` (SKR 03, SKR 04 oder, ohne Auswahl,
+  der Rahmen aus dem Steuerprofil) und sendet `POST /api/v1/accounts/import`. Die Meldung nennt neu angelegte und bereits
+  vorhandene Konten; ein zweiter Rahmen führt zu 409, ein fehlender Rahmen im Steuerprofil zu einem Fehler am Feld.
+- **Zurücksetzen (`bookings.write`):** *Kontenplan zurücksetzen* öffnet `ResetChartCard` mit der Anzahl der Konten (`GET
+  /api/v1/accounts?per_page=1&include_inactive=true`) und sendet nach *Alle Konten löschen* `DELETE /api/v1/accounts`; die Meldung
+  nennt die gelöschten Konten, danach lässt sich ein anderer Rahmen importieren. Sind Konten bebucht, antwortet der Server mit 409
+  und die Karte erklärt das auf Deutsch/Englisch (`describeResetError`). „?"-Thema `accounts-reset`.
+- Tests: `src/pages/accounting/Accounting.test.tsx` (Mock-API).
+- **Formularfelder:** `.field` richtet seinen Inhalt oben aus (`align-content: start`); sonst streckt das Raster die Zeile eines Feldes auf die Höhe des Nachbarn mit Hinweistext und das Eingabefeld wird zu hoch.
+- **Layout:** Kontonummer, Kontenrahmen und Status brechen ab 840 px nicht um (`.accounts-table` in `styles.css`), zwischen 840 und 1199 px sind die Zellabstände kleiner, die Aktionen stehen erst ab 1200 px nebeneinander; so läuft die Tabelle in keiner Breite horizontal über (im Browser geprüft: hell/dunkel, 320–1440 px, de/en). Unter 840 px wird jede Zeile zur Karte.
+- E2E: `frontend/e2e/accounting.e2e.ts` (Owner sieht Werkzeuge und keinen Überlauf bei 320–1440 px, SKR 04 importieren → zurücksetzen → SKR 03 importieren, Reader nur lesend, Namensfeld nicht überhoch, „?"-Link öffnet den Handbuchabschnitt, statisches Handbuch ohne Überlauf); die Seite ist Teil der Screenshot-Matrix.
+
+## Handbuch und Hilfe-Links
+
+Das Handbuch wird **wie bei PDFCraft** gebaut: Markdown mit Front Matter in `frontend/manual/{de,en}/<kapitel>.md`,
+`frontend/scripts/build-manual.mjs` (`marked`) erzeugt daraus statische Seiten unter **`/handbuch/<kapitel>/`** (Deutsch) und
+**`/en/manual/<kapitel>/`** (Englisch) sowie `manual/topics.generated.json` (Thema → URL je Sprache). Der Build läuft vor
+`npm run dev`, `npm run build` und `npm test` (`predev`/`prebuild`/`pretest`, auch einzeln mit `npm run manual`); die erzeugten Dateien
+sind git-ignoriert. `vite.config.ts` nimmt die Seiten als Rollup-Eingänge auf, `nginx.conf` liefert sie ohne SPA-Fallback aus. Der Eintrag
+*Handbuch* unter *Mehr* ist ein normaler Link auf die statische Seite (`staticHref` in `src/nav.ts`).
+
+- **Front Matter:** `title`, `description` (höchstens 170 Zeichen), `slug` (= Dateiname), `counterpart` (gleicher Slug in der anderen
+  Sprache), `order`, `updated`, optional `legal` (Rechtshinweis) und `review` (Hinweis „noch nicht von der Steuerberatung geprüft“,
+  [#45](https://github.com/maltinapro/fedi-finance/issues/45)). Jede Sprache braucht ein `index.md` mit `order: 1`.
+- **Abschnitte:** `##`/`###` tragen einen Anker `{#id}` (englisch, kebab-case, in beiden Sprachen gleich, eindeutig im ganzen Handbuch).
+  Aufbau: Zitatblock *In einfachen Worten* (einfache Sprache), *Im Detail*, *Rechtsgrundlage* mit zitierten Paragraphen; jedes
+  Formularfeld hat einen eigenen Abschnitt. Links: `topic:<id>`, `chapter:<slug>`, `#<id>` oder erlaubte externe Hosts; Bilder und
+  rohes HTML sind nicht erlaubt (Ausnahme `<cite>` im Zitatblock). Jede Verletzung lässt den Build fehlschlagen.
+- **„?"-Link:** `HelpLink` (`src/ui/HelpLink.tsx`) steht neben dem Feldnamen (`help`-Prop von `TextField`, `SelectField`,
+  `CheckboxField`) und öffnet den Abschnitt in einem neuen Tab, damit ein halb ausgefülltes Formular nicht verloren geht.
+  Die Themen stehen als flache kebab-case-Liste in `src/lib/help.ts` (`HELP_TOPICS`); `src/lib/manual.ts` löst sie über
+  `topics.generated.json` zur URL auf. Der Build bricht ab, wenn ein Thema keinen Abschnitt hat.
+- **Pflege:** Mit jeder neuen oder geänderten Funktion wird das Handbuch in beiden Sprachen mitgeführt (AGENTS.md).
+  `src/lib/manual.test.ts` prüft zusätzlich, dass beide Sprachen dieselben Kapitel haben, jeder Abschnitt seinen Einstieg in einfacher
+  Sprache hat und die Kapitel Paragraphen zitieren.
+- **Anmeldung:** Der Anker bleibt beim Login-Redirect erhalten (`RequireAuth` reicht den Hash als Rückkehrziel weiter).
+- Kapitel: `accounts` (Konten und Kontenplan, E06-01).
 
 ## Stammdaten (E04-12, E04-13)
 

@@ -29,8 +29,8 @@ describe('navigation by permission', () => {
   it('shows administration entries only with the permission', () => {
     const keys = (permissions: string[]) =>
       visible(MORE_ENTRIES, accessOf({ roles: [], permissions }).can).map((entry) => entry.key)
-    expect(keys([])).toEqual([])
-    expect(keys(['users.manage', 'exports.create'])).toEqual(['users', 'export'])
+    expect(keys([])).toEqual(['manual'])
+    expect(keys(['users.manage', 'exports.create'])).toEqual(['users', 'export', 'manual'])
   })
 
   it('links the company entry to its page for everybody who may read master data', () => {
@@ -38,7 +38,16 @@ describe('navigation by permission', () => {
       MORE_ENTRIES,
       accessOf({ roles: [], permissions: ['masterdata.read'] }).can,
     )
-    expect(entries.map((entry) => [entry.key, entry.path])).toEqual([['company', '/more/company']])
+    expect(entries.map((entry) => [entry.key, entry.path])).toEqual([
+      ['company', '/more/company'],
+      ['manual', undefined],
+    ])
+  })
+
+  it('links the manual to the static pages in the language of the interface', () => {
+    const manual = MORE_ENTRIES.find((entry) => entry.key === 'manual')
+    expect(manual?.staticHref?.('de')).toBe('/handbuch/')
+    expect(manual?.staticHref?.('en')).toBe('/en/manual/')
   })
 
   it('has a label in both languages for every destination', () => {

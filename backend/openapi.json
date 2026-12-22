@@ -150,6 +150,469 @@
         }
       }
     },
+    "/api/v1/accounts": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Lists the accounts, ordered by number.",
+        "operationId": "list_accounts",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, starting at 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "description": "Items per page, 1 to 100 (default 25).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Search term: the beginning of the number or a part of the name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Only accounts of this type.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccountKind"
+            }
+          },
+          {
+            "name": "include_inactive",
+            "in": "query",
+            "description": "Include inactive accounts (default `false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission bookings.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Creates an account.",
+        "operationId": "create_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The account was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission bookings.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An account with this number exists already",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid values",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Deletes the whole chart of accounts (imported and own accounts) so that another chart can be imported, for example\nafter importing SKR 04 by mistake. Only possible while no account is used in a posting; afterwards accounts are\nonly deactivated (GoBD). The change is audited.",
+        "operationId": "reset_chart",
+        "responses": {
+          "200": {
+            "description": "All accounts were deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartReset"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission bookings.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Accounts are used in postings and cannot be deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/accounts/import": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Imports a bundled standard chart (SKR03 or SKR04): adds the accounts that do not exist yet and leaves existing\naccounts as they are, so the import can be repeated. The two standard charts are never mixed. The bundled charts\nare a selection of the accounts a small business uses; further accounts are created with `POST /accounts`.",
+        "operationId": "import_chart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportChart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The standard chart was imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartImported"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission bookings.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Accounts of the other standard chart exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No chart given and none set in the tax profile of the company",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/accounts/{number}": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "One account.",
+        "operationId": "get_account",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Account number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission bookings.read is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Changes name, type and active flag of an account (saving unchanged data changes nothing). The number cannot be\nchanged and accounts cannot be deleted: deactivate an account that is no longer needed.",
+        "operationId": "update_account",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Account number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The permission bookings.write is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account does not exist",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid values",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/articles": {
       "get": {
         "tags": [
@@ -5300,6 +5763,132 @@
   },
   "components": {
     "schemas": {
+      "Account": {
+        "type": "object",
+        "description": "An account of the chart of accounts.",
+        "required": [
+          "number",
+          "name",
+          "type",
+          "active",
+          "created_by",
+          "created_at",
+          "updated_by",
+          "updated_at"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Inactive accounts are hidden from lists and selections; they are never deleted."
+          },
+          "chart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChartOfAccounts",
+                "description": "The standard chart the account was imported from; empty for accounts that were created by hand."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who created the account (`user:<id>`)."
+          },
+          "name": {
+            "type": "string",
+            "example": "Bank"
+          },
+          "number": {
+            "type": "string",
+            "description": "Account number, 4 to 8 digits; leading zeros are significant.",
+            "example": "1200"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountKind"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Who changed the account last (`user:<id>`)."
+          }
+        }
+      },
+      "AccountKind": {
+        "type": "string",
+        "description": "The kind of an account (Kontoart).",
+        "enum": [
+          "asset",
+          "liability",
+          "equity",
+          "revenue",
+          "expense",
+          "statistical"
+        ]
+      },
+      "AccountPage": {
+        "type": "object",
+        "description": "One page of accounts.",
+        "required": [
+          "items",
+          "page",
+          "per_page",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "per_page": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total number of matching accounts over all pages.",
+            "minimum": 0
+          }
+        }
+      },
+      "AccountUpdate": {
+        "type": "object",
+        "description": "The changeable data of an account. The number, the standard chart and the creator stay as they are.",
+        "required": [
+          "name",
+          "type",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "`false` deactivates the account."
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountKind"
+          }
+        }
+      },
       "AddFederatedPartner": {
         "type": "object",
         "description": "Request to add a partner by the domain of its FediFinance instance.",
@@ -5636,6 +6225,32 @@
           "cash_basis"
         ]
       },
+      "ChartImported": {
+        "type": "object",
+        "description": "Result of the import of a standard chart.",
+        "required": [
+          "chart",
+          "added",
+          "skipped"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accounts that were added.",
+            "minimum": 0
+          },
+          "chart": {
+            "$ref": "#/components/schemas/ChartOfAccounts"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accounts of the chart that already existed and were left as they are.",
+            "minimum": 0
+          }
+        }
+      },
       "ChartOfAccounts": {
         "type": "string",
         "description": "Chart of accounts (Kontenrahmen) of the bookkeeping, used from E06 on.",
@@ -5643,6 +6258,21 @@
           "skr03",
           "skr04"
         ]
+      },
+      "ChartReset": {
+        "type": "object",
+        "description": "Result of resetting the chart of accounts.",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accounts that were deleted.",
+            "minimum": 0
+          }
+        }
       },
       "Company": {
         "allOf": [
@@ -6621,6 +7251,23 @@
           "image/jpeg"
         ]
       },
+      "ImportChart": {
+        "type": "object",
+        "description": "Which standard chart to import.",
+        "properties": {
+          "chart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChartOfAccounts",
+                "description": "The standard chart; default: the chart of accounts of the company's tax profile."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ImportReport": {
         "type": "object",
         "description": "Result of an import or its preview.",
@@ -6768,6 +7415,29 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "NewAccount": {
+        "type": "object",
+        "description": "A new account.",
+        "required": [
+          "number",
+          "name",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Sparkasse"
+          },
+          "number": {
+            "type": "string",
+            "description": "Account number, 4 to 8 digits; it cannot be changed later.",
+            "example": "12000"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountKind"
           }
         }
       },
@@ -8002,6 +8672,10 @@
     {
       "name": "articles",
       "description": "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)"
+    },
+    {
+      "name": "accounts",
+      "description": "Chart of accounts: SKR03/SKR04 as data, account management and types (reading: bookings.read, writing: bookings.write)"
     },
     {
       "name": "import",

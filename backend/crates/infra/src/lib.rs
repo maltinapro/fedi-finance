@@ -1,5 +1,6 @@
 //! Infrastructure layer: PostgreSQL access, migrations, audit log persistence and the job queue (E01).
 
+pub mod accounts;
 pub mod audit;
 pub mod db;
 pub mod error;

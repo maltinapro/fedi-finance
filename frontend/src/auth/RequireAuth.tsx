@@ -10,7 +10,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      void login(window.location.pathname + window.location.search)
+      void login(window.location.pathname + window.location.search + window.location.hash)
     }
   }, [status, login])
 

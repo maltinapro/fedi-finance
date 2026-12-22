@@ -8,10 +8,10 @@ Die Wahl ist in [decisions.md](decisions.md) bestätigt.
 
 | Crate | Aufgabe | Abhängigkeiten |
 | --- | --- | --- |
-| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen, Prüfregeln der Stammdaten wie IBAN, BIC, USt-IdNr. und Dezimalbeträge) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
+| `fedifinance-domain` | Fachlogik ohne Framework-, DB- und HTTP-Abhängigkeit (aktuell: Hash-Kette des Audit-Logs, Rollen und Berechtigungen, Prüfregeln der Stammdaten wie IBAN, BIC, USt-IdNr. und Dezimalbeträge, Kontoarten und die mitgelieferten Standardkontenrahmen SKR03/SKR04) | nur Hilfsbibliotheken (serde, sha2, time, uuid) |
 | `fedifinance-common` | Typisierte Konfiguration (12-Factor) | federation (`Domain`) |
 | `fedifinance-federation` | Dokumente der Föderation ohne Webframework: Domain, WebFinger, NodeInfo, Actor `ff:Company` samt Prüfung ([federation.md](federation.md#discovery-e05-03)), Signaturen nach RFC 9421 ([federation.md](federation.md#signaturen-inbox--outbox-e05-05), Sicherheitsregeln: öffentliche Adressen, Blocklist-Kandidaten, Rate-Limiter, [federation.md](federation.md#sicherheit-e05-10)) | serde, thiserror, ring |
-| `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, versionierte Stammdaten, Test-Support (Testcontainers) | domain, common, SQLx |
+| `fedifinance-infra` | PostgreSQL-Zugriff, Migrationen, Audit-Log-Speicherung, Job-Queue, versionierte Stammdaten, Kontenrahmen, Test-Support (Testcontainers) | domain, common, SQLx |
 | `fedifinance-api` | HTTP-Schicht (Axum), Fehlerformat, Pagination, OpenAPI, Authentifizierung (JWT/JWKS), Discovery-, Inbox- und Outbox-Endpunkte sowie Zustell-Client der Föderation, Telemetrie, Binary `fedifinance-api` | common, domain, federation, infra |
 
 Abhängigkeitsrichtung: `api → infra → domain`, `api`/`infra` → `common`, `api`/`common` → `federation`. Die Domain kennt weder Axum noch SQLx; neue
@@ -267,6 +267,50 @@ sieht, was für alle oder für eine ihrer Rollen bestimmt ist. Andere Module erz
 gelöscht (Datensparsamkeit). Erster Auslöser: ungültige USt-IdNr.; Partner-Handshake (E05-06, Arten `federation.link_*`), Export (E13-05) und
 Freigaben (E08) folgen.
 
+## Kontenrahmen (E06-01)
+
+Der Kontenrahmen ([E06-01](epics/E06-buchhaltungskern.md)) besteht aus Daten und Verwaltung; gebucht wird erst ab E06-02.
+
+- **Standardkontenrahmen als Daten:** `domain/data/skr03.csv` und `skr04.csv` (`Nummer;Kontoart;Name`, sortiert nach Nummer) werden
+  per `include_str!` in die Binary eingebettet und von `fedifinance_domain::accounts::StandardChart::accounts()` einmalig gelesen.
+  Die Dateien sind ein **Auszug** der DATEV-Standardkontenrahmen (die Konten, die ein Kleinunternehmen im Alltag braucht:
+  Anlagen, Forderungen, Bank, Kasse, Vorsteuer, Verbindlichkeiten, Umsatzsteuer, Eigenkapital, Erlöse nach Steuerfall,
+  Aufwendungen, Statistik), nicht der vollständige Rahmen; weitere Konten legt der Nutzer an. Die Zuordnung und die Namen
+  müssen vor dem ersten echten Kunden von der Steuerberatung geprüft werden ([#45](https://github.com/maltinapro/fedi-finance/issues/45)).
+  Unit-Tests sichern Format, eindeutige und sortierte Nummern, die Kontenklasse je Kontoart und die Konten der Steuerfälle.
+- **Kontoarten (`AccountType`):** `asset` (Aktiva), `liability` (Passiva), `equity` (Eigenkapital), `revenue` (Erträge),
+  `expense` (Aufwendungen), `statistical` (Konten der Klasse 9, nicht Teil von Bilanz und GuV). `normal_side()` liefert die
+  Seite des Normalsaldos (Soll für `asset`/`expense`, Haben für `liability`/`equity`/`revenue`).
+- **Kontonummern** sind Text aus 4 bis 8 Ziffern (führende Nullen zählen, `0400` ≠ `400`), Name 1 bis 200 Zeichen.
+- **Tabelle `accounts`** (Migration `0013`): Primärschlüssel ist die Nummer; `chart` (`skr03`/`skr04`) nennt den Standardrahmen, aus dem
+  das Konto stammt (`NULL` = selbst angelegt), `active` blendet ein Konto aus. Einzelne Konten werden nie gelöscht (GoBD): Trigger verbieten
+  `TRUNCATE` und jede Änderung von Nummer, Herkunft und Anlage; änderbar sind Name, Kontoart und `active`. `DELETE` erlaubt der Trigger
+  nur im Zurücksetzen (Migration `0014`, siehe unten).
+- **Zurücksetzen (`DELETE /api/v1/accounts`):** löscht den gesamten Kontenplan, damit ein anderer Standardrahmen importiert werden kann
+  (z. B. nach einem versehentlichen SKR-04-Import), aber **nur solange kein Konto bebucht ist**: sonst `409`. Eine Umrechnung
+  zwischen SKR 03 und SKR 04 gibt es bewusst nicht, weil die Rahmen nicht Konto für Konto vergleichbar sind. Technisch setzt
+  `Accounts::reset` in einer Transaktion (Advisory-Lock wie der Import) das transaktionslokale `fedifinance.account_reset = 'on'`;
+  der Trigger `accounts_guard()` lässt `DELETE` nur damit zu **und** wenn `accounts_in_use()` falsch liefert. Die Funktion liefert
+  bis E06-02 immer `false`; die Migration der Buchungs-Engine **muss** sie durch eine Prüfung gegen die Buchungstabelle ersetzen
+  (`CREATE OR REPLACE FUNCTION`), sonst verwaisen Buchungen. Das Audit-Log erhält `account.chart_reset` (Anzahl, betroffene Rahmen).
+- **Import (`POST /api/v1/accounts/import`):** fügt die fehlenden Konten eines Standardrahmens in einer Transaktion hinzu und
+  lässt vorhandene Konten unverändert, sodass der Import wiederholbar ist (`added`, `skipped`). Fehlt `chart`, gilt der Kontenrahmen
+  des Steuerprofils der Firma (E04-02), sonst `422`. SKR03 und SKR04 werden nie gemischt: Sind Konten des anderen Rahmens vorhanden,
+  antwortet die API `409`.
+
+| Endpunkt | Berechtigung | Inhalt |
+| --- | --- | --- |
+| `GET /api/v1/accounts` | `bookings.read` | Konten nach Nummer sortiert, Filter `search` (Nummernanfang oder Namensteil), `type`, `include_inactive`, Pagination |
+| `POST /api/v1/accounts` `{number, name, type}` | `bookings.write` | eigenes Konto anlegen (`201`, `409` Nummer vergeben, `422`) |
+| `GET /api/v1/accounts/{number}` | `bookings.read` | ein Konto (`404`) |
+| `PUT /api/v1/accounts/{number}` `{name, type, active}` | `bookings.write` | Name, Kontoart und Aktiv-Flag ändern; unveränderte Daten ändern nichts; Löschen gibt es nicht |
+| `POST /api/v1/accounts/import` `{chart?}` | `bookings.write` | Standardkontenrahmen importieren (`200`, `409` anderer Rahmen vorhanden, `422` ohne Rahmen) |
+| `DELETE /api/v1/accounts` | `bookings.write` | gesamten Kontenplan löschen (`200` `{deleted}`, `409` wenn Konten bebucht sind) |
+
+Das Audit-Log erhält `account.created`, `account.updated` (Zustand vorher/nachher; Konten sind keine Personendaten) und
+`account.chart_imported` (Rahmen, Zähler) und `account.chart_reset` (Anzahl, Rahmen). Die Kontoart darf geändert werden, solange nichts auf das Konto gebucht ist; ab E06-02
+sperrt die Buchungs-Engine die Änderung für bebuchte Konten.
+
 ## Hintergrundjobs
 
 Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`), keine zusätzliche Infrastruktur.
@@ -303,6 +347,7 @@ Postgres-basierte Queue (Tabelle `jobs`, Eigenbau in `fedifinance_infra::jobs`),
   direkt (`tower::ServiceExt::oneshot`).
 - Partner per Domain: `api/tests/federation_partner_add.rs` (zwei Instanzen über Loopback).
 - Stammdaten: `infra/tests/masterdata.rs` (Versionierung, `as_of`, unveränderte Daten, Unveränderlichkeits-Trigger, Suche/Filter/Paging, gleichzeitige Schreiber) und `api/tests/masterdata.rs` (Rollenmatrix, Normalisierung und Validierung, Suche, Archivierung, Historie, Audit ohne Personendaten, Mandantenname); `infra/tests/{vat_checks,notifications}.rs` und `api/tests/imports.rs` (CSV-/PDFCraft-Import mit Vorschau, Duplikaten und Rechten, Export-Rundlauf, Steuerprofil, USt-IdNr.-Prüfung mit VIES-Stub, Benachrichtigungen).
+- Kontenrahmen: Unit-Tests in `domain/src/accounts.rs` (Daten der Standardrahmen), `infra/tests/accounts.rs` (Import, Wiederholung, kein Mischen der Rahmen, Audit, Filter, Unveränderlichkeits-Trigger, CHECK-Constraints) und `api/tests/accounts.rs` (Rollenmatrix, Anlegen/Ändern, Validierung, Import mit Standard aus dem Steuerprofil, `409`/`422`).
 - Der Manipulationstest des Audit-Logs verändert Zeilen mit `session_replication_role = replica` (nur Superuser, also nur
   im Testcontainer) und erwartet, dass `verify` anschlägt.
 
