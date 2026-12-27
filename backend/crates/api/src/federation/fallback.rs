@@ -337,7 +337,7 @@ impl DeliveryShare {
         let fallback = u64::try_from(fallback).unwrap_or(0);
         let total = federated + fallback;
         #[allow(clippy::cast_precision_loss)]
-        let federated_share = (total > 0).then(|| federated as f64 / total as f64);
+        let federated_share = (total > 0).then_some(federated as f64 / total as f64);
         Self {
             since,
             federated,
