@@ -63,7 +63,7 @@ services:
 
   # One RustFS with one data bucket per instance (the real topology has one RustFS cluster per tenant, docs/storage.md)
   s3:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_ACCESS_KEY: fedifinance-admin
       RUSTFS_SECRET_KEY: ${S3_ADMIN_SECRET_KEY:-fedifinance-federation-admin}
@@ -77,7 +77,7 @@ services:
 
   # Buckets and users of the three instances, with the provisioning of the tenant chart (deploy/rustfs)
   s3-init:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     restart: "no"
     depends_on:
       s3:

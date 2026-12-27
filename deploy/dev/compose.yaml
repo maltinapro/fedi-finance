@@ -170,7 +170,7 @@ services:
   # Buckets and users come from deploy/rustfs/provision-tenant.sh, run by `make dev` (init-s3.sh).
   # One tenant: one container in single-drive mode (the cluster of a tenant has 3 pods, docs/storage.md S9).
   s3:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_ACCESS_KEY: fedifinance-admin
       RUSTFS_SECRET_KEY: ${S3_ADMIN_SECRET_KEY:-fedifinance-dev-admin}

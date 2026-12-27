@@ -72,7 +72,7 @@ impl TestDb {
 
 /// Repository and tag of the RustFS image used by the tests. `deploy/dev/compose.yaml` pins the same version (checked by
 /// `backend/crates/infra/tests/rustfs_image.rs`); Renovate updates both in one PR (`renovate.json`, group `rustfs`).
-pub const RUSTFS_IMAGE: (&str, &str) = ("rustfs/rustfs", "1.0.7");
+pub const RUSTFS_IMAGE: (&str, &str) = ("rustfs/rustfs", "1.1.0");
 
 const S3_ACCESS_KEY: &str = "fedifinance-test";
 const S3_SECRET_KEY: &str = "fedifinance-test-secret";
