@@ -271,12 +271,24 @@ impl RauthyAdmin {
             400 if String::from_utf8_lossy(&response.body).contains("already") => {
                 Err(AdminError::Conflict)
             }
+            406 if is_duplicate_email(method, path, &response.body) => Err(AdminError::Conflict),
             status => Err(AdminError::Rejected {
                 status,
                 what: format!("{method:?} {}", path.split('?').next().unwrap_or(path)),
             }),
         }
     }
+}
+
+fn is_duplicate_email(method: Method, path: &str, body: &[u8]) -> bool {
+    method == Method::Post
+        && path == "/users"
+        && serde_json::from_slice::<Value>(body)
+            .ok()
+            .is_some_and(|error| {
+                error.get("message").and_then(Value::as_str)
+                    == Some("UNIQUE constraint on: 'email'")
+            })
 }
 
 fn parse<T: serde::de::DeserializeOwned>(
@@ -343,5 +355,19 @@ mod tests {
         };
         let admin = RauthyAdmin::new(HttpClient::new(), "http://x".into(), &key);
         assert_eq!(admin.authorization, "API-Key n$s");
+    }
+
+    #[test]
+    fn duplicate_email_is_distinguished_from_other_rejections() {
+        let duplicate = br#"{"error":"NotAccepted","message":"UNIQUE constraint on: 'email'"}"#;
+        assert!(is_duplicate_email(Method::Post, "/users", duplicate));
+        assert!(!is_duplicate_email(Method::Patch, "/users", duplicate));
+        assert!(!is_duplicate_email(Method::Post, "/users/1", duplicate));
+        assert!(!is_duplicate_email(
+            Method::Post,
+            "/users",
+            br#"{"message":"UNIQUE constraint on: 'id'"}"#
+        ));
+        assert!(!is_duplicate_email(Method::Post, "/users", b"not json"));
     }
 }

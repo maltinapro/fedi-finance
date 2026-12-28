@@ -238,8 +238,8 @@ async fn create_user(
     let email = body["email"].as_str().unwrap().to_owned();
     if rauthy.users.iter().any(|user| user.email == email) {
         return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"error": "BadRequest", "message": "ID exists already"})),
+            StatusCode::NOT_ACCEPTABLE,
+            Json(json!({"error": "NotAccepted", "message": "UNIQUE constraint on: 'email'"})),
         )
             .into_response();
     }
