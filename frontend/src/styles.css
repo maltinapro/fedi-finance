@@ -662,6 +662,74 @@ a.ui-menu-item {
   padding: 0 var(--space-3);
 }
 
+/* Searchable select (ComboboxField): the list floats below the input, so opening it moves nothing. */
+.combobox {
+  position: relative;
+  min-width: 0;
+}
+
+.field .combobox input {
+  width: 100%;
+  padding-inline-end: var(--space-12);
+  text-overflow: ellipsis;
+}
+
+.combobox-icon {
+  position: absolute;
+  inset: 0 var(--space-3) 0 auto;
+  display: grid;
+  align-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.combobox-popup {
+  position: absolute;
+  z-index: 10;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: 288px;
+  overflow-y: auto;
+  /* Room for the bottom navigation when the opened list is scrolled into view. */
+  scroll-margin-bottom: 96px;
+  border-radius: var(--radius-s);
+  background: var(--color-surface-container-high);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+}
+
+.combobox-popup ul {
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+.combobox-popup li {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+.combobox-popup li:hover {
+  background: var(--color-surface-container-highest);
+}
+
+.combobox-popup li[aria-selected='true'] {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+}
+
+.combobox-popup li[data-active] {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.combobox-popup output {
+  display: block;
+  padding: var(--space-4);
+  color: var(--muted);
+}
+
 .field-invalid input,
 .field-invalid select,
 .field-invalid textarea {

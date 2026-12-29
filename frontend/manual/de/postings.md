@@ -4,7 +4,7 @@ description: Wie Sie in FediFinance buchen, was das Journal zeigt und wie Buchun
 slug: postings
 counterpart: postings
 order: 3
-updated: 2026-12-22
+updated: 2026-12-29
 legal: true
 review: true
 ---
@@ -70,7 +70,7 @@ Die Nummer zählt je Geschäftsjahr ab 1 ohne Lücken. Vor der ersten Buchung m�
 
 > **In einfachen Worten:** Jede Buchung hat mindestens zwei Zeilen, eine im Soll und eine im Haben. Beide Seiten müssen zusammen gleich viel ergeben, sonst lässt sich nicht buchen.
 
-**Im Detail.** Mit **Zeile hinzufügen** buchen Sie mehrere Konten in einer Buchung (höchstens 100 Zeilen). Beispiel (SKR 03): Büromaterial für 119 € vom Bankkonto bezahlt:
+**Im Detail.** Mit **Zeile hinzufügen** buchen Sie mehrere Konten in einer Buchung (höchstens 100 Zeilen); eine überzählige Zeile nehmen Sie mit **Entfernen** wieder heraus, auch wenn noch Fehler angezeigt werden. Beispiel (SKR 03): Büromaterial für 119 € vom Bankkonto bezahlt:
 
 | Konto                          | Seite | Betrag |
 | ------------------------------ | ----- | ------ |
@@ -86,7 +86,7 @@ Unter den Zeilen sehen Sie laufend Soll, Haben und die Differenz. Ein Konto darf
 
 > **In einfachen Worten:** Die Schublade, in die dieser Betrag gehört.
 
-**Im Detail.** Zur Auswahl stehen alle aktiven Konten des Kontenplans (siehe [Kontenplan](topic:chart-of-accounts)). Fehlt ein Konto, legen Sie es zuerst an.
+**Im Detail.** Klicken Sie in das Feld und tippen Sie den Anfang der Nummer oder einen Teil des Namens, zum Beispiel „4210“ oder „miete“; mehrere Wörter grenzen weiter ein („vorsteuer 19“). Wählen Sie das Konto mit der Maus oder mit den Pfeiltasten und der Eingabetaste. Eine Suche ohne Auswahl leert das Feld, damit kein falsches Konto gebucht wird. Zur Auswahl stehen alle aktiven Konten des Kontenplans (siehe [Kontenplan](topic:chart-of-accounts)). Fehlt ein Konto, legen Sie es zuerst an.
 
 **Rechtsgrundlage:** § 238 Abs. 1 HGB, § 145 Abs. 1 AO (Übersicht für sachverständige Dritte).
 
@@ -149,7 +149,7 @@ Gibt es schon eine Regel zum Muster, zählen nur Buchungen seit ihrer Freigabe. 
 
 > **In einfachen Worten:** Die beiden Konten, die die Regel vorschlägt: eines für Soll, eines für Haben.
 
-**Im Detail.** Zwei verschiedene aktive Konten. Zeilen für die Umsatzsteuer fügt eine Regel nicht hinzu.
+**Im Detail.** Zwei verschiedene aktive Konten; Sie suchen sie wie beim [Konto einer Zeile](topic:posting-account). Zeilen für die Umsatzsteuer fügt eine Regel nicht hinzu.
 
 **Rechtsgrundlage:** § 238 Abs. 1 HGB (ordnungsmäßige Buchführung).
 

@@ -26,7 +26,7 @@ gemeinsamen Paket mit.
 | --- | --- |
 | `src/design/` | Design-System, Kopie aus PDFCraft (Herkunft: `src/design/UPSTREAM.md`); von Prettier ausgenommen |
 | `src/components/` | Shell (obere Leiste mit Mandantenlogo, Navigation, Benachrichtigungsglocke, Überlaufmenü mit Mandantenname), Theme-Provider, FediFinance-Icons |
-| `src/ui/` | Formular- und Tabellenbausteine: `TextField`, `TextAreaField`, `SelectField`, `CheckboxField`, `FileField`, `MoneyField`, `BlobImage`, `ErrorSummary`, `DataTable`, `Pagination`, `Tabs`, `StatusChip` |
+| `src/ui/` | Formular- und Tabellenbausteine: `TextField`, `TextAreaField`, `SelectField`, `ComboboxField` (Auswahl mit Suche für lange Listen, z. B. Konten; `lib/matchOptions.ts`), `CheckboxField`, `FileField`, `MoneyField`, `BlobImage`, `ErrorSummary`, `DataTable`, `Pagination`, `Tabs`, `StatusChip` |
 | `src/auth/` | OIDC-Client, `AuthProvider`, Callback, Guards, Rechte (`permissions.ts` spiegelt `fedifinance_domain::auth`) |
 | `src/api/` | API-Client, Fehlertypen, `GET /api/v1/me`, Stammdaten-Aufrufe und Mandant (`masterdata.ts`), Logo/Unterschrift (`images.ts`), Importe/CSV-Export (`imports.ts`), USt-IdNr.-Prüfung (`vat.ts`), Benachrichtigungen (`notifications.ts`), generierte Typen |
 | `src/i18n/` | Nachrichtenkatalog, `I18nProvider` (Sprache, Datum-/Zahlen-/Währungsformat) |
@@ -90,7 +90,8 @@ den weiteren Issues des Epics.
 - **Journal:** Auswahl von Geschäftsjahr (aktuelles + Folgejahr und neun Vorjahre) und Periode, Buchungen mit allen Zeilen,
   Regelhinweis und Betrag; ohne Firmendaten ein Leerzustand mit Link zur Einrichtung.
 - **Buchen (`bookings.write`):** `PostingForm` mit Belegdaten und beliebig vielen Zeilen (`MoneyField`, Beträge als
-  Dezimalstrings), laufende Summen und Differenz, Prüfung vor dem Senden. Passt eine aktive Regel
+  Dezimalstrings), laufende Summen und Differenz, Prüfung vor dem Senden. Konten werden im `ComboboxField` nach Nummer oder
+  Name gesucht; Zeilen lassen sich bis auf eine entfernen, ihre Fehler verschwinden mit (`itemRemoved` in `useSaveForm`). Passt eine aktive Regel
   (`GET /api/v1/posting-rules/match`, entprellt), bietet ein Hinweis *Vorschlag übernehmen* an; gebucht wird nur durch den
   Menschen. Gebuchtes lässt sich nicht bearbeiten.
 - **Regeln:** Liste mit Herkunft, Belegen („3 von 3 Buchungen"), Status und Anwendung; *Freigeben*, *Ablehnen*,

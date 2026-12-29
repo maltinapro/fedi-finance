@@ -196,3 +196,55 @@ for (const width of [320, 390, 840, 1440]) {
     }
   })
 }
+
+for (const width of [320, 1440]) {
+  test(`the account search and the removal of a line work at ${width} px`, async ({ page }) => {
+    await setPreferences(page, { lang: 'de', theme: 'light' })
+    await serveCompany(page)
+    await page.route('**/api/v1/fiscal-year*', (route) =>
+      route.fulfill({
+        json: { year: 2026, start: '2026-01-01', end: '2026-12-31', periods: [] },
+      }),
+    )
+    await page.route('**/api/v1/postings?*', (route) => route.fulfill({ json: pageOf(POSTING) }))
+    await page.route('**/api/v1/accounts?*', (route) =>
+      route.fulfill({
+        json: {
+          items: ['Kasse', 'Bank', 'Abziehbare Vorsteuer 19 %', 'Miete'].map((name, index) => ({
+            number: ['1000', '1200', '1576', '4210'][index],
+            name,
+            type: 'asset',
+            chart: 'skr03',
+            active: true,
+          })),
+          page: 1,
+          per_page: 100,
+          total: 4,
+        },
+      }),
+    )
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/accounting?tab=journal')
+    await page.getByRole('button', { name: 'Neue Buchung' }).click()
+    await page.getByRole('button', { name: 'Zeile hinzufügen' }).click()
+    await page.getByRole('button', { name: 'Buchen', exact: true }).click()
+    await expect(page.getByRole('button', { name: /^Zeile 3: / })).not.toHaveCount(0)
+
+    const accounts = page.getByRole('combobox', { name: /^Konto/ })
+    const found = page.getByRole('listbox', { name: /^Konto/ }).getByRole('option')
+    await accounts.first().click()
+    await expect(found).toHaveCount(4)
+    await accounts.first().fill('miet')
+    await expect(found).toHaveCount(1)
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+    await found.first().click()
+    await expect(accounts.first()).toHaveValue('4210 Miete')
+
+    await page.getByRole('button', { name: /Zeile 2.*entfernen/i }).click()
+    await expect(accounts).toHaveCount(2)
+    await expect(page.getByRole('button', { name: /^Zeile 3: / })).toHaveCount(0)
+  })
+}

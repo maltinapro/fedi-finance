@@ -13,7 +13,8 @@ import {
 import { Banner, Button, Card } from '../../design'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { addDecimal, compareDecimal } from '../../lib/money.ts'
-import { ErrorSummary } from '../../ui/ErrorSummary.tsx'
+import { ComboboxField } from '../../ui/ComboboxField.tsx'
+import { ErrorSummary, focusField } from '../../ui/ErrorSummary.tsx'
 import { MoneyField } from '../../ui/MoneyField.tsx'
 import { SelectField } from '../../ui/SelectField.tsx'
 import { TextField } from '../../ui/TextField.tsx'
@@ -117,19 +118,24 @@ export function PostingForm({ currency, onPosted, onCancel }: Props) {
   const update = (id: number, change: Partial<LineDraft>) =>
     setLines((current) => current.map((line) => (line.id === id ? { ...line, ...change } : line)))
   const applyRule = (suggestion: PostingRule) => {
-    const debit = mainLine(lines, 'debit')
-    const credit = mainLine(lines, 'credit')
-    setLines((current) =>
-      current.map((line) => {
-        if (line.id === debit?.id) return { ...line, account: suggestion.debit_account }
-        if (line.id === credit?.id) return { ...line, account: suggestion.credit_account }
-        return line
-      }),
-    )
+    let next = lines
+    for (const [side, account] of [
+      ['debit', suggestion.debit_account],
+      ['credit', suggestion.credit_account],
+    ] as const) {
+      const main = mainLine(next, side)
+      next = main
+        ? next.map((line) => (line.id === main.id ? { ...line, account } : line))
+        : [...next, { id: nextId.current++, account, side, amount: '' }]
+    }
+    setLines(next)
   }
   const addLine = () => {
     const id = nextId.current++
-    setLines((current) => [...current, { id, account: '', side: 'debit', amount: '' }])
+    setLines((current) => {
+      const side = current.some((line) => line.side === 'credit') ? 'debit' : 'credit'
+      return [...current, { id, account: '', side, amount: '' }]
+    })
   }
 
   const debit = sideTotal(lines, 'debit')
@@ -149,12 +155,12 @@ export function PostingForm({ currency, onPosted, onCancel }: Props) {
         else if (!validAmount(line.amount))
           errors[`lines[${index}].amount`] = t('journal.amountInvalid')
       })
-      if (lines.every((line) => line.account !== '' && validAmount(line.amount))) {
-        const debits = lines.filter((line) => line.side === 'debit')
-        const credits = lines.filter((line) => line.side === 'credit')
+      const debits = lines.filter((line) => line.side === 'debit')
+      const credits = lines.filter((line) => line.side === 'credit')
+      if (debits.length === 0 || credits.length === 0) errors.lines = t('journal.missingSide')
+      else if (lines.every((line) => line.account !== '' && validAmount(line.amount))) {
         const both = debits.find((d) => credits.some((c) => c.account === d.account))
-        if (debits.length === 0 || credits.length === 0) errors.lines = t('journal.missingSide')
-        else if (both) errors.lines = t('journal.sameAccount', { account: both.account })
+        if (both) errors.lines = t('journal.sameAccount', { account: both.account })
         else if (compareDecimal(debit, credit) !== 0) errors.lines = t('journal.unbalanced')
       }
       return errors
@@ -171,6 +177,19 @@ export function PostingForm({ currency, onPosted, onCancel }: Props) {
     describe: (error) => describePostingError(error, t),
   })
   const { errors } = form
+
+  // The button of the removed line had the focus: hand it to the line that took its place.
+  const removedAt = useRef<number | null>(null)
+  useEffect(() => {
+    if (removedAt.current === null) return
+    focusField(`lines[${Math.min(removedAt.current, lines.length - 1)}]`)
+    removedAt.current = null
+  }, [lines])
+  const removeLine = (id: number, index: number) => {
+    removedAt.current = index
+    setLines((current) => current.filter((line) => line.id !== id))
+    form.itemRemoved('lines', index)
+  }
 
   const ruleApplied =
     rule !== null &&
@@ -247,14 +266,19 @@ export function PostingForm({ currency, onPosted, onCancel }: Props) {
         <Card>
           <h3>{t('field.postingLines')}</h3>
           {lines.map((line, index) => (
-            <fieldset key={line.id} className="form-item posting-line">
+            <fieldset
+              key={line.id}
+              className="form-item posting-line"
+              data-field={`lines[${index}]`}
+              tabIndex={-1}
+            >
               <legend className="sr-only">{t('field.postingLine', { n: index + 1 })}</legend>
-              <SelectField
+              <ComboboxField
                 label={t('field.account')}
                 name={`lines[${index}].account`}
                 help={index === 0 ? 'posting-account' : undefined}
                 required
-                placeholder={t('form.choose')}
+                placeholder={t('journal.accountSearch')}
                 options={options}
                 value={line.account}
                 error={errors[`lines[${index}].account`]}
@@ -283,8 +307,8 @@ export function PostingForm({ currency, onPosted, onCancel }: Props) {
               <Button
                 variant="text"
                 label={t('action.removeItem', { item: t('field.postingLine', { n: index + 1 }) })}
-                disabled={lines.length <= 2}
-                onClick={() => setLines((current) => current.filter((l) => l.id !== line.id))}
+                disabled={lines.length === 1}
+                onClick={() => removeLine(line.id, index)}
               >
                 {t('action.remove')}
               </Button>

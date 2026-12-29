@@ -4,7 +4,7 @@ description: How to post in FediFinance, what the journal shows and how posting 
 slug: postings
 counterpart: postings
 order: 3
-updated: 2026-12-22
+updated: 2026-12-29
 legal: true
 review: true
 ---
@@ -70,7 +70,7 @@ Numbers start at 1 in each fiscal year and have no gaps. Before the first entry 
 
 > **In plain words:** Each entry has at least two lines, one debit and one credit. Both sides must add up to the same amount, otherwise you cannot post.
 
-**In detail.** **Add line** posts several accounts in one entry (at most 100 lines). Example (SKR 03): office supplies of €119 paid from the bank account:
+**In detail.** **Add line** posts several accounts in one entry (at most 100 lines); **Remove** takes a surplus line out again, even while errors are shown. Example (SKR 03): office supplies of €119 paid from the bank account:
 
 | Account              | Side   | Amount |
 | -------------------- | ------ | ------ |
@@ -86,7 +86,7 @@ Below the lines you see debit, credit and the difference as you type. An account
 
 > **In plain words:** The drawer this amount belongs to.
 
-**In detail.** All active accounts of the chart are offered (see [Chart of accounts](topic:chart-of-accounts)). If one is missing, create it first.
+**In detail.** Click into the field and type the start of the number or part of the name, for example “4210” or “miete” (the SKR charts have German names); several words narrow the search further (“vorsteuer 19”). Choose the account with the mouse or with the arrow keys and Enter. A search without a choice empties the field, so that no wrong account is posted. All active accounts of the chart are offered (see [Chart of accounts](topic:chart-of-accounts)). If one is missing, create it first.
 
 **Legal basis:** § 238 (1) HGB, § 145 (1) AO (overview for knowledgeable third parties).
 
@@ -149,7 +149,7 @@ If there is already a rule for the pattern, only entries since its approval coun
 
 > **In plain words:** The two accounts the rule suggests: one for debit, one for credit.
 
-**In detail.** Two different active accounts. A rule does not add VAT lines.
+**In detail.** Two different active accounts; you search for them as for the [account of a line](topic:posting-account). A rule does not add VAT lines.
 
 **Legal basis:** § 238 (1) HGB (proper bookkeeping).
 

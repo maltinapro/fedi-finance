@@ -5,8 +5,8 @@ import { useApi } from '../../api/ApiProvider.tsx'
 import { createRule } from '../../api/postings.ts'
 import { Banner, Button, Card } from '../../design'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
+import { ComboboxField } from '../../ui/ComboboxField.tsx'
 import { ErrorSummary } from '../../ui/ErrorSummary.tsx'
-import { SelectField } from '../../ui/SelectField.tsx'
 import { TextField } from '../../ui/TextField.tsx'
 import { issuesOf, useSaveForm } from '../masterdata/formSupport.ts'
 import { describeCreateRuleError } from './postingErrors.ts'
@@ -72,22 +72,22 @@ export function RuleForm({ onSaved, onCancel }: Props) {
               error={errors.pattern}
               onChange={(e) => setPattern(e.target.value)}
             />
-            <SelectField
+            <ComboboxField
               label={t('field.debitAccount')}
               name="debit_account"
               help="rule-accounts"
               required
-              placeholder={t('form.choose')}
+              placeholder={t('journal.accountSearch')}
               options={options}
               value={debit}
               error={errors.debit_account}
               onChange={setDebit}
             />
-            <SelectField
+            <ComboboxField
               label={t('field.creditAccount')}
               name="credit_account"
               required
-              placeholder={t('form.choose')}
+              placeholder={t('journal.accountSearch')}
               options={options}
               value={credit}
               error={errors.credit_account}

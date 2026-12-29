@@ -121,6 +121,20 @@ const rulesTab = () => renderPage(<Accounting />, { route: '/accounting?tab=rule
 const posted = () => calls.filter((c) => c.call === 'post')
 const change = (label: RegExp | string, value: string, index = 0) =>
   fireEvent.change(screen.getAllByLabelText(label)[index], { target: { value } })
+/** Chooses an account the way people do it: type the number, press Enter. */
+const pick = (label: RegExp | string, value: string, index = 0) => {
+  change(label, value, index)
+  fireEvent.keyDown(screen.getAllByLabelText(label)[index], { key: 'Enter' })
+}
+/** The account list is loaded: open it once and wait for the options. */
+async function accountsLoaded(label: RegExp) {
+  const input = screen.getAllByLabelText(label)[0]
+  fireEvent.click(input)
+  await screen.findByRole('option', { name: '1200 Bank' })
+  fireEvent.keyDown(input, { key: 'Escape' })
+}
+const accountValues = () =>
+  (screen.getAllByLabelText(/^Konto/) as HTMLInputElement[]).map((input) => input.value)
 
 beforeEach(() => {
   calls = []
@@ -132,14 +146,14 @@ afterEach(cleanup)
 async function openForm() {
   journal()
   fireEvent.click(await screen.findByText('Neue Buchung', { selector: 'button' }))
-  await screen.findAllByRole('option', { name: '1200 Bank' })
+  await accountsLoaded(/^Konto/)
 }
 
 function fillLines() {
   change(/^Belegnummer/, 'ER-2')
   change(/^Buchungstext/, 'Mobilfunk')
-  change(/^Konto/, '4920', 0)
-  change(/^Konto/, '1200', 1)
+  pick(/^Konto/, '4920', 0)
+  pick(/^Konto/, '1200', 1)
   change(/^Betrag/, '119,00', 0)
   change(/^Betrag/, '119,00', 1)
 }
@@ -186,7 +200,7 @@ describe('journal', () => {
     await openForm()
     fillLines()
     fireEvent.click(screen.getByText('Zeile hinzufügen'))
-    change(/^Konto/, '1576', 2)
+    pick(/^Konto/, '1576', 2)
     change(/^Betrag/, '19,00', 2)
     change(/^Betrag/, '100,00', 0)
     fireEvent.change(screen.getByLabelText(/^Buchungsdatum/), { target: { value: '2026-03-15' } })
@@ -211,10 +225,44 @@ describe('journal', () => {
     await openForm()
     change(/^Buchungstext/, 'Telekom Mobilfunk')
     fireEvent.click(await screen.findByText('Vorschlag übernehmen'))
-    const selects = screen.getAllByLabelText(/^Konto/) as HTMLSelectElement[]
-    expect(selects.map((s) => s.value)).toEqual(['4920', '1200'])
+    expect(accountValues()).toEqual(['4920 Telefon', '1200 Bank'])
     expect(await screen.findByText(/^Entspricht der Regel/)).toBeTruthy()
     expect(posted()).toHaveLength(0)
+  })
+
+  it('removes a line together with its errors after a failed validation', async () => {
+    await openForm()
+    fireEvent.click(screen.getByText('Zeile hinzufügen'))
+    pick(/^Konto/, '4920', 0)
+    pick(/^Konto/, '1576', 2)
+    change(/^Betrag/, '119,00', 0)
+    fireEvent.click(screen.getByText('Buchen'))
+    expect(await screen.findByText(/^Zeile 2: Konto/)).toBeTruthy()
+    expect(screen.getByText(/^Zeile 3: Betrag/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Zeile 2.*entfernen/i }))
+    expect(accountValues()).toEqual(['4920 Telefon', '1576 Vorsteuer 19 %'])
+    expect(screen.queryByText(/^Zeile 2: Konto/)).toBeNull()
+    expect(screen.queryByText(/^Zeile 3/)).toBeNull()
+    expect(screen.getByText(/^Zeile 2: Betrag/)).toBeTruthy()
+    expect(document.activeElement?.getAttribute('data-field')).toBe('lines[1]')
+  })
+
+  it('removes the second of two lines and asks for the missing side', async () => {
+    await openForm()
+    fillLines()
+    fireEvent.click(screen.getByRole('button', { name: /Zeile 2.*entfernen/i }))
+    expect(accountValues()).toEqual(['4920 Telefon'])
+    const last = screen.getByRole('button', { name: /Zeile 1.*entfernen/i })
+    expect((last as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByText('Buchen'))
+    expect((await screen.findAllByText(/Soll- und eine Habenzeile/)).length).toBeGreaterThan(0)
+    expect(posted()).toHaveLength(0)
+
+    // The new line takes the side that is missing.
+    fireEvent.click(screen.getByText('Zeile hinzufügen'))
+    const sides = screen.getAllByLabelText(/^Seite/) as HTMLSelectElement[]
+    expect(sides.map((s) => s.value)).toEqual(['debit', 'credit'])
   })
 
   it('shows field errors of the server at the line', async () => {
@@ -258,15 +306,15 @@ describe('posting rules', () => {
   it('creates a manual rule with two different accounts', async () => {
     rulesTab()
     fireEvent.click(await screen.findByText('Neue Regel', { selector: 'button' }))
-    await screen.findAllByRole('option', { name: '1200 Bank' })
+    await accountsLoaded(/^Sollkonto/)
     change(/^Muster/, 'Telekom')
-    change(/^Sollkonto/, '1200')
-    change(/^Habenkonto/, '1200')
+    pick(/^Sollkonto/, '1200')
+    pick(/^Habenkonto/, '1200')
     fireEvent.click(screen.getByText('Speichern'))
     expect(
       (await screen.findAllByText('Muss ein anderes Konto als das Sollkonto sein.')).length,
     ).toBeGreaterThan(0)
-    change(/^Sollkonto/, '4920')
+    pick(/^Sollkonto/, '4920')
     fireEvent.click(screen.getByText('Speichern'))
     await waitFor(() =>
       expect(calls.find((c) => c.call === 'createRule')?.body).toEqual({
