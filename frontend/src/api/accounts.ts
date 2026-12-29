@@ -41,6 +41,16 @@ export async function listAccounts(client: ApiClient, query: AccountQuery, signa
   )
 }
 
+/** All active accounts (for the account choice of postings and rules). */
+export async function listActiveAccounts(client: ApiClient, signal?: AbortSignal) {
+  const items: Account[] = []
+  for (let page = 1; ; page += 1) {
+    const result = await listAccounts(client, { page, per_page: 100 }, signal)
+    items.push(...result.items)
+    if (result.items.length === 0 || items.length >= result.total) return items
+  }
+}
+
 export async function createAccount(client: ApiClient, body: NewAccount) {
   return unwrap(await client.POST('/api/v1/accounts', { body }))
 }

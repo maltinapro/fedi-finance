@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { HelpTopic } from '../lib/help.ts'
 import { formatDecimal, parseAmountInput } from '../lib/money.ts'
 import { TextField } from './TextField.tsx'
 
@@ -13,6 +14,8 @@ interface Props {
   error?: string
   /** Decimal places shown when the field is not being edited (default 2). */
   fractionDigits?: number
+  /** Manual section; shows a "?" next to the label. */
+  help?: HelpTopic
 }
 
 /**
@@ -27,6 +30,7 @@ export function MoneyField({
   required,
   error,
   fractionDigits = 2,
+  help,
 }: Props) {
   const { t, locale } = useI18n()
   const [draft, setDraft] = useState<string | null>(null)
@@ -39,6 +43,7 @@ export function MoneyField({
       label={label}
       name={name}
       required={required}
+      help={help}
       inputMode="decimal"
       autoComplete="off"
       className="amount"

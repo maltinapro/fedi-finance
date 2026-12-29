@@ -15,6 +15,19 @@ export const HELP_TOPICS = [
   'account-status',
   'accounts-import',
   'accounts-reset',
+  'journal',
+  'fiscal-year',
+  'booking-date',
+  'voucher-number',
+  'counterparty',
+  'booking-text',
+  'posting-account',
+  'posting-side',
+  'posting-amount',
+  'posting-rules',
+  'learned-rules',
+  'rule-pattern',
+  'rule-accounts',
 ] as const
 
 export type HelpTopic = (typeof HELP_TOPICS)[number]

@@ -4,7 +4,7 @@ description: Wozu ein Unternehmen Konten braucht, wie der Kontenplan (SKR 03, SK
 slug: accounts
 counterpart: accounts
 order: 2
-updated: 2026-12-18
+updated: 2026-12-22
 legal: true
 review: true
 ---
@@ -39,7 +39,7 @@ Ohne Konten gäbe es nur eine Liste von Zahlungen. Mit Konten lassen sich die Fr
 
 **Beispiel (SKR 03).** Ein Kunde zahlt eine Rechnung über 1.190 € (1.000 € Erlös und 190 € Umsatzsteuer). Bei der Rechnung bucht man _Forderungen aus Lieferungen und Leistungen_ (1400) im Soll mit 1.190 € gegen _Erlöse 19 % Umsatzsteuer_ (8400) im Haben mit 1.000 € und _Umsatzsteuer 19 %_ (1776) im Haben mit 190 €. Bei der Zahlung bucht man _Bank_ (1200) im Soll gegen _Forderungen aus Lieferungen und Leistungen_ (1400) im Haben, jeweils mit 1.190 €.
 
-FediFinance bucht ab dem nächsten Ausbauschritt (E06-02). Dieses Kapitel beschreibt vorerst nur den Kontenplan selbst.
+Wie Sie in FediFinance buchen, beschreibt das Kapitel [Buchen, Journal und Buchungsregeln](topic:journal).
 
 **Rechtsgrundlage:**
 
@@ -101,7 +101,7 @@ Wird in der Gewinn- und Verlustrechnung ausgewiesen (§ 275 HGB). Zunahme im Sol
 
 Statistische Konten (Klasse 9) sind weder Teil der Bilanz noch der GuV.
 
-Die Kontoart eines Kontos können Sie nachträglich ändern, solange noch nichts darauf gebucht wurde. Sobald Buchungen existieren (ab E06-02), sperrt FediFinance die Änderung.
+Die Kontoart eines Kontos können Sie nachträglich ändern, solange noch nichts darauf gebucht wurde. Sobald Buchungen existieren, sperrt FediFinance die Änderung.
 
 ## Feld: Kontonummer {#account-number}
 

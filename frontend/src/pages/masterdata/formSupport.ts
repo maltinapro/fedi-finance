@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, NetworkError } from '../../api/errors.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../../i18n/messages.ts'
@@ -59,12 +59,24 @@ const LABELS: Record<string, MessageKey> = {
   register: 'field.register',
   type: 'field.accountType',
   chart: 'field.chartOfAccounts',
+  booking_date: 'field.bookingDate',
+  reference: 'field.voucherNumber',
+  counterparty: 'field.counterparty',
+  text: 'field.bookingText',
+  lines: 'field.postingLines',
+  account: 'field.account',
+  side: 'field.side',
+  amount: 'field.amount',
+  pattern: 'field.pattern',
+  debit_account: 'field.debitAccount',
+  credit_account: 'field.creditAccount',
 }
 
 const ITEM_LABELS: Record<string, MessageKey> = {
   contacts: 'field.contact',
   managing_directors: 'field.managingDirector',
   bank_accounts: 'field.bankAccount',
+  lines: 'field.postingLine',
 }
 
 const PATH = /^(\w+)\[(\d+)\](?:\.(\w+))?$/
@@ -92,6 +104,31 @@ export function issuesOf(errors: Record<string, string>, t: Translate): FieldIss
     label: fieldLabel(field, t),
     message,
   }))
+}
+
+/**
+ * Errors after an entry of a list was removed: its own errors and the one of the whole list go away, those of the
+ * following entries move up with them.
+ */
+export function withoutItem(
+  errors: Record<string, string>,
+  list: string,
+  index: number,
+): Record<string, string> {
+  const kept: Record<string, string> = {}
+  for (const [field, message] of Object.entries(errors)) {
+    const item = PATH.exec(field)
+    if (field === list) continue
+    if (item?.[1] !== list) {
+      kept[field] = message
+      continue
+    }
+    const position = Number(item[2])
+    if (position === index) continue
+    const moved = position > index ? position - 1 : position
+    kept[`${list}[${moved}]${item[3] ? `.${item[3]}` : ''}`] = message
+  }
+  return kept
 }
 
 /** Message for a failed request that has no field errors. */
@@ -129,28 +166,42 @@ export function useSaveForm<Body, Result>({
   const [failure, setFailure] = useState<string | null>(null)
   const mutation = useMutation({ mutationFn: save })
 
+  /** Only a failed submit moves the focus, not the removal of a list entry. */
+  const focusFirst = useRef(false)
+
   useEffect(() => {
+    if (!focusFirst.current) return
+    focusFirst.current = false
     const first = Object.keys(errors)[0]
     if (first) focusField(first)
   }, [errors])
 
+  const report = (found: Record<string, string>) => {
+    focusFirst.current = true
+    setErrors(found)
+  }
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const local = validate()
-    setErrors(local)
+    report(local)
     setFailure(null)
     if (Object.keys(local).length > 0) return
     mutation.mutate(build(), {
       onSuccess: onSaved,
       onError: (error) => {
         const fields = error instanceof ApiError ? error.fieldErrors() : {}
-        if (Object.keys(fields).length > 0) setErrors(fields)
+        if (Object.keys(fields).length > 0) report(fields)
         else setFailure(describe ? describe(error) : describeError(error, t))
       },
     })
   }
 
-  return { errors, failure, submit, pending: mutation.isPending }
+  /** Call this when an entry of a list is removed from the form. */
+  const itemRemoved = (list: string, index: number) =>
+    setErrors((current) => withoutItem(current, list, index))
+
+  return { errors, failure, itemRemoved, submit, pending: mutation.isPending }
 }
 
 /** Trimmed text, or `null` if it is empty (the API treats both the same, but `null` is explicit). */

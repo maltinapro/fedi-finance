@@ -365,7 +365,8 @@ pub async fn get_account(
 }
 
 /// Changes name, type and active flag of an account (saving unchanged data changes nothing). The number cannot be
-/// changed and accounts cannot be deleted: deactivate an account that is no longer needed.
+/// changed and accounts cannot be deleted: deactivate an account that is no longer needed. The type of an account with
+/// postings cannot be changed either.
 #[utoipa::path(
     put,
     path = "/api/v1/accounts/{number}",
@@ -380,6 +381,8 @@ pub async fn get_account(
         (status = 403, description = "The permission bookings.write is missing",
             body = Problem, content_type = "application/problem+json"),
         (status = 404, description = "The account does not exist",
+            body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "The type of an account with postings cannot be changed",
             body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "Invalid values",
             body = Problem, content_type = "application/problem+json"),
@@ -405,6 +408,9 @@ pub async fn update_account(
     {
         Updated::Account(stored) => Ok(Json(stored.try_into()?)),
         Updated::NotFound => Err(ApiError::not_found("the account does not exist")),
+        Updated::TypeLocked => Err(ApiError::conflict(
+            "the account has postings; its type cannot be changed",
+        )),
     }
 }
 

@@ -77,6 +77,8 @@ pub enum Updated {
     /// The account after the change (unchanged accounts are returned as they are, without an audit entry).
     Account(StoredAccount),
     NotFound,
+    /// The account has postings, so its type cannot change.
+    TypeLocked,
 }
 
 #[derive(Debug, Clone)]
@@ -206,6 +208,17 @@ impl Accounts {
         {
             return Ok(Updated::Account(current));
         }
+        if current.account_type != change.account_type.as_str() {
+            let posted: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM journal_lines WHERE account = $1)",
+            )
+            .bind(number)
+            .fetch_one(&mut *tx)
+            .await?;
+            if posted {
+                return Ok(Updated::TypeLocked);
+            }
+        }
         let updated: StoredAccount = sqlx::query_as(
             "UPDATE accounts SET name = $2, account_type = $3, active = $4, updated_by = $5, \
              updated_at = clock_timestamp() WHERE number = $1 \
@@ -311,6 +324,10 @@ impl Accounts {
         )
         .fetch_all(&mut *tx)
         .await?;
+        // The rules of the classification refer to the accounts and go with them.
+        let rules: i64 = sqlx::query_scalar("SELECT count(*) FROM posting_rules")
+            .fetch_one(&mut *tx)
+            .await?;
         sqlx::query("SELECT set_config('fedifinance.account_reset', 'on', true)")
             .execute(&mut *tx)
             .await?;
@@ -322,7 +339,7 @@ impl Accounts {
             &mut tx,
             NewAuditEntry::new(actor, "account.chart_reset")
                 .entity("chart", "all")
-                .payload(json!({ "deleted": deleted, "charts": charts })),
+                .payload(json!({ "deleted": deleted, "charts": charts, "rules": rules })),
         )
         .await?;
         tx.commit().await?;

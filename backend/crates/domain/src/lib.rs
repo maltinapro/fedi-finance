@@ -3,5 +3,7 @@
 pub mod accounts;
 pub mod audit;
 pub mod auth;
+pub mod classification;
 pub mod csv;
 pub mod masterdata;
+pub mod posting;

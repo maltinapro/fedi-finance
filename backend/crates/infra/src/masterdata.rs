@@ -76,6 +76,11 @@ pub struct ListFilter {
     pub include_archived: bool,
 }
 
+/// The advisory lock that serialises writers of one entity.
+pub(crate) fn lock_key(entity_type: EntityType, id: Uuid) -> String {
+    format!("{}:{id}", entity_type.as_str())
+}
+
 #[derive(Debug, Clone)]
 pub struct MasterData {
     pool: PgPool,
@@ -117,12 +122,42 @@ impl MasterData {
         E: From<InfraError>,
         F: FnOnce(Option<&Version>) -> Result<Snapshot, E>,
     {
+        self.write(entity_type, id, actor, create_if_missing, |current, _| {
+            derive(current)
+        })
+        .await
+    }
+
+    /// Like [`update`](Self::update) for the company, which is created if missing; `derive` also learns whether
+    /// anything has been posted. Posting holds the company lock in shared mode, so the answer stays true until the new
+    /// version is committed.
+    pub async fn update_company<E, F>(&self, actor: &str, derive: F) -> Result<Option<Saved>, E>
+    where
+        E: From<InfraError>,
+        F: FnOnce(Option<&Version>, bool) -> Result<Snapshot, E>,
+    {
+        self.write(EntityType::Company, COMPANY_ID, actor, true, derive)
+            .await
+    }
+
+    async fn write<E, F>(
+        &self,
+        entity_type: EntityType,
+        id: Uuid,
+        actor: &str,
+        create_if_missing: bool,
+        derive: F,
+    ) -> Result<Option<Saved>, E>
+    where
+        E: From<InfraError>,
+        F: FnOnce(Option<&Version>, bool) -> Result<Snapshot, E>,
+    {
         let kind = entity_type.as_str();
         let mut tx = self.pool.begin().await.map_err(InfraError::from)?;
         // Serialise writers per entity. Locking the current row would not do: once the first writer closes it, the
         // others no longer find a row matching `valid_to IS NULL` and would mistake the entity for missing.
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(format!("{kind}:{id}"))
+            .bind(lock_key(entity_type, id))
             .execute(&mut *tx)
             .await
             .map_err(InfraError::from)?;
@@ -140,7 +175,12 @@ impl MasterData {
         if current.is_none() && !create_if_missing {
             return Ok(None);
         }
-        let snapshot = &derive(current.as_ref())?;
+        let posted: bool = entity_type == EntityType::Company
+            && sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM journal_entries)")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(InfraError::from)?;
+        let snapshot = &derive(current.as_ref(), posted)?;
         let (next, action) = match &current {
             None => (1, format!("{kind}.created")),
             Some(current)

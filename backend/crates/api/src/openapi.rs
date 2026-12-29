@@ -6,7 +6,7 @@ use utoipa::{
     openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
 };
 
-use crate::{accounts, articles, company, error, partners, routes, users};
+use crate::{accounts, articles, company, error, partners, posting_rules, postings, routes, users};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -52,6 +52,15 @@ use crate::{accounts, articles, company, error, partners, routes, users};
         accounts::update_account,
         accounts::import_chart,
         accounts::reset_chart,
+        postings::fiscal_year,
+        postings::list_postings,
+        postings::create_posting,
+        posting_rules::list_posting_rules,
+        posting_rules::create_posting_rule,
+        posting_rules::match_posting_rule,
+        posting_rules::approve_posting_rule,
+        posting_rules::reject_posting_rule,
+        posting_rules::retire_posting_rule,
         crate::import::import_partners_csv,
         crate::import::export_partners_csv,
         crate::import::import_pdfcraft,
@@ -135,6 +144,20 @@ use crate::{accounts, articles, company, error, partners, routes, users};
         accounts::ImportChart,
         accounts::ChartImported,
         accounts::ChartReset,
+        postings::PostingSide,
+        postings::NewPosting,
+        postings::NewPostingLine,
+        postings::Posting,
+        postings::PostingLine,
+        postings::PostingPage,
+        postings::FiscalYear,
+        postings::PeriodRange,
+        posting_rules::PostingRule,
+        posting_rules::PostingRulePage,
+        posting_rules::RuleStatus,
+        posting_rules::RuleOrigin,
+        posting_rules::NewPostingRule,
+        posting_rules::RuleMatch,
         crate::vat::VatCheckRequest,
         crate::vat::VatCheckResult,
         crate::vat::Outcome,
@@ -181,6 +204,7 @@ use crate::{accounts, articles, company, error, partners, routes, users};
         (name = "partners", description = "Business partners, versioned (reading: masterdata.read, writing: masterdata.write)"),
         (name = "articles", description = "Articles and services, versioned (reading: masterdata.read, writing: masterdata.write)"),
         (name = "accounts", description = "Chart of accounts: SKR03/SKR04 as data, account management and types (reading: bookings.read, writing: bookings.write)"),
+        (name = "postings", description = "Journal with double-entry postings, fiscal year and the classification rules (reading: bookings.read, writing: bookings.write)"),
         (name = "import", description = "Import and export of master data (CSV, PDFCraft backup)"),
         (name = "vat-checks", description = "Checks of VAT identification numbers (format, check digit, VIES)"),
         (name = "notifications", description = "Notifications of the signed-in user"),
